@@ -6,3 +6,4 @@
 - 用户已于 2026-09-07 授权创建 GitHub 私有仓库 `windward-sanctuary` 并同步脚本与说明。
 - 修改场景后用 Blender 运行脚本，查看渲染图片；改变 MCP 配置后验证真实 MCP 初始化、场景读取和代码执行。
 - 重新构建会覆盖 `output/windward_sanctuary.blend`；先备份任何手工编辑。不要覆盖其他已打开的 Blender 项目。
+- 隱松觀场景源代码：`scene/build_mist_temple.py`，验证：`scene/verify_mist_temple.py`，产物：`output/mistbound_gate/`，专用说明：`docs/runbooks/mistbound-gate.md`。保持不同场景的输出独立，不提交用户参考图。

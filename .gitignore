@@ -1,0 +1,7 @@
+output/
+.local/
+__pycache__/
+*.blend
+*.blend1
+.env
+.env.*

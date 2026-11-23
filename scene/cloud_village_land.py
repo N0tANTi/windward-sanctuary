@@ -18,9 +18,89 @@ BLOSSOM = ("906a82", "b17d90", "cb91a0", "e4a8af", "f1bdbe", "f6cac3")
 BARK = ("655849", "77644b", "8b7555")
 TAU = math.tau
 
+# sRGB pigment swatches. Repeating close stops leaves broad painted masses with
+# soft edges where neighbouring washes meet.
+WASHES = {
+    "leaf": ((.04,"263e3e"),(.39,"294943"),(.413,"3a5e4d"),(.533,"3d644f"),
+             (.558,"52784d"),(.708,"5b804e"),(.734,"6e8a50"),(.96,"849b59")),
+    "underleaf": ((.04,"233a39"),(.39,"29463f"),(.417,"355549"),(.54,"385b4c"),
+                  (.568,"46694f"),(.72,"4c7351"),(.747,"608052"),(.98,"6d8855")),
+    "sunleaf": ((.04,"294442"),(.385,"355446"),(.411,"446849"),(.527,"4b704a"),
+                (.554,"64804d"),(.707,"6d8a50"),(.735,"819653"),(.97,"94a45f")),
+    "blossom": ((.06,"956f86"),(.35,"af8094"),(.39,"c593a0"),(.52,"ca98a5"),
+                (.56,"dfadb4"),(.73,"e3b9bf"),(.78,"efc8c9"),(.96,"f5d6d1")),
+    "limestone": ((.04,"737e9b"),(.36,"7b85a1"),(.389,"9297ad"),(.485,"969aad"),
+                  (.513,"b3ad9f"),(.613,"bdb49e"),(.641,"d2c4a3"),(.81,"dbceac"),
+                  (.855,"e3d7b7"),(.99,"e6dbbc")),
+}
+
 
 def _linear(value):
     return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def _rgba(pigment):
+    return (*(_linear(int(pigment[i:i+2],16) / 255) for i in (0,2,4)),1)
+
+
+def _island_pigment(kind):
+    """World-anchored patches keep pigment stationary while the camera travels."""
+    mat = bpy.data.materials.new("Island paint • " + kind)
+    swatches = WASHES[kind]
+    mat.diffuse_color = _rgba(swatches[len(swatches)//2][1])
+    mat.use_nodes = True
+    tree = mat.node_tree
+    tree.nodes.clear()
+    new, link = tree.nodes.new, tree.links.new
+    geo = new("ShaderNodeNewGeometry")
+    rock = kind == "limestone"
+    def math_node(op, a, b):
+        node = new("ShaderNodeMath")
+        node.operation = op
+        for socket, value in zip(node.inputs, (a,b)):
+            if isinstance(value,(int,float)):
+                socket.default_value = value
+            else:
+                link(value,socket)
+        return node.outputs[0]
+    # Vertically dragged pigment follows the bedding on the rock. Short, wavy
+    # strokes cross the treetops to break the otherwise even band of light.
+    stretch = new("ShaderNodeVectorMath")
+    stretch.operation = "MULTIPLY"
+    link(geo.outputs["Position"],stretch.inputs[0])
+    stretch.inputs[1].default_value = (.75,.83,.16) if rock else (4.7,6.1,7.2)
+    def grain(scale, detail, distortion):
+        node = new("ShaderNodeTexNoise")
+        node.inputs["Scale"].default_value = scale
+        node.inputs["Detail"].default_value = detail
+        node.inputs["Roughness"].default_value = .62
+        node.inputs["Distortion"].default_value = distortion
+        link(stretch.outputs[0],node.inputs["Vector"])
+        return node.outputs["Fac"]
+    # Directional light and the irregular boundaries of merging wet washes.
+    light = new("ShaderNodeVectorMath")
+    light.operation = "DOT_PRODUCT"
+    link(geo.outputs["Normal"],light.inputs[0])
+    light.inputs[1].default_value = (.87,-.16,.36) if rock else (-.37,-.33,.87)
+    broad = grain(.93 if rock else 1.0,1.65 if rock else 2.1,.53 if rock else .33)
+    fine = grain(6.4 if rock else 3.4,2.0,.25)
+    field = math_node("MULTIPLY",light.outputs["Value"],.264 if rock else .288)
+    field = math_node("ADD",field,math_node("MULTIPLY",broad,.96 if rock else .80))
+    field = math_node("ADD",field,math_node("MULTIPLY",fine,.12 if rock else .17))
+    field = math_node("ADD",field,-.022 if rock else -.006)
+    palette = new("ShaderNodeValToRGB")
+    palette.color_ramp.interpolation = "EASE"
+    ramp = palette.color_ramp
+    ramp.elements.remove(ramp.elements[1])
+    for index,(position,pigment) in enumerate(swatches):
+        stop = ramp.elements.new(position) if index else ramp.elements[0]
+        stop.position = position
+        stop.color = _rgba(pigment)
+    link(field,palette.inputs[0])
+    glow = new("ShaderNodeEmission")
+    link(palette.outputs[0],glow.inputs[0])
+    link(glow.outputs[0],new("ShaderNodeOutputMaterial").inputs["Surface"])
+    return mat
 
 
 def _water_group():
@@ -77,15 +157,21 @@ class Landscape:
         bpy.context.scene.collection.children.link(self.collection)
         self.materials = {}
         self.flow_shader = None
-        template = bmesh.new()
-        bmesh.ops.create_icosphere(template, subdivisions=1, radius=1)
-        template.verts.index_update()
-        self.ico_points = [v.co.copy() for v in template.verts]
-        self.ico_faces = [tuple(v.index for v in f.verts) for f in template.faces]
-        template.free()
+        self.crown_shapes = []
+        for resolution in (1,2):
+            template = bmesh.new()
+            bmesh.ops.create_icosphere(template, subdivisions=resolution, radius=1)
+            template.verts.index_update()
+            self.crown_shapes.append(([v.co.copy() for v in template.verts],
+                                      [tuple(v.index for v in f.verts) for f in template.faces]))
+            template.free()
 
     def paint(self, color):
         if color not in self.materials:
+            if color in WASHES:
+                name = "Island paint • " + color
+                self.materials[color] = bpy.data.materials.get(name) or _island_pigment(color)
+                return self.materials[color]
             pigment = color.split(":")[-1]
             rgb = tuple(_linear(int(pigment[i:i + 2], 16) / 255.0) for i in (0, 2, 4))
             flowing = color.startswith("water:")
@@ -118,14 +204,30 @@ class Batch:
         self.faces = []
         self.colors = []
         self.slots = {}
+        self.smooth = []
+        self.by_position = {}
+
+    def polygon(self, indices, color, smooth=False):
+        self.faces.append(indices)
+        if color not in self.slots:
+            self.slots[color] = len(self.slots)
+        self.colors.append(self.slots[color])
+        self.smooth.append(smooth)
 
     def face(self, points, color):
         first = len(self.vertices)
         self.vertices.extend(tuple(p) for p in points)
-        self.faces.append(tuple(range(first, len(self.vertices))))
-        if color not in self.slots:
-            self.slots[color] = len(self.slots)
-        self.colors.append(self.slots[color])
+        self.polygon(tuple(range(first, len(self.vertices))), color)
+
+    def stone(self, points):
+        indices = []
+        for p in points:
+            key = tuple(p)
+            if key not in self.by_position:
+                self.by_position[key] = len(self.vertices)
+                self.vertices.append(key)
+            indices.append(self.by_position[key])
+        self.polygon(tuple(indices), "limestone", True)
 
     def finish(self):
         if not self.faces:
@@ -135,6 +237,7 @@ class Batch:
         for color in self.slots:
             mesh.materials.append(self.scene.paint(color))
         mesh.polygons.foreach_set("material_index", self.colors)
+        mesh.polygons.foreach_set("use_smooth",self.smooth)
         mesh.update()
         obj = bpy.data.objects.new(self.name, mesh)
         self.scene.collection.objects.link(obj)
@@ -158,12 +261,33 @@ class Batch:
         rotation = rng.uniform(0, TAU)
         cos_a, sin_a = math.cos(rotation), math.sin(rotation)
         offsets = []
-        for v in self.scene.ico_points:
-            j = rng.uniform(0.92, 1.07)
+        leafy = palette[0] in LEAF or palette[0] in BLOSSOM
+        organic = leafy and max(radii) > .085
+        points,faces = self.scene.crown_shapes[int(organic)]
+        for v in points:
+            if organic:
+                # Correlated bumps give a single crown a dappled, scalloped
+                # silhouette without the pointed vertices of a jittered sphere.
+                j = (1 + .061*math.sin(4.1*v.x + rotation)*math.cos(3.3*v.z - .4)
+                     + .037*math.sin(5.5*v.y - 2.1*v.z + rotation))
+            else:
+                j = rng.uniform(.94,1.05)
             offsets.append(Vector(((v.x*cos_a - v.y*sin_a)*radii[0],
                                    (v.x*sin_a + v.y*cos_a)*radii[1],
                                    v.z*radii[2])) * j)
-        for ids in self.scene.ico_faces:
+        if organic:
+            if palette[0] in BLOSSOM:
+                pigment = "blossom"
+            elif palette[-1] in LEAF[:4]:
+                pigment = "underleaf"
+            else:
+                pigment = "sunleaf" if palette[0] in LEAF[2:] or rng.random() < .13 else "leaf"
+            start = len(self.vertices)
+            self.vertices.extend(tuple(center + p) for p in offsets)
+            for ids in faces:
+                self.polygon(tuple(start+i for i in ids),pigment,True)
+            return
+        for ids in faces:
             mid = sum((offsets[i] for i in ids), Vector((0, 0, 0))) / 3
             light = 0.46 + 0.45*mid.z/radii[2] - 0.12*mid.x/radii[0]
             light += rng.uniform(-0.14, 0.14)
@@ -196,12 +320,32 @@ def _leafy_mass(batch, rng, center, radii, palette, density=9):
         r = rx*rng.uniform(.24, .43)
         tones = palette[:4] if lift < -.21 else palette[1:] if lift > .48 else palette
         batch.crown(rng, loc, (r, r*.78, r*.75), tones)
-        for _ in range(3):
+        for _ in range(4):
             px = loc.x + rng.uniform(-.50, .50)*r
             py = loc.y - .69*r
             pz = loc.z + rng.uniform(.05, .58)*r
-            _leaf(batch, (px, py, pz), r*rng.uniform(.34, .57), r*rng.uniform(.36, .74),
-                  rng.uniform(-.6, .6), rng.choice(tones[-3:]))
+            sprig = Vector((px,py,pz))
+            yaw = rng.uniform(-.7,.7)
+            outward = Vector((math.cos(a),math.sin(a),0))
+            sprig += outward * r*.11
+            # A cluster of two or three flicks reads as a brush impression in
+            # silhouette, with a small gap or paper-coloured notch between them.
+            leaf_color = rng.choice(tones[-4:])
+            for k in range(rng.choice((2,2,3))):
+                p = sprig + Vector((k*.16*r,0,.058*r*math.sin(k)))
+                _leaf(batch, p, r*rng.uniform(.23,.43), r*rng.uniform(.37,.70),
+                      yaw+k*.27, leaf_color)
+        # A few stems extend beyond the rounded clump and carry a deliberately
+        # uneven rake of leaves. Their two-dimensional marks read at wide scale.
+        if i % 3 == 1:
+            outward = Vector((math.cos(a),math.sin(a),-.10))
+            spray = loc + outward*r*.81
+            color = rng.choice(tones[:3] if lift < 0 else tones[1:4])
+            for k in range(4):
+                tip = spray + outward * (k*r*.205)
+                tip.z += r*(math.sin(k*.90)*.22 - k*.09)
+                _leaf(batch, tip, r*(.71-.085*k),r*(.83-.095*k),
+                      a + (-.7 if k%2 else .54),color)
 
 
 def _tree(batch, rng, x, y, z, size, pink=False):
@@ -225,25 +369,6 @@ def _tree(batch, rng, x, y, z, size, pink=False):
         _leafy_mass(batch, rng, tip, (spread, spread*.87, spread*.78), palette, 8)
     _leafy_mass(batch, rng, fork + Vector((-.035, .02, .39))*size,
                 (size*.34, size*.29, size*.27), palette[1:], 10)
-
-
-def _stone_wash(batch, rng, a, b, c, stone):
-    """Broken sediment strokes whose vertices lie on the actual sloping face."""
-    normal = (b-a).cross(c-a).normalized()
-    def point(u, v):
-        return a + (b-a)*u + (c-a)*v + normal*.007
-    pigment = list(ROCK)
-    if stone > 3:
-        pigment[stone-1] = ("bba98d" if stone > 5 else "a19a98")
-    along = rng.uniform(.10, .29)
-    down = rng.uniform(.10, .36)
-    length = min(.86-along-down, rng.uniform(.23, .53))
-    width = rng.uniform(.055, .13)
-    points = [(along,down), (along+width*.4,down+length*.22),
-              (along+width,down+length*.58), (along+width*.64,down+length),
-              (along+width*.23,down+length*1.03), (along+width*.16,down+length*.67),
-              (along-width*.26,down+length*.41)]
-    batch.face([point(u,v) for u,v in points], pigment[max(0,stone-1)])
 
 
 def _cliff(batch, rng, center, rx, ry, depth, count):
@@ -276,29 +401,17 @@ def _cliff(batch, rng, center, rx, ry, depth, count):
     meadow = Vector((x, y, z))
     inner = [meadow + (p-meadow)*.59 for p in rings[0]]
     heel = Vector((x+rx*tilt_x, y+ry*tilt_y, z-depth))
-    for i, a in enumerate(angles):
+    for i in range(count):
         j = (i+1) % count
         batch.face((meadow, inner[i], inner[j]), rng.choice(MEADOW))
         batch.face((inner[i], rings[0][i], rings[0][j], inner[j]), rng.choice(MEADOW))
-        # A yellow sunward ridge between two broad blue-gray faces.
-        vertical_tone = (3.9 + 2.7*math.cos(a + .4) + 1.2*math.sin(a*5 + phase)
-                         + rng.uniform(-.85, .85))
         for n in range(len(rings)-1):
             p, q = rings[n], rings[n+1]
             if n == 0:
                 batch.face((p[i], q[i], q[j], p[j]), rng.choice(TURF))
                 continue
-            tone = vertical_tone + rng.uniform(-.74, .74) - max(0, n-4)*.30
-            tone_a = min(8, max(0, round(tone)))
-            tone_b = min(8, max(0, tone_a + rng.choice((-1, 0, 0, 1))))
-            batch.face((p[i], q[i], q[j]), ROCK[tone_a])
-            batch.face((p[i], q[j], p[j]), ROCK[tone_b])
-            if depth > 2 and rng.random() < .41:
-                _stone_wash(batch, rng, p[i], q[i], q[j], tone_a)
-            if depth > 2 and rng.random() < .29:
-                _stone_wash(batch, rng, p[i], q[j], p[j], tone_b)
-        batch.face((rings[-1][i], heel, rings[-1][j]),
-                   ROCK[min(8, max(0, round(vertical_tone-.9)))])
+            batch.stone((p[i],q[i],q[j],p[j]))
+        batch.stone((rings[-1][i],heel,rings[-1][j]))
     return rings[0]
 
 
@@ -336,6 +449,46 @@ def _hanging_gardens(batch, rng, rim, center, depth, amount):
                           rng.uniform(-.50,.50)+math.atan2(sideways.y,sideways.x),
                           rng.choice(LEAF[1:5]))
             root = tip
+
+
+def _chapel_terrace(batch):
+    """A meadow shelf behind the front cottages and above the old rectory."""
+    anchors = [(-11.96,2.11),(-11.20,1.68),(-10.24,1.55),(-9.81,1.07),
+               (-9.53,.35),(-8.74,.09),(-7.76,-.04),(-6.75,-.02),
+               (-5.82,.13),(-4.88,.24),(-4.03,.26),(-3.14,.36),(-2.36,.56),
+               (-2.22,1.26),(-2.30,2.33),(-2.77,2.68),(-4.01,3.19),
+               (-5.53,3.59),(-7.38,3.67),(-8.96,3.55),(-10.37,3.23),(-11.56,2.79)]
+    points = [Vector(p) for p in anchors]
+    rim = []
+    for i,p in enumerate(points):
+        a,q,b = points[i-1],points[(i+1)%len(points)],points[(i+2)%len(points)]
+        for t in (0,.25,.5,.75):
+            # Catmull-Rom smooths each bend around the buildings.
+            v = .5*((2*p)+(-a+q)*t+(2*a-5*p+4*q-b)*t*t+(-a+3*p-3*q+b)*t**3)
+            rim.append(v)
+    top, sod, middle, foot = [],[],[],[]
+    for i,v in enumerate(rim):
+        tangent = (rim[(i+1)%len(rim)]-rim[i-1]).normalized()
+        normal = Vector((tangent.y,-tangent.x))
+        for ring,expand,z in ((top,0,.85), (sod,.025,.74+.035*math.sin(i*.49)),
+                              (middle,.102,.41+.042*math.sin(i*.92)), (foot,.25,-.018)):
+            p = v + normal*expand
+            ring.append((p.x,p.y,z))
+    batch.face(top,MEADOW[2])
+    for i in range(len(rim)):
+        j=(i+1)%len(rim)
+        batch.face((top[i],sod[i],sod[j],top[j]),TURF[(i//3)%len(TURF)])
+        batch.stone((sod[i],middle[i],middle[j],sod[j]))
+        batch.stone((middle[i],foot[i],foot[j],middle[j]))
+    return rim
+
+
+def _on_shelf(x,y,ring):
+    inside = False
+    for a,b in zip(ring,ring[1:]+ring[:1]):
+        if (a.y>y)!=(b.y>y) and x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x:
+            inside = not inside
+    return inside
 
 
 def _ribbon(batch, samples, width, color, z):
@@ -494,9 +647,10 @@ def build_land():
                          if number < 3 else 5)
         _meadow_edges(foliage, rng, center, rx, ry, int(rx*32))
         if number == 0:
+            shelf = _chapel_terrace(terrain)
             for x, y, size, pink in [
-                (-11.65, .42, 1.75, False), (-10.68, 1.58, 2.1, False),
-                (-9.35, 2.39, 1.77, False), (-5.6, 2.79, 1.63, False),
+                (-11.65, .42, 1.75, False), (-10.87, 2.23, 2.1, False),
+                (-9.45, 2.93, 1.77, False), (-5.6, 2.79, 1.63, False),
                 (-3.43, 2.57, 1.65, False), (-2.14, 1.53, 1.24, True),
                 (-10.05, -2.28, 1.48, True), (-11.45, -1.56, 1.34, False),
                 (-8.87, -2.80, 1.09, False), (-2.47, -2.19, .96, True),
@@ -504,8 +658,10 @@ def build_land():
                 (-12.34, -.69, 1.34, False), (-9.65, 2.15, 2.14, False),
                 (-5.04, 2.76, 2.01, False), (-3.01, 1.97, 1.85, False),
                 (-1.43, 1.45, 1.56, False), (-10.10, -1.34, 1.63, False),
+                (-7.71, 3.05, 1.62, False),(-6.69, 3.12, 1.18, True),
+                (-4.45, 3.01, 1.44, False),
             ]:
-                _tree(foliage, rng, x, y, 0, size, pink)
+                _tree(foliage, rng, x, y,.85 if _on_shelf(x,y,shelf) else 0,size,pink)
             _hedges(foliage, rng, [
                 ((-11.33,-2.03,.07),(-10.5,-2.71,.09),.37,5),
                 ((-9.1,-3.29,.08),(-8.48,-3.43,.08),.27,4),
@@ -535,11 +691,15 @@ def build_land():
             pool.finish()
         else:
             x, y, z = center
-            _tree(foliage, rng, x-.12*rx, y+.08*ry, z, rx*.94)
+            if name in ("Northwatch","Western pine"):
+                tree_x,tree_y = x-.47*rx,y+.26*ry
+            else:
+                tree_x,tree_y = x-.12*rx,y+.08*ry
+            _tree(foliage,rng,tree_x,tree_y,z,rx*.94)
             _hedges(foliage, rng, [((x-.38*rx,y-.17*ry,z+.03),
                                     (x+.34*rx,y-.16*ry,z+.03),rx*.22,4)])
             if name in ("Northwatch", "Western pine"):
-                _tree(foliage, rng, x+.42*rx, y+.16*ry, z, rx*.56)
+                _tree(foliage, rng, x+.30*rx, y+.50*ry, z, rx*.56)
                 for i in range(6):
                     px = x + rx*rng.uniform(-.66,-.19)
                     py = y + ry*rng.uniform(-.38,.40)

@@ -37,6 +37,8 @@
 
 一部 19 秒的浮岛短片，参考 Eian 发布的天空之城片段安排五个镜头。房屋、石桥、植被、云海、热气球和配乐均由本项目脚本生成。场景使用 Blender 5.2 的 EEVEE、分段明暗着色和纸纹合成。[参考原帖](https://x.com/EianLu/status/2122949724076646440)
 
+水彩版为岩壁、树冠和天空分别绘制色层，在纸面上合成轻微渗边与颗粒。公开仓库提供独立源码，发行页提供成片、工程和剧照。在这个多场景工作目录重建新版时，可用 `--output output/cloud_village_watercolor` 将其与第一版输出分开。[公开仓库](https://github.com/N0tANTi/cloud-village-film) · [水彩版发行页](https://github.com/N0tANTi/cloud-village-film/releases/tag/v2.0.0)
+
 ```powershell
 & 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' --background --factory-startup --python-exit-code 1 --python scene/build_cloud_village.py -- --render
 ```

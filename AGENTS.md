@@ -7,3 +7,4 @@
 - 修改场景后用 Blender 运行脚本，查看渲染图片；改变 MCP 配置后验证真实 MCP 初始化、场景读取和代码执行。
 - 重新构建会覆盖 `output/windward_sanctuary.blend`；先备份任何手工编辑。不要覆盖其他已打开的 Blender 项目。
 - 隱松觀场景源代码：`scene/build_mist_temple.py`，验证：`scene/verify_mist_temple.py`，产物：`output/mistbound_gate/`，专用说明：`docs/runbooks/mistbound-gate.md`。保持不同场景的输出独立，不提交用户参考图。
+- 用户于 2026-11-23 授权公开云上村落短片。该片单独发布在 `N0tANTi/cloud-village-film`，公开仓库收录六个云上村落生成脚本和专用说明，工程与成片作为 Release 附件发布。此处的多场景仓库继续按私有项目维护。

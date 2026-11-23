@@ -33,8 +33,8 @@ SHOTS = [
         (240, (7.3,-7.35,-2.30), (1.72,-.30,-.39), 28),
     ]),
     ("03  The weaver's balcony", [
-        (241, (-7.55,-10.8,.18), (-5.48,-1.02,2.00), 34),
-        (345, (-6.4,-8.15,.40), (-5.00,-1.25,1.95), 35),
+        (241, (-9.6,-9.65,.13), (-5.32,-1.02,2.05), 35),
+        (345, (-8.05,-7.28,.23), (-4.98,-1.14,1.94), 35),
     ]),
     ("04  Down the waterfall", [
         (346, (-3.8,-13.4,6.8), (-7.25,-2.6,.04), 32),
@@ -76,11 +76,11 @@ def lighting(scene):
     sun.angle = math.radians(1.8)
     obj = bpy.data.objects.new(sun.name, sun)
     scene.collection.objects.link(obj)
-    obj.rotation_euler = Vector((-.63,.53,-.76)).to_track_quat("-Z","Y").to_euler()
+    obj.rotation_euler = Vector((-.76,.80,-.80)).to_track_quat("-Z","Y").to_euler()
 
 
 def paint_group():
-    """Reusable cel paint with cool penumbra, warm light and uneven pigment."""
+    """Lay a broken, cool shadow wash underneath warm opaque local pigment."""
     group = bpy.data.node_groups.new("Watercolour · sun, shadow and pigment", "ShaderNodeTree")
     group.interface.new_socket(name="Local colour", in_out="INPUT", socket_type="NodeSocketColor")
     group.interface.new_socket(name="Paint", in_out="OUTPUT", socket_type="NodeSocketShader")
@@ -90,39 +90,60 @@ def paint_group():
         return n
     link = group.links.new
     color = node("NodeGroupInput", (-440,300))
-    diffuse = node("ShaderNodeBsdfDiffuse", (-730,60))
+    diffuse = node("ShaderNodeBsdfDiffuse", (-1020,60))
     diffuse.inputs["Color"].default_value = (1,1,1,1)
-    light = node("ShaderNodeShaderToRGB", (-520,60))
+    light = node("ShaderNodeShaderToRGB", (-810,60))
     link(diffuse.outputs[0], light.inputs[0])
-    bands = node("ShaderNodeValToRGB", (-305,70))
+    geometry = node("ShaderNodeNewGeometry", (-1030,-200))
+    orientation = node("ShaderNodeVectorMath", (-810,-170))
+    orientation.operation = "DOT_PRODUCT"
+    link(geometry.outputs["Normal"], orientation.inputs[0])
+    orientation.inputs[1].default_value = Vector((.76,-.80,.80)).normalized()
+    exposure = node("ShaderNodeMath", (-620,-160))
+    exposure.operation = "MULTIPLY_ADD"
+    exposure.inputs[1].default_value = .78
+    exposure.inputs[2].default_value = .23
+    link(orientation.outputs["Value"], exposure.inputs[0])
+    shadow = node("ShaderNodeMath", (-405,60))
+    shadow.operation = "MINIMUM"
+    link(exposure.outputs[0], shadow.inputs[0])
+    link(light.outputs["Color"], shadow.inputs[1])
+    bands = node("ShaderNodeValToRGB", (-200,70))
     ramp = bands.color_ramp
     ramp.interpolation = "EASE"
     ramp.elements.remove(ramp.elements[1])
     ramp.elements[0].position = .02
-    ramp.elements[0].color = (.42,.48,.66,1)
-    for value, tint in [(.23,(.48,.54,.71)),(.32,(.70,.74,.83)),(.56,(.78,.80,.87)),(.65,(1.04,1.015,.95))]:
+    ramp.elements[0].color = (.31,.40,.63,1)
+    for value, tint in [(.21,(.39,.47,.68)),(.30,(.57,.61,.76)),(.45,(.65,.69,.80)),(.54,(.94,.935,.93)),(.81,(1.02,1.00,.95))]:
         ramp.elements.new(value).color = (*tint,1)
-    link(light.outputs["Color"], bands.inputs[0])
-    painted = node("ShaderNodeMixRGB", (0,240))
+    link(shadow.outputs[0], bands.inputs[0])
+    painted = node("ShaderNodeMixRGB", (100,240))
     painted.blend_type = "MULTIPLY"
     painted.inputs[0].default_value = 1
     link(color.outputs[0], painted.inputs[1])
     link(bands.outputs[0], painted.inputs[2])
-    geometry = node("ShaderNodeNewGeometry", (-520,-180))
-    pigment = node("ShaderNodeTexNoise", (-310,-190))
-    pigment.inputs["Scale"].default_value = 3.0
-    pigment.inputs["Detail"].default_value = 2.8
-    pigment.inputs["Roughness"].default_value = .74
+    pigment = node("ShaderNodeTexNoise", (-310,-260))
+    pigment.label = "Pooled pigment on the plaster and stone"
+    pigment.inputs["Scale"].default_value = 2.15
+    pigment.inputs["Detail"].default_value = 4
+    pigment.inputs["Roughness"].default_value = .67
+    pigment.inputs["Distortion"].default_value = .24
     link(geometry.outputs["Position"], pigment.inputs["Vector"])
-    washed = node("ShaderNodeMixRGB", (210,240))
+    stain = node("ShaderNodeValToRGB", (-40,-205))
+    stain.color_ramp.elements[0].position = .24
+    stain.color_ramp.elements[0].color = (.62,.67,.79,1)
+    stain.color_ramp.elements[1].position = .76
+    stain.color_ramp.elements[1].color = (1,.985,.93,1)
+    link(pigment.outputs["Fac"], stain.inputs[0])
+    washed = node("ShaderNodeMixRGB", (325,240))
     washed.blend_type = "MULTIPLY"
-    washed.inputs[0].default_value = .15
+    washed.inputs[0].default_value = .66
     link(painted.outputs[0], washed.inputs[1])
-    link(pigment.outputs["Fac"], washed.inputs[2])
-    glow = node("ShaderNodeEmission", (425,240))
-    glow.inputs["Strength"].default_value = 1.055
+    link(stain.outputs[0], washed.inputs[2])
+    glow = node("ShaderNodeEmission", (535,240))
+    glow.inputs["Strength"].default_value = 1.045
     link(washed.outputs[0], glow.inputs[0])
-    out = node("NodeGroupOutput", (620,240))
+    out = node("NodeGroupOutput", (730,240))
     link(glow.outputs[0], out.inputs[0])
     return group
 
@@ -130,7 +151,7 @@ def paint_group():
 def apply_paint():
     group = paint_group()
     for mat in bpy.data.materials:
-        if mat.name.startswith(("Cloudscape", "Falls •")) or not mat.users:
+        if mat.name.startswith(("Cloudscape", "Falls •", "Island paint •")) or not mat.users:
             continue
         mat.use_nodes = True
         nodes = mat.node_tree.nodes
@@ -144,63 +165,92 @@ def apply_paint():
 
 
 def paper_finish(scene):
-    """A packed, fixed paper texture gives adjacent frames stable fine grain."""
+    """Model ink feathering, the cool paper white and granulation on a single sheet."""
     width,height = scene.render.resolution_x,scene.render.resolution_y
     rng = np.random.default_rng(742)
     y,x = np.mgrid[0:height,0:width].astype(np.float32)
-    def grain_grid(step):
-        noise = rng.standard_normal((height//step+2,width//step+2)).astype(np.float32)
-        ix,iy = (x/step).astype(int),(y/step).astype(int)
-        fx,fy = x/step-ix,y/step-iy
+    def grain_grid(step, vertical_step=None):
+        vertical_step = vertical_step or step
+        noise = rng.standard_normal((height//vertical_step+2,width//step+2)).astype(np.float32)
+        ix,iy = (x/step).astype(np.int32),(y/vertical_step).astype(np.int32)
+        fx,fy = x/step-ix,y/vertical_step-iy
+        fx,fy = fx*fx*(3-2*fx),fy*fy*(3-2*fy)
         return (1-fy)*((1-fx)*noise[iy,ix]+fx*noise[iy,ix+1])+fy*((1-fx)*noise[iy+1,ix]+fx*noise[iy+1,ix+1])
-    intensity = np.clip(.5+.136*grain_grid(1)+.080*grain_grid(3)+.060*grain_grid(10)+.040*grain_grid(29),0,1)
+    fibres = .125*grain_grid(1) + .075*grain_grid(6,2) + .068*grain_grid(2,5)
+    puddles = .065*grain_grid(8) + .042*grain_grid(23) + .020*grain_grid(65)
     rgba = np.ones((height,width,4),dtype=np.float32)
-    rgba[:,:,:3] = intensity[:,:,None]
-    image = bpy.data.images.new("Paper | fine cold-press grain", width, height, alpha=False)
+    # R/G encode independent fibre directions. B encodes the paper tooth.
+    for channel in (0,1):
+        rgba[:,:,channel] = np.clip(.5+.21*grain_grid(4)+.09*grain_grid(9),0,1)
+    rgba[:,:,2] = np.clip(.5+fibres+puddles,0,1)
+    image = bpy.data.images.new("Paper | fibres and cold-press tooth", width, height, alpha=False)
     image.colorspace_settings.name = "Non-Color"
     image.pixels.foreach_set(rgba.ravel())
     image.pack()
-    tree = bpy.data.node_groups.new("Finish · paper tooth", "CompositorNodeTree")
+    tree = bpy.data.node_groups.new("Finish · watercolour on paper", "CompositorNodeTree")
     scene.compositing_node_group = tree
     tree.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
     layers = tree.nodes.new("CompositorNodeRLayers")
-    layers.location = (-500,160)
+    layers.location = (-950,200)
     paper = tree.nodes.new("CompositorNodeImage")
-    paper.location = (-520,-40)
+    paper.location = (-1150,-190)
     paper.image = image
     size = tree.nodes.new("CompositorNodeScale")
-    size.location = (-305,-50)
+    size.location = (-930,-190)
     size.inputs["Type"].default_value = "Render Size"
     tree.links.new(paper.outputs[0], size.inputs["Image"])
+    channels = tree.nodes.new("CompositorNodeSeparateColor")
+    channels.location = (-590,-260)
+    tree.links.new(size.outputs[0], channels.inputs[0])
+    offset = tree.nodes.new("ShaderNodeVectorMath")
+    offset.location = (-700,-35)
+    offset.operation = "MULTIPLY_ADD"
+    offset.inputs[1].default_value = (1.7,1.7,0)
+    offset.inputs[2].default_value = (-.85,-.85,0)
+    tree.links.new(size.outputs[0], offset.inputs[0])
+    bleed = tree.nodes.new("CompositorNodeDisplace")
+    bleed.location = (-515,175)
+    bleed.label = "Pigment follows the short paper fibres"
+    bleed.inputs["Extension X"].default_value = "Extend"
+    bleed.inputs["Extension Y"].default_value = "Extend"
+    tree.links.new(layers.outputs["Image"], bleed.inputs["Image"])
+    tree.links.new(offset.outputs[0], bleed.inputs["Displacement"])
     overlay = tree.nodes.new("ShaderNodeMix")
     overlay.data_type = "RGBA"
     overlay.blend_type = "SOFT_LIGHT"
-    overlay.inputs[0].default_value = .23
+    overlay.inputs[0].default_value = .34
     # One-pixel ink accents at discontinuities preserve the small arch stones
     # and window mullions without tracing every polygon with a solid black line.
     edges = tree.nodes.new("CompositorNodeFilter")
-    edges.location = (-500,410)
+    edges.location = (-310,420)
     edges.inputs["Type"].default_value = "Sobel"
-    tree.links.new(layers.outputs["Image"], edges.inputs["Image"])
+    tree.links.new(bleed.outputs["Image"], edges.inputs["Image"])
     strength = tree.nodes.new("ShaderNodeMath")
-    strength.location = (-280,395)
+    strength.location = (-105,420)
     strength.operation = "MULTIPLY_ADD"
-    strength.inputs[1].default_value = -.39
+    strength.inputs[1].default_value = -.36
     strength.inputs[2].default_value = 1.0
     strength.use_clamp = True
     tree.links.new(edges.outputs["Image"], strength.inputs[0])
     ink = tree.nodes.new("ShaderNodeMix")
-    ink.location = (-60,340)
+    ink.location = (105,325)
     ink.data_type = "RGBA"
     ink.blend_type = "MULTIPLY"
-    ink.inputs[0].default_value = .75
-    tree.links.new(layers.outputs["Image"], ink.inputs[6])
+    tree.links.new(channels.outputs["Blue"], ink.inputs[0])
+    tree.links.new(bleed.outputs["Image"], ink.inputs[6])
     tree.links.new(strength.outputs[0], ink.inputs[7])
-    overlay.location = (155,120)
-    tree.links.new(ink.outputs[2], overlay.inputs[6])
-    tree.links.new(size.outputs["Image"], overlay.inputs[7])
+    plate = tree.nodes.new("ShaderNodeVectorMath")
+    plate.location = (310,240)
+    plate.label = "Cool ink black, warm ivory paper"
+    plate.operation = "MULTIPLY_ADD"
+    plate.inputs[1].default_value = (.925,.922,.930)
+    plate.inputs[2].default_value = (.010,.014,.021)
+    tree.links.new(ink.outputs[2], plate.inputs[0])
+    overlay.location = (520,145)
+    tree.links.new(plate.outputs[0], overlay.inputs[6])
+    tree.links.new(channels.outputs["Blue"], overlay.inputs[7])
     output = tree.nodes.new("NodeGroupOutput")
-    output.location = (380,120)
+    output.location = (735,145)
     tree.links.new(overlay.outputs[2], output.inputs["Image"])
 
 
@@ -248,8 +298,9 @@ def build(args):
     wav = output / "village_score.wav"
     write_score(wav)
     editor = scene.sequence_editor_create()
-    editor.strips.new_sound("The cloud road · original waltz", str(wav), 1, 1)
+    soundtrack = editor.strips.new_sound("The cloud road · original waltz", str(wav), 1, 1)
     bpy.ops.file.pack_all()
+    soundtrack.sound.filepath = "//village_score.wav"
     set_movie(scene)
     scene["Film"] = "The Cloud Road | An original five-shot floating village study"
     scene["Rebuild"] = "scene/build_cloud_village.py"
@@ -261,7 +312,7 @@ def build(args):
             area.spaces.active.shading.type = "MATERIAL"
             area.spaces.active.shading.use_scene_world = True
             area.spaces.active.shading.use_scene_lights = True
-    bpy.ops.wm.save_as_mainfile(filepath=str(blend),compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend),compress=True,relative_remap=False)
     if args.render:
         bpy.ops.render.render(animation=True)
         scene.frame_set(543)

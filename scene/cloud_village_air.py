@@ -30,6 +30,16 @@ def balloon(scene):
             shell.face([point(k,z0,r0), point(k+1,z0,r0), point(k+1,z1,r1), point(k,z1,r1)],panel)
             if k%divisions == 0:
                 rig.twig(point(k,z0,r0,.006),point(k,z1,r1,.006),.009,.009,'7b5544',4)
+        # The envelope's transverse seams sag slightly between the upright cords.
+        for level in (2,4,6,8,9):
+            z, radius = profile[level]
+            below_z, below_radius = profile[level-1]
+            def seam(index):
+                sag = .065 * math.sin(math.pi*(index%divisions)/divisions)
+                radius_at_seam = radius + (below_radius-radius)*sag/(z-below_z)
+                return point(index,z-sag,radius_at_seam,.009)
+            thread = '967360' if (k//divisions)%2 else 'a8594c'
+            rig.twig(seam(k),seam(k+1),.010,.010,thread,4)
         z,r = profile[-1]
         shell.face([point(k,z,r),point(k+1,z,r),(0,0,z+.02)],'945647')
         for z,r,rim in [(-1.37,.19,'7e5944'),(-1.24,.282,'ae8862'),(1.379,.331,'bc9371')]:

@@ -36,3 +36,9 @@
 - 为树冠和岩壁分别制作随模型定位的水彩色层，重绘环景积云和近景云海，调整石桥灰缝、住宅配色及钟楼台地。新版在独立目录构建，第一版成片仍在 `output/cloud_village/`。
 - 从公开仓库检出的脚本生成工程并重渲染。实测五个时间线机位、两张内嵌图片和一条内嵌音轨，完整解码为 570 帧、1080p、30 fps、48 kHz 双声道 AAC，四个切点与第一版一致。
 - 独立公开仓库 `N0tANTi/cloud-village-film` 收录此短片的六个脚本和重建说明。公开提交 `7c81be5`，第一版及其他场景的项目历史保存在原私有仓库。[源码](https://github.com/N0tANTi/cloud-village-film) · [水彩版发行记录](https://github.com/N0tANTi/cloud-village-film/releases/tag/v2.0.0)
+
+### 同日建模教程
+
+- 已交付八章普通话女声教程《云上村落 · 从零建模到渲染》。本地文件为 `output/cloud_village_tutorial/云上村落_从零建模到渲染.mp4`，同目录提供 SRT 和跟练 ZIP。已完整解码，画面为 1920×1080、24 fps，共 14,592 帧，音视频均为 10 分 08 秒。片尾的两个二维码已从成片解码核对。
+- [练习讲义](docs/tutorials/cloud-village/从零搭建云上村落.md)按制作步骤整理了九条提示词。讲义里的四个参考图链接按跟练 ZIP 的目录组织。可编辑的[分镜与口播](docs/tutorials/cloud-village/lesson.json)和[灰模练习脚本](docs/tutorials/cloud-village/01_blockout.py)已保留。
+- 用 Blender 5.2.1 实测灰模脚本、保存工程和渲染单帧。用公开源码复跑讲义的半尺寸四采样预览命令，得到 960×540、570 帧、30 fps 的 19 秒有声短片。片尾学习入口指向[站内提示词索引](https://note.archein.site/#/prompts)，本课专属讲义和参考图随 ZIP 交付。

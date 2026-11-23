@@ -32,3 +32,19 @@
 ```
 
 模型 `output/mistbound_gate/mistbound_gate.blend`，整体图 `mistbound_gate.png`，雕刻近景 `carved_portal.png`。这些产物与先前场景分开存放。重建参数、模型浏览与检查见 [隱松觀说明](docs/runbooks/mistbound-gate.md)。
+
+## 云上村落 · The Cloud Road
+
+一部 19 秒的浮岛短片，参考 Eian 发布的天空之城片段安排五个镜头。房屋、石桥、植被、云海、热气球和配乐均由本项目脚本生成。场景使用 Blender 5.2 的 EEVEE、分段明暗着色和纸纹合成。[参考原帖](https://x.com/EianLu/status/2122949724076646440)
+
+```powershell
+& 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' --background --factory-startup --python-exit-code 1 --python scene/build_cloud_village.py -- --render
+```
+
+默认在 `output/cloud_village/` 生成可编辑的 `cloud_village.blend`、`cloud_village.mp4` 和独立配乐 `village_score.wav`。只建场景时省略 `--render`。可用 `--output <新目录>` 保存另一版，或在备份手工修改后用 `--replace` 允许重新构建同名工程。打开工程后，时间线标记对应五个机位。材质组 `Watercolour · sun, shadow and pigment` 控制村庄用色，合成器控制描边和纸纹，序列编辑器中的音轨可独立替换。
+
+可替换进场景的 CC0 素材包括以下三组。当前版本的几何均由脚本生成。替换主屋时，先在第三个机位核对屋脊和阳台的位置，再在第一个机位检查它与钟楼的轮廓是否分开。
+
+- 教堂、风车、树木和云可以从 KayKit 免费基础包的 glTF 或 FBX 导入。[KayKit Medieval Hexagon](https://kaylousberg.itch.io/kaykit-medieval-hexagon)
+- 扩充房型可用 Quaternius 的 44 件中世纪村庄建筑与道具，包含原生 Blender 格式。[Medieval Village Pack](https://quaternius.com/packs/medievalvillage.html)
+- Pixor 的单拱石桥提供 GLB 和保留可编辑结构的 Blender 文件，可作为桥洞和拱石的起点。[Stone Bridge](https://pixor.art/library/village/bridge-stone/)

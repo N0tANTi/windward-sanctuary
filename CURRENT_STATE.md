@@ -42,3 +42,4 @@
 - 已交付八章普通话女声教程《云上村落 · 从零建模到渲染》。本地文件为 `output/cloud_village_tutorial/云上村落_从零建模到渲染.mp4`，同目录提供 SRT 和跟练 ZIP。已完整解码，画面为 1920×1080、24 fps，共 14,592 帧，音视频均为 10 分 08 秒。片尾的两个二维码已从成片解码核对。
 - [练习讲义](docs/tutorials/cloud-village/从零搭建云上村落.md)按制作步骤整理了九条提示词。讲义里的四个参考图链接按跟练 ZIP 的目录组织。可编辑的[分镜与口播](docs/tutorials/cloud-village/lesson.json)和[灰模练习脚本](docs/tutorials/cloud-village/01_blockout.py)已保留。
 - 用 Blender 5.2.1 实测灰模脚本、保存工程和渲染单帧。用公开源码复跑讲义的半尺寸四采样预览命令，得到 960×540、570 帧、30 fps 的 19 秒有声短片。片尾学习入口指向[站内提示词索引](https://note.archein.site/#/prompts)，本课专属讲义和参考图随 ZIP 交付。
+- 十轮提示词与八张参考图已公开发布，仓库首页提供在线阅读、完整素材包和离线 HTML 的入口。公开提交 `ea5950f`。通过匿名下载核对了 ZIP、HTML 和八张 PNG 的 SHA-256，均与本地交付一致。[图文版提示词](https://github.com/N0tANTi/cloud-village-film/blob/main/docs/prompts.md) · [发行附件](https://github.com/N0tANTi/cloud-village-film/releases/tag/v2.0.0)

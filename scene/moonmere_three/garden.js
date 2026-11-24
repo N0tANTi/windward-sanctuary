@@ -417,16 +417,21 @@ function heart(THREE, variant) {
   return surface(THREE, p, idx, uv);
 }
 
-function padGeometry(THREE, variation, small=false) {
+function padGeometry(THREE, variation, small=false, refined=false) {
   const p = [0, .001, 0], uv = [.5, .5], idx = [];
-  const n = small ? 13 : 25, width = .16 + variation * .034;
+  const n = small ? 13 : 25, width = refined ? .12+variation*.043 : .16 + variation * .034;
   const rings=small ? [0,1] : [0,.43,.82,1];
   for (let row = 1; row < rings.length; row++) {
     const r = rings[row];
     for (let i = 0; i <= n; i++) {
       const a = width * .5 + (TAU - width) * i / n;
       const wobble = 1 + .032 * Math.cos(a * 5 + variation) + .023 * Math.sin(a * 3 + .63 * variation);
-      const x = r * Math.cos(a) * wobble, z = r * Math.sin(a) * wobble * (.91 + .021 * variation);
+      let x = r * Math.cos(a) * wobble, z = r * Math.sin(a) * wobble * (.91 + .021 * variation);
+      if(refined) {
+        // Rounded, asymmetric shoulders where the two sides meet at the petiole.
+        x -= r*.085*Math.exp(-((Math.min(a,TAU-a)/.39)**2));
+        z *= 1+.041*Math.cos(a-.5*variation);
+      }
       p.push(x, .001 + r * (.002 + r * (.005 + .006 * Math.cos(a * 4 + variation))), z);
       uv.push(.5 + x * .47, .5 + z * .47);
       const k = 1 + (row - 1) * (n + 1) + i;
@@ -436,10 +441,184 @@ function padGeometry(THREE, variation, small=false) {
       }
     }
   }
+  if(refined) {
+    const tip=p.length/3,start=1+(rings.length-2)*(n+1);
+    const inward=.30+variation*.105+(small ? .12 : 0);
+    p.push(inward,.005,0);uv.push(.5+inward*.47,.5);
+    idx.push(0,start,tip,0,tip,start+n);
+  }
   return surface(THREE, p, idx, uv);
 }
 
-function poolLeaves(THREE, group, map, rng) {
+function driftRafts(THREE, group, map) {
+  const random=seeded(7413052);
+  const patches=Array.from({length:8},()=>[]);
+  const cells=new Map();
+  const pigment=['#718c43','#849d4c','#8ea851','#a2b75e','#abbf66','#bed078','#9ab865'];
+  // Each hollow is specified independently. Its boundary twists and meets a
+  // different family of pads at each depth of the approach to the bloom.
+  const hollows=[
+    [.29,15.53,.80,1.39,-.28],
+    [.38,10.70,1.53,2.04,.38],
+    [1.00,-4.7,2.45,4.85,-.61],
+  ].map(([x,z,rx,rz,a])=>({x,z,rx,rz,c:Math.cos(a),s:Math.sin(a)}));
+  function dryMargin(x,z) {
+    const wx=x+.24*Math.sin(z*1.23+x*.72)+.13*Math.cos(z*.67-x*2.05)+.11*Math.sin(3.21*z-1.4*x);
+    const wz=z+.27*Math.sin(x*1.37+z*.74)-.10*Math.cos(z*1.95+x);
+    let margin=9;
+    for(const h of hollows) {
+      const dx=wx-h.x,dz=wz-h.z;
+      margin=Math.min(margin,Math.hypot((dx*h.c-dz*h.s)/h.rx,(dx*h.s+dz*h.c)/h.rz));
+    }
+    return margin;
+  }
+  function floatPad(x,z,r,tint,direction,drifter=false,packing=.82) {
+    if(Math.abs(x)>9.85 || z>24.4 || z< -26.2) return false;
+    const margin=dryMargin(x,z);
+    if(margin<(drifter ? .12 : .98) || (!drifter && margin<1.19 && random()>(margin-.98)*4.72))
+      return false;
+    const col=Math.floor(x/.65),row=Math.floor(z/.65);
+    for(let a=col-1;a<=col+1;a++) for(let b=row-1;b<=row+1;b++) {
+      const neighbors=cells.get(a*256+b);
+      if(!neighbors)continue;
+      for(const [ox,oz,other] of neighbors) {
+        if((x-ox)**2+(z-oz)**2<((r+other)*packing)**2) return false;
+      }
+    }
+    const cell=col*256+row;
+    if(!cells.has(cell)) cells.set(cell,[]);
+    cells.get(cell).push([x,z,r]);
+    const small=r<.11 || z< -2;
+    const variant=Math.floor(random()*4);
+    const shade=Math.min(pigment.length-1,Math.max(0,tint
+      +(random()<.38?(random()<.5?-1:1):0) +(r<.09&&random()<.37?1:0)));
+    patches[(small?4:0)+variant].push({
+      position:[x,.008+random()*.015,z],
+      rotation:[(random()-.5)*.023,direction+(random()-.5)*3.3,(random()-.5)*.019],
+      scale:[r,r,r*(.79+.26*random())],color:pigment[shade],
+    });
+    return true;
+  }
+
+  // Overlapping coves shelter families of rafts. The right foreground has a
+  // nearly continuous yellow-green mattress and two ragged scallops into the pool.
+  // Left of it are narrow spits and free islands surrounded by a broader inlet.
+  const beds=[
+    [4.25,16.5,2.8,6.4,-.26],[2.47,17.2,1.42,3.11,.39],
+    [1.92,13.35,1.56,2.75,-.49],[-.64,13.48,1.13,1.01,-.67],
+    [-.98,16.33,.85,2.29,.22],[.11,17.88,1.23,1.32,-.19],
+    [2.73,9.64,1.82,4.35,.31],[.48,7.95,1.53,1.08,.24],
+    [3.9,2.8,2.45,6.04,-.33],[-.63,4.20,1.26,1.63,.52],
+    [-3.17,9.74,1.58,2.68,-.7],[-4.69,1.33,1.51,2.31,.56],
+    [-1.97,-1.38,1.24,1.65,-.4],[.75,-12.1,2.64,2.37,.9],
+    [4.06,-8.28,2.25,4.55,-.23],[-3.32,-10.32,2.07,4.53,.27],
+  ];
+  for(const sign of [-1,1]) {
+    let z=-25.5+random()*2.3;
+    while(z<24.7) {
+      beds.push([sign*(5.7+random()*2.7),z,1.87+random()*1.53,
+        2.57+random()*3.72,(random()-.5)*1.25]);
+      z+=2.65+random()*3.20;
+    }
+  }
+  for(let i=0;i<28;i++) {
+    const z=-24.8+random()*25.2;
+    beds.push([(random()-.49)*12.3,z,1.03+random()*2.22,1.42+random()*2.35,(random()-.5)*2.30]);
+  }
+
+  for(const [cx,cz,width,length,turn] of beds) {
+    const cosine=Math.cos(turn),sine=Math.sin(turn);
+    const base=1+Math.floor(random()*4),area=width*length;
+    const colonies=Math.ceil(5+area*1.8);
+    for(let k=0;k<colonies;k++) {
+      const angle=random()*TAU,rad=Math.sqrt(random());
+      const dx=width*Math.cos(angle)*rad,dz=length*Math.sin(angle)*rad;
+      const hx=cx+dx*cosine+dz*sine,hz=cz-dx*sine+dz*cosine;
+      const size=.45+random()*.64,aspect=.65+random()*.62,direction=turn+(random()-.5)*1.85;
+      const c=Math.cos(direction),s=Math.sin(direction),tint=base+(random()<.14?1:0);
+      const mothers=[];
+      for(let j=0;j<35;j++) {
+        const a=random()*TAU,d=Math.sqrt(random())*size;
+        const u=d*Math.cos(a),v=d*Math.sin(a)*aspect;
+        const x=hx+u*c+v*s,z=hz-u*s+v*c;
+        const near=Math.max(0,Math.min(1,(z-4)/11));
+        const r=(.123+random()**1.20*.209)*(1-.245*near);
+        if(floatPad(x,z,r,tint,direction)) mothers.push([x,z,r]);
+      }
+      // Young leaves still share a rhizome: groups of smaller discs hug an adult
+      // on one side, then thin out at the edge of the colony.
+      for(const [x,z,r] of mothers) {
+        const a0=random()*TAU;
+        const daughters=2+Math.floor(random()*6);
+        for(let j=0;j<daughters;j++) {
+          const a=a0+(random()-.5)*3.5;
+          const child=r*(.27+.44*random()),d=(r+child)*(.85+.58*random());
+          floatPad(x+Math.cos(a)*d,z+Math.sin(a)*d,child,tint,a);
+        }
+      }
+    }
+  }
+  // Sheltered cores behind the right-hand spits produce a second overlapping
+  // generation. Rich growth continues almost to the edge of each nearby hollow.
+  const rightCores=[
+    [3.45,17.05,2.75,5.3],[2.90,13.05,2.15,4.9],[4.85,8.1,3.10,5.4],
+    [2.95,3.70,2.00,3.5],[4.95,-2.6,2.94,6.1],[5.8,-10.5,2.85,5.8],
+    [.34,13.28,1.35,1.02],[-.82,16.9,1.14,2.25],[-1.25,7.25,1.35,2.08],
+  ];
+  for(const [cx,cz,rx,rz] of rightCores) {
+    const colonies=Math.ceil(rx*rz*7.0);
+    for(let i=0;i<colonies;i++) {
+      const heading=random()*TAU,spread=Math.sqrt(random());
+      const x=cx+Math.cos(heading)*spread*rx,z=cz+Math.sin(heading)*spread*rz;
+      const tint=3+Math.floor(random()*3),a=random()*TAU;
+      const reach=.29+random()*.45;
+      for(let j=0;j<35;j++) {
+        const dir=a+(random()-.5)*4.55,d=Math.sqrt(random())*reach;
+        const px=x+Math.cos(dir)*d,pz=z+Math.sin(dir)*d*.86;
+        const r=(.051+.108*random()**.92)*(z<4 ? 1.22 : 1);
+        floatPad(px,pz,r,tint,dir,false,.65);
+      }
+      if(cx>1 && cz>1) {
+        // New leaves emerge between older overlapping pads in the densest mats.
+        for(let j=0;j<24;j++) {
+          const dir=random()*TAU,d=Math.sqrt(random())*reach;
+          floatPad(x+Math.cos(dir)*d,z+Math.sin(dir)*d*.78,.047+.067*random(),
+            tint,dir,false,.56);
+        }
+      }
+    }
+  }
+  // A few broken chains taper into the dark water. Leave clear gaps between
+  // the chains rather than filling the entire pocket with equally spaced dots.
+  for(const [cx,cz,angle] of [[.28,15.61,.9],[1.08,11.47,2.7],[.02,10.47,-.35],
+    [-.39,9.70,-.8],[.05,-3.1,.17],[1.6,-6.5,1.9]]) {
+    for(let j=0;j<9;j++) {
+      const d=random()*.77;
+      floatPad(cx+d*Math.cos(angle)+(random()-.5)*.27,cz+d*Math.sin(angle)+(random()-.5)*.38,
+        .059+.075*random(),2+Math.floor(random()*3),angle,true,.73);
+    }
+  }
+  for(const [x,z,heading] of [[-.27,10.65,.19],[1.02,11.68,2.53],[-.22,15.39,.30]]) {
+    for(let i=0;i<25;i++) {
+      const d=random()*.74,perp=(random()-.5)*.53;
+      floatPad(x+Math.cos(heading)*d-Math.sin(heading)*perp,
+        z+Math.sin(heading)*d+Math.cos(heading)*perp,.067+.084*random(),
+        2+Math.floor(random()*3),heading,true,.72);
+    }
+  }
+  // Sparse, visibly juvenile outliers bridge the black water between colonies.
+  for(let i=0;i<118;i++) {
+    const x=(random()-.46)*12.9,z=-20.7+random()*41.6;
+    floatPad(x,z,.051+random()*.075,1+Math.floor(random()*5),random()*TAU,true);
+  }
+  const material=new THREE.MeshStandardMaterial({map,color:0xffffff,roughness:.64,
+    metalness:0,side:THREE.DoubleSide,emissive:0x060802});
+  for(let i=0;i<patches.length;i++)
+    stamp(THREE,group,'Water lilies • drift raft '+i,padGeometry(THREE,i%4,i>=4,true),material,patches[i]);
+}
+
+function poolLeaves(THREE, group, map, rng, refined=false) {
+  if(refined) return driftRafts(THREE,group,map);
   const groups = Array.from({length:8},()=>[]);
   const palette = ['#698043','#809748','#95ab59','#a5b95e','#b2c56e','#b7c974','#778749','#95aa55'];
   const occupied = new Map();
@@ -578,17 +757,154 @@ function petalPigment(THREE) {
   });
 }
 
-function sculptFlower(THREE, group, rng) {
-  const p=[],uv=[],idx=[],colors=[];
-  const flower=new THREE.Group();
-  flower.name='White water lily • corolla';
-  flower.position.set(-1.64,1.70,18.8);
-  // Tilt presents the face to the approaching camera and exposes the outer petals.
-  flower.rotation.x=.42;
-  group.add(flower);
-  const hues=['#c0b8d2','#d4cfdd','#e1dce7','#e9e4df'];
-  for (const [ring,n,length,width,rise] of [[0,7,.58,.112,-.026],[1,10,.61,.133,.043],
+function laminaPigments(THREE) {
+  const random=seeded(48307);
+  return canvasTexture(THREE,1024,(ctx,n)=>{
+    const side=n/2;
+    for(let variant=0;variant<4;variant++) {
+      ctx.save();
+      ctx.translate(side*(variant%2),side*Math.floor(variant/2));
+      ctx.beginPath();ctx.rect(0,0,side,side);ctx.clip();
+      const wash=ctx.createLinearGradient(0,0,side*.14,side);
+      wash.addColorStop(0,'#fffeff');
+      wash.addColorStop(.55,'#fffdfd');
+      wash.addColorStop(1,'#e8dfd9');
+      ctx.fillStyle=wash;ctx.fillRect(0,0,side,side);
+      // A few hand-drawn ribs bifurcate; the white surface stays mostly clear.
+      for(let j=-2;j<=2;j++) {
+        const dx=(random()-.5)*.08;
+        const origin=side*(.50+.025*j);
+        const tip=side*(.50+j*.13+dx);
+        const stop=side*(j===0?.035:.11+random()*.24);
+        ctx.beginPath();ctx.moveTo(origin,side);
+        ctx.bezierCurveTo(side*(.5+j*.085),side*.79,
+          side*(.5+j*.16+dx),side*.42,tip,stop);
+        ctx.strokeStyle=j===0?'rgba(123,115,142,.32)':'rgba(137,128,147,.19)';
+        ctx.lineWidth=j===0?1.45:.94;ctx.stroke();
+      }
+      const flecks=[42,75,31,99][variant];
+      for(let j=0;j<flecks;j++) {
+        const x=random(), y=random()**1.55;
+        if(y>.63 && Math.abs(x-.5)<.31) continue;
+        const width=1.1+random()**2*4.5;
+        ctx.beginPath();ctx.ellipse(x*side,y*side,width,width*(.42+.22*random()),
+          -.49+(random()-.5)*.72,0,TAU);
+        ctx.fillStyle=`rgba(88,83,110,${.34+random()*.43})`;ctx.fill();
+      }
+      if(variant===3) {
+        for(let j=0;j<13;j++) {
+          const x=(j%2?.76:.24)+(random()-.5)*.25;
+          ctx.beginPath();ctx.ellipse(x*side,side*(.09+.48*random()),
+            2.7+2.4*random(),1.4+1.9*random(),-.52+random()*.49,0,TAU);
+          ctx.fillStyle='rgba(93,85,112,.71)';ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+  });
+}
+
+function laminaMaterial(THREE) {
+  const mat=new THREE.MeshLambertMaterial({map:laminaPigments(THREE),color:0xffffff,
+    vertexColors:true,side:THREE.DoubleSide,emissive:0x392e37});
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nattribute vec3 lamina; varying vec3 vLamina;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvLamina = lamina;');
+    const direct=THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+      'vec3 irradiance = dotNL * directLight.color;',
+      `float cosine = dot( geometryNormal, directLight.direction );
+       float edge = smoothstep(0.42, 0.96, abs(vLamina.x));
+       float transmission = max(0.0, 0.24 - cosine) * (0.19 + 0.42 * edge)
+                          * (1.0 - 0.55 * vLamina.z);
+       vec3 irradiance = directLight.color * (vec3(dotNL) + transmission * vec3(1.0, 0.94, 1.01));`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vLamina;')
+      .replace('#include <lights_lambert_pars_fragment>',direct)
+      .replace('#include <opaque_fragment>',`
+        float dist = (1.0 - abs(vLamina.x)) / max(fwidth(vLamina.x), 0.0001);
+        float outline = 1.0-smoothstep(0.12,1.03,dist);
+        float rim = smoothstep(0.70,0.99,abs(vLamina.x)) * (1.0-vLamina.z);
+        outgoingLight += rim * vec3(0.026,0.025,0.031);
+        outgoingLight *= mix(vec3(1.0),vec3(0.65,0.63,0.72),outline * 0.63);
+        #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey=()=>'moonmere-thin-petal-v2';
+  return mat;
+}
+
+function thinCorolla(THREE,rng) {
+  const petals=[],pos=[],uv=[],indices=[],colors=[],lamina=[];
+  const hues=[['#d1cadf','#c6bed5','#e8e4ed'],['#f7f4fa','#f4f1f5','#ede9f0'],
+    ['#f6f3f7','#fffdf9','#f5f3f6'],['#fbf7ef','#f3efe9','#faf8f7']];
+  for(const [ring,n,length,width,rise] of [[0,7,.58,.112,-.026],[1,10,.61,.133,.043],
     [2,9,.51,.128,.105],[3,8,.35,.111,.135]]) {
+    for(let i=0;i<n;i++) {
+      const a=(i+ring*.37+(rng()-.5)*.15)*TAU/n;
+      const phase=rng()*TAU;
+      const len=length*(.94+rng()*.10),w=width*(.93+.12*rng()),bend=(rng()-.5)*.10;
+      petals.push({cs:Math.cos(a),sn:Math.sin(a),len,w,bend,phase,ring,rise,i});
+    }
+  }
+  const breadth=t=>.012+Math.pow(Math.max(0,Math.sin(Math.PI*t)),.79)*(1.19-.33*t);
+  function pointHeight(q,t,s,b) {
+    const asym=.011*Math.sin(q.phase+3.7*t)*s*t*t;
+    const fold=(.008*s*s+.0014*Math.cos(s*4.1+q.phase)*t)*b;
+    return q.ring*.013 + q.rise*t**1.43 - .028*Math.sin(t*Math.PI) + asym+fold;
+  }
+  const rows=30,columns=14;
+  for(const q of petals) {
+    const first=pos.length/3;
+    const base=new THREE.Color(hues[q.ring][q.i%3]);
+    const variant=(q.i+q.ring*3)%4;
+    for(let row=0;row<=rows;row++) {
+      const t=row/rows,b=breadth(t),d=.021+t*q.len;
+      for(let col=0;col<=columns;col++) {
+        const s=2*col/columns-1;
+        const offset=s*q.w*b*(1+.075*s*Math.sin(t*4.1+q.phase)) + q.bend*t*t*.65;
+        const x=q.cs*d-q.sn*offset,z=q.sn*d+q.cs*offset;
+        const y=pointHeight(q,t,s,b);
+        let covered=0, ghostEdge=0;
+        // Local sheet separation determines how much light reaches each overlap.
+        for(const other of petals) {
+          if(other===q) continue;
+          const ot=(x*other.cs+z*other.sn-.021)/other.len;
+          if(ot<=0 || ot>=1) continue;
+          const ob=breadth(ot);
+          const lateral=-x*other.sn+z*other.cs-other.bend*ot*ot*.65;
+          const separation=other.w*ob-Math.abs(lateral);
+          if(separation<-.018) continue;
+          const os=Math.max(-1,Math.min(1,lateral/(other.w*ob)));
+          const dy=pointHeight(other,ot,os,ob)-y;
+          if(dy>.0015 && dy<.13) {
+            const edge=Math.max(0,Math.min(1,(separation+.018)/.041));
+            covered=Math.max(covered,edge*(1-dy/.15));
+          } else if(dy<-.002 && dy>-.025) {
+            ghostEdge=Math.max(ghostEdge,(1+dy/.025)*Math.exp(-Math.abs(separation)/.005));
+          }
+        }
+        const shade=1-.20*covered-.077*ghostEdge-.045*(1-t)**2;
+        pos.push(x,y,z);
+        uv.push((variant%2+.004+.992*col/columns)*.5,
+          (1-Math.floor(variant/2)+.004+.992*t)*.5);
+        lamina.push(s,t,covered);
+        colors.push(base.r*shade*(1-.038*covered),base.g*shade*(1-.065*covered),base.b*shade);
+        const j=first+row*(columns+1)+col;
+        if(row&&col) indices.push(j-columns-2,j,j-1,j-columns-2,j-columns-1,j);
+      }
+    }
+  }
+  const mesh=surface(THREE,pos,indices,uv,colors);
+  mesh.setAttribute('lamina',new THREE.Float32BufferAttribute(lamina,3));
+  return new THREE.Mesh(mesh,laminaMaterial(THREE));
+}
+
+function originalCorolla(THREE, rng) {
+  const p=[],uv=[],idx=[],colors=[];
+  const hues=['#c0b8d2','#d4cfdd','#e1dce7','#e9e4df'];
+  const rings=[[0,7,.58,.112,-.026],[1,10,.61,.133,.043],
+    [2,9,.51,.128,.105],[3,8,.35,.111,.135]];
+  for (const [ring,n,length,width,rise] of rings) {
     for(let i=0;i<n;i++) {
       const a=(i+ring*.37+(rng()-.5)*.15)*TAU/n;
       const cs=Math.cos(a),sn=Math.sin(a),phase=rng()*TAU;
@@ -610,27 +926,44 @@ function sculptFlower(THREE, group, rng) {
       }
     }
   }
-  const corolla=new THREE.Mesh(surface(THREE,p,idx,uv,colors),new THREE.MeshLambertMaterial({
+  return new THREE.Mesh(surface(THREE,p,idx,uv,colors),new THREE.MeshLambertMaterial({
     map:petalPigment(THREE),color:0xffffff,vertexColors:true,side:THREE.DoubleSide,
     emissive:0x423c46,
   }));
+}
+
+function sculptFlower(THREE, group, rng, refined=false) {
+  const flower=new THREE.Group();
+  flower.name='White water lily • corolla';
+  flower.position.set(-1.64,1.70,18.8);
+  // Tilt presents the face to the approaching camera and exposes the outer petals.
+  flower.rotation.x=.42;
+  group.add(flower);
+  const corolla=refined ? thinCorolla(THREE,rng) : originalCorolla(THREE,rng);
   corolla.name='Layered petals with painted ribs';
   flower.add(corolla);
   const pollen=[],pollenIndices=[],pollenColors=[];
+  const tints=refined ? ['#f5df82','#e7d786','#f7eaab','#f8e599','#ebd67a']
+    : ['#f2df80','#e4d073','#f6e89e','#faec9f','#e9d887'];
+  const outline=refined ? [[0,.0019],[.31,.0032],[.62,.0114],[.86,.012],[1,.0048]]
+    : [[0,.0019],[.29,.0033],[.66,.0094],[.86,.0081],[1,.0009]];
   for(const [ring,n] of [[0,26],[1,37],[2,46]]) {
     for(let j=0;j<n;j++) {
       const a=(j+ring*.31+(rng()-.5)*.42)*TAU/n,cs=Math.cos(a),sn=Math.sin(a);
-      const root=.037+.027*ring, reach=.043+.029*ring+.024*rng();
-      const h=.087+.048*rng()-.007*ring,first=pollen.length/3, curve=(rng()-.5)*.20;
-      const color=new THREE.Color(['#f2df80','#e4d073','#f6e89e','#faec9f','#e9d887'][j%5]);
-      for(const [t,w] of [[0,.0019],[.29,.0033],[.66,.0094],[.86,.0081],[1,.0009]]) {
+      const front=refined ? Math.max(0,(sn-.25)/.75) : 0;
+      const root=(refined ? .048 : .037)+.027*ring, reach=(refined ? .051 : .043)+.029*ring+.024*rng();
+      const h=(.087+.048*rng()-.007*ring)*(refined ? .85-.38*front : 1)
+        +(refined ? .008*(1-sn) : 0), first=pollen.length/3,curve=(rng()-.5)*.20;
+      const color=new THREE.Color(tints[j%5]);
+      if(refined&&((front>.69&&j%3!==0)||(front>.40&&ring===0&&j%2))) continue;
+      for(const [t,w] of outline) {
         const r=root+reach*t**1.36;
         const lean=curve*t*t*.12;
         const py=.033+h*Math.sin(t*1.32);
         for(const s of [-1,1]) {
-          const spread=w*s+lean;
+          const spread=w*s*(refined?1.07+.14*Math.cos(j*2.23+ring)-.24*front:1)+lean;
           pollen.push(cs*r-sn*spread,py,sn*r+cs*spread);
-          const value=.88+.12*t-.04*(s===-1);
+          const value=refined ? .78+.22*t-.075*(s===-1) : .88+.12*t-.04*(s===-1);
           pollenColors.push(color.r*value,color.g*value,color.b*value);
         }
       }
@@ -641,21 +974,43 @@ function sculptFlower(THREE, group, rng) {
     new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
   goldenRing.name='Recurved pollen blades';
   flower.add(goldenRing);
+  if(refined) {
+    // The central receptacle sits below the outward-bending tips of the stamens.
+    const pos=[0,.085,0], faces=[], tint=[.92,.89,.84];
+    for(let row=1;row<=4;row++) {
+      const r=row/4;
+      for(let j=0;j<28;j++) {
+        const a=TAU*j/28, cs=Math.cos(a), sn=Math.sin(a);
+        const radius=(1+.052*Math.sin(4*a+.5))*r;
+        pos.push(cs*radius*.076,.085-.035*r*r-.018*sn*r,sn*radius*.053);
+        const rib=.030*r*Math.cos(5*a+.45);
+        tint.push(.92+.04*r+rib,.89+.05*r+rib,.84+.07*r+rib);
+        const ix=1+(row-1)*28+j,next=1+(row-1)*28+(j+1)%28;
+        if(row===1) faces.push(0,next,ix);
+        else faces.push(ix-28,next,ix,ix-28,next-28,next);
+      }
+    }
+    const heart=new THREE.Mesh(surface(THREE,pos,faces,null,tint),new THREE.MeshLambertMaterial({
+      color:0xf0edef,emissive:0x6e6570,vertexColors:true,side:THREE.DoubleSide,
+    }));
+    heart.name='Ivory receptacle';
+    flower.add(heart);
+  }
   return flower;
 }
 
-export function createGarden(THREE, scene, sampleBank) {
+export function createGarden(THREE, scene, sampleBank, {refined=false}={}) {
   const rng=seeded(130127);
   const garden=new THREE.Group();
   garden.name='The lily garden';
   scene.add(garden);
   const leafMap=leafPigments(THREE);
   woods(THREE,garden,sampleBank,rng);
-  poolLeaves(THREE,garden,leafMap,rng);
+  poolLeaves(THREE,garden,leafMap,rng,refined);
   // Freeze the approved foreground framing independently of the number of pads.
   const foregroundRng=seeded(226151088);
   broadLeaves(THREE,garden,leafMap,foregroundRng);
-  const flower=sculptFlower(THREE,garden,foregroundRng);
+  const flower=sculptFlower(THREE,garden,foregroundRng,refined);
   return { update(seconds) {
     flower.rotation.z=.009*Math.sin(seconds*.59+.38);
     flower.rotation.x=.42+.005*Math.sin(seconds*.78);

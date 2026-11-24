@@ -122,6 +122,180 @@ function material(T, color, map=null) {
   return new T.MeshStandardMaterial({color,map,roughness:.94,metalness:0,vertexColors:true,side:T.DoubleSide});
 }
 
+function periodicNoise(rand, columns, rows, size) {
+  const lattice=Float32Array.from({length:columns*rows},()=>rand());
+  return (x,y)=>{
+    const u=x*columns/size,v=y*rows/size,i=Math.floor(u),j=Math.floor(v);
+    const dx=u-i,dy=v-j,sx=dx*dx*(3-2*dx),sy=dy*dy*(3-2*dy);
+    const a=(i%columns+columns)%columns,b=(j%rows+rows)%rows;
+    const c=(a+1)%columns,d=(b+1)%rows;
+    return mix(mix(lattice[b*columns+a],lattice[b*columns+c],sx),
+      mix(lattice[d*columns+a],lattice[d*columns+c],sx),sy);
+  };
+}
+
+function repeatingData(T,bytes,size,format,space){
+  const map=new T.DataTexture(bytes,size,size,format);
+  map.colorSpace=space;map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+  map.anisotropy=4;map.needsUpdate=true;
+  return map;
+}
+
+// Redraw the quarry beds for this finish. Each stone has its own mineral content
+// and height. Erosion displaces the face of a joint without shifting the course.
+function quarryFinish(T){
+  const size=1024,rand=seed(305170),courseForY=new Uint8Array(size),beds=new Float32Array(size);
+  const courses=[],colour=new Uint8Array(size*size*4),relief=new Uint8Array(size*size);
+  const courseWeights=Array.from({length:31},()=>.67+rand()*.76);
+  const total=courseWeights.reduce((sum,n)=>sum+n,0);
+  let end=0;
+  for(const weight of courseWeights){
+    const low=Math.round(end);end+=weight/total*size;
+    const high=Math.min(size,Math.round(end));
+    for(let y=low;y<high;y++){
+      courseForY[y]=courses.length;beds[y]=Math.min(y-low+.5,high-y-.5);
+    }
+    const jag=new Float32Array(size),tint=new Float32Array(size),offset=Math.floor(rand()*size);
+    const widths=Array.from({length:9+Math.floor(rand()*8)},()=>.54+rand()*1.10);
+    const length=widths.reduce((sum,n)=>sum+n,0);let edge=0;
+    for(const width of widths){
+      const a=Math.round(edge);edge+=width/length*size;
+      const b=Math.min(size,Math.round(edge)), mineral=(rand()-.5)*19;
+      for(let k=a;k<b;k++){
+        const x=(k+offset)%size;
+        jag[x]=Math.min(k-a+.5,b-k-.5);tint[x]=mineral;
+      }
+    }
+    courses.push({jag,tint});
+  }
+  const cloud=periodicNoise(rand,6,7,size), calcite=periodicNoise(rand,33,42,size);
+  const chips=periodicNoise(rand,114,128,size), run=periodicNoise(rand,82,9,size);
+  const seams=periodicNoise(rand,15,23,size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const grain=chips(x,y), fleck=rand(), rain=run(x,y), stoneCloud=cloud(x,y), crystal=calcite(x,y);
+    const warp=seams(x,y)-.5;
+    const iy=(Math.round(y+5.2*warp+1.9*(grain-.5))+size)%size;
+    const ix=(Math.round(x+7.2*warp+3.3*(crystal-.5))+size)%size;
+    const course=courses[courseForY[iy]],edge=Math.min(beds[iy],course.jag[ix]);
+    const chipWidth=.6+3.8*Math.max(0,(grain-.49)*2)+1.4*Math.max(0,(rain-.64)*3);
+    const joint=1-clamp((edge-.20)/chipWidth,0,1);
+    const wornLip=clamp(1-Math.abs(edge-chipWidth-1.2)*.67,0,1)*(1-joint);
+    const mineral=215+course.tint[ix]+37*(stoneCloud-.5)+28*(crystal-.5)+21*(grain-.5)+11*(fleck-.5);
+    const stain=21*Math.max(0,(.55-rain)*2)*(.25+.75*stoneCloud);
+    const value=mineral-stain-(27+18*crystal)*joint+10*wornLip;
+    const cool=clamp((.60-stoneCloud)*1.9,0,.65),i=y*size+x;
+    colour[i*4]=clamp(value+3-4*cool,0,255);colour[i*4+1]=clamp(value+1,0,255);
+    colour[i*4+2]=clamp(value-2+6*cool,0,255);colour[i*4+3]=255;
+    relief[i]=clamp(151+46*(grain-.5)+23*(crystal-.5)+13*(fleck-.5)-87*joint+17*wornLip,0,255);
+  }
+  return {map:repeatingData(T,colour,size,T.RGBAFormat,T.SRGBColorSpace),
+    bump:repeatingData(T,relief,size,T.RedFormat,T.NoColorSpace)};
+}
+
+// Runoff widens existing vertical joints in the ravine. Sheltered pockets retain
+// moisture, and exposed edges bleach to a lighter grey than the body of the rock.
+function erodedCliff(T,base){
+  const canvas=base.image,size=canvas.width,rand=seed(82153);
+  const source=canvas.getContext('2d').getImageData(0,0,size,size).data;
+  const albedo=new Uint8Array(size*size*4),height=new Uint8Array(size*size);
+  const karst=periodicNoise(rand,23,8,size),sediment=periodicNoise(rand,5,8,size);
+  const splits=periodicNoise(rand,90,13,size),pitting=periodicNoise(rand,115,93,size);
+  const pooled=periodicNoise(rand,11,16,size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const i=y*size+x,k=karst(x,y),s=sediment(x,y),p=pitting(x,y),f=splits(x,y);
+    const pocket=clamp(.40+2.4*(s-.48)+1.25*(pooled(x,y)-.46),0,1);
+    const fracture=Math.abs(k-.44),hairline=Math.abs(f-.51);
+    const seam=clamp(1-fracture/(.045+.09*p),0,1)*pocket;
+    const rim=clamp(1-Math.abs(fracture-.103)/.056,0,1)*pocket;
+    const crack=clamp(1-hairline/.067,0,1)*clamp((.63-k)*3.7,0,1);
+    const wet=clamp((.56-s)*3.6,0,1)*clamp((.64-k)*2.9,0,1);
+    const powder=17*(s-.40)+22*(p-.5)+12*(rand()-.5);
+    const weather=powder-57*seam-25*crack-43*wet+23*rim+3.8;
+    const avg=source[i*4]*.21+source[i*4+1]*.71+source[i*4+2]*.08;
+    for(let c=0;c<3;c++){
+      const grey=mix(source[i*4+c],avg,.24);
+      albedo[i*4+c]=clamp(grey+weather+(c===2?2.5+wet*5:0),0,255);
+    }
+    albedo[i*4+3]=255;
+    height[i]=clamp(151+51*(f-.5)+69*(p-.5)-91*seam-30*crack+20*rim,0,255);
+  }
+  return {map:repeatingData(T,albedo,size,T.RGBAFormat,T.SRGBColorSpace),
+    bump:repeatingData(T,height,size,T.RedFormat,T.NoColorSpace)};
+}
+
+// R is mineral streaking, G is the soft penumbra of small clusters of leaves,
+// B is the density of moisture. All three are sampled in fixed world space.
+function weatherField(T){
+  const size=512,rand=seed(14825),bytes=new Uint8Array(size*size*4);
+  const broad=periodicNoise(rand,5,6,size),leaf=periodicNoise(rand,18,23,size);
+  const speck=periodicNoise(rand,46,61,size),rain=periodicNoise(rand,38,7,size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const a=broad(x,y),b=leaf(x,y),c=speck(x,y),d=rain(x,y),i=(y*size+x)*4;
+    bytes[i]=255*(.27*a+.46*d+.27*c);
+    bytes[i+1]=255*clamp((.48*a+.34*b+.18*c-.37)*3.4,0,1);
+    bytes[i+2]=255*clamp((.45*a+.38*d+.17*b-.31)*2.4,0,1);bytes[i+3]=255;
+  }
+  return repeatingData(T,bytes,size,T.RGBAFormat,T.NoColorSpace);
+}
+
+function applyWeather(mat,field,outcrop){
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.moonWeather={value:field};
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vMoonStoneWorld;')
+      .replace('#include <project_vertex>',
+        'vMoonStoneWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vMoonStoneWorld;\nuniform sampler2D moonWeather;')
+      .replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec3 pStone=vMoonStoneWorld;
+        vec2 rainUV=vec2(pStone.x+.63*pStone.z,.23*pStone.x+pStone.y);
+        vec3 weatherA=texture2D(moonWeather, rainUV*.074).rgb;
+        vec2 shadowUV=vec2(pStone.x+.67*pStone.y-.21*pStone.z,pStone.z+.63*pStone.y+.18*pStone.x);
+        vec3 canopyA=texture2D(moonWeather,shadowUV*.033+vec2(.21,.07)).rgb;
+        float canopyB=texture2D(moonWeather,shadowUV*.072+vec2(.61,.29)).g;
+        float lowWall=1.0-smoothstep(9.0,25.0,pStone.y);
+        float shadeLeaves=smoothstep(.12,.84,.70*canopyA.g+.30*canopyB)*(.12+.88*lowWall);
+        float dampStone=weatherA.b*(.19+.81*(1.0-smoothstep(.35,8.2,pStone.y)));
+        float grainTint=mix(.74,1.23,weatherA.r);
+        diffuseColor.rgb*=grainTint*mix(vec3(1.035,1.021,1.005),vec3(.71,.756,.785),dampStone);
+        ${outcrop?`float neutral=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(neutral*1.045,neutral*1.04,neutral*.985),.26);
+          diffuseColor.rgb*=1.12;`:''}
+      `)
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor+.17*(weatherA.r-.5)-.32*dampStone,.43,1.0);
+      `)
+      .replace('#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        reflectedLight.directDiffuse*=mix(vec3(1.24,1.21,1.185),vec3(.38,.45,.53),shadeLeaves);
+        reflectedLight.indirectDiffuse*=mix(vec3(1.025),vec3(.83,.87,.92),shadeLeaves);
+        // Moonlight reflected by the pale pond floor reaches the inner bank and
+        // the arcade across the water. Limit this bounce to exposed stone faces.
+        vec3 stoneNormal=inverseTransformDirection(normal,viewMatrix);
+        float leafOpening=1.0-.49*shadeLeaves-.14*dampStone;
+        ${outcrop?`float shore=smoothstep(4.8,7.3,-pStone.x)*(1.0-smoothstep(12.3,17.5,-pStone.x));
+          shore*=smoothstep(-30.0,-21.0,pStone.z)*(1.0-smoothstep(13.0,22.0,pStone.z));
+          shore*=1.0-smoothstep(5.8,8.7,pStone.y);
+          float exposed=smoothstep(-.27,.60,dot(stoneNormal,normalize(vec3(.84,.17,.52))));
+          float bounce=shore*(.10+.90*exposed)*(.65+.35*leafOpening);
+          vec3 targetLit=diffuseColor.rgb*vec3(1.04,1.06,1.03)*bounce;
+          targetLit*=1.0-.14*smoothstep(.20,.39,dot(targetLit,vec3(.2126,.7152,.0722)));`:
+          `float arcade=(1.0-smoothstep(.63,1.02,abs(pStone.z+19.90)))*
+            (1.0-smoothstep(3.56,4.04,abs(pStone.x+5.28)))*(1.0-smoothstep(4.1,4.6,pStone.y));
+          float exposed=smoothstep(-.43,.63,dot(stoneNormal,normalize(vec3(.31,.33,.89))));
+          float bounce=arcade*(.22+.78*exposed)*(.44+.56*leafOpening);
+          vec3 targetLit=diffuseColor.rgb*vec3(.81,.83,.81)*bounce;`}
+        vec3 currentLit=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse;
+        reflectedLight.indirectDiffuse+=max(targetLit-currentLit,vec3(0.0));
+      `);
+  };
+  mat.customProgramCacheKey=()=>outcrop?'moonmere-weathered-strata-2':'moonmere-weathered-ashlar-2';
+}
+
 // Flat faces are accumulated per finish, then sent to the GPU in one draw per finish.
 class Builder {
   constructor(T,materials) { this.T=T;this.materials=materials;this.batches={}; }
@@ -630,13 +804,23 @@ function fallingWater(T,b){
   return {mesh,update:t=>{map.offset.y=t*.24;}};
 }
 
-export function createArchitecture(THREE,scene){
-  const ashlar=stoneAtlas(THREE),strata=cliffAtlas(THREE);
+export function createArchitecture(THREE,scene,{weathered=false}={}){
+  const quarry=weathered?quarryFinish(THREE):null;
+  const ashlar=quarry?quarry.map:stoneAtlas(THREE),strata=cliffAtlas(THREE);
   const paints={stone:material(THREE,0xf5f3f4,ashlar),trim:material(THREE,0xfffdf4,ashlar),
     shadowstone:material(THREE,0xb3b1a7,ashlar),glass:material(THREE,0x101617),
     roof:material(THREE,0x43514b,strata),rock:material(THREE,0xdce0ce,strata),
     ledge:material(THREE,0x9ea58b,strata)};
   paints.glass.roughness=.77;
+  if(weathered){
+    const field=weatherField(THREE),cliffs=erodedCliff(THREE,strata);
+    for(const [key,depth] of [['stone',.050],['trim',.019],['shadowstone',.026],['rock',.075],['ledge',.055]]){
+      const m=paints[key],outcrop=key==='rock'||key==='ledge';
+      if(outcrop) m.map=cliffs.map;
+      m.bumpMap=outcrop?cliffs.bump:quarry.bump;m.bumpScale=depth;
+      applyWeather(m,field,outcrop);
+    }
+  }
   const b=new Builder(THREE,paints);
   gorge(b);palace(b);gardenArcade(b);
   b.build(scene);

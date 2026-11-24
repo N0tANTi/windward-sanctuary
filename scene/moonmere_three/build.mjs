@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const source = path.dirname(fileURLToPath(import.meta.url));
-const output = path.resolve(source,'../../output/moonmere_three');
+const refined = process.argv.includes('--refined');
+export const output = path.resolve(source,'../../output',refined ? 'moonmere_three_refined' : 'moonmere_three');
 const compiled = await build({entryPoints:[path.join(source,'scene.js')],bundle:true,minify:true,
+  define:{__MOONMERE_REFINED__:JSON.stringify(refined)},
   format:'iife',target:'es2020',legalComments:'inline',write:false});
 const page = await readFile(path.join(source,'viewer.html'),'utf8');
 const license = await readFile(path.join(source,'node_modules/three/LICENSE'),'utf8');

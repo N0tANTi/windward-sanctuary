@@ -1,4 +1,4 @@
-import './build.mjs';
+import { output } from './build.mjs';
 import { chromium } from 'playwright-core';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -8,10 +8,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const output = path.join(root,'output/moonmere_three');
 const small = process.argv.includes('--preview');
 const stillsOnly = small || process.argv.includes('--stills');
-const destination = small ? path.join(root,'.local/moonmere_three_review') : output;
+const destination = small ? path.join(root,'.local',path.basename(output)+'_review') : output;
 const width = small ? 960 : 1920, height = small ? 540 : 1080;
 await mkdir(destination,{recursive:true});
 
@@ -35,11 +34,13 @@ function findAmbience() {
     const wav=path.join(root,'output',sub,'pond_at_night.wav');
     if(existsSync(wav)) return wav;
   }
+  const localWav=path.join(output,'pond_at_night.wav');
+  if(existsSync(localWav)) return localWav;
   const result=spawnSync(process.env.PYTHON||'python',['-c',
-    "from pathlib import Path; from moonmere_audio import write_ambience; write_ambience(Path('../output/moonmere_three/pond_at_night.wav'))"],
+    "import sys; from pathlib import Path; from moonmere_audio import write_ambience; write_ambience(Path(sys.argv[1]))",localWav],
     {cwd:path.join(root,'scene'),encoding:'utf8'});
   if(result.status!==0) throw new Error('Unable to generate pond ambience. Python and NumPy are required. '+(result.stderr||''));
-  return path.join(output,'pond_at_night.wav');
+  return localWav;
 }
 
 const browser=await chromium.launch({

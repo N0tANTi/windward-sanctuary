@@ -66,6 +66,10 @@ npm.cmd run film
 
 构建需要 Node.js 和 npm。生成的 `output/moonmere_three/moonmere.html` 可在支持 WebGL 2 的浏览器中直接打开，支持播放、暂停、拖动进度和转动视角。页面已内嵌库与场景代码，可离线打开。导出 MP4 还需要 Chrome 和 FFmpeg。可通过 `CHROME_PATH` 和 `FFMPEG_PATH` 指定可执行文件。导出默认使用原有的池畔环境声，若从空输出目录重建则使用 Python 和 NumPy 生成音轨。只检查六张小尺寸预览可运行 `node capture.mjs --preview`。
 
+在同一目录运行 `node capture.mjs --refined` 可生成同机位的材质调整版。新版的实时页面、六张剧照和 10 秒短片位于 `output/moonmere_three_refined/`。此次调整集中在石墙上的树影与湿痕、睡莲花瓣的透光与重叠阴影，以及浮叶聚成的叶群和水面空隙。
+
+两版 MP4 都生成后，运行 `python compare.py "原片路径.mp4"` 可重新生成两版同步播放的 `side-by-side.mp4`，以及从三段视频解码裁切的 `details-comparison.jpg`。对照脚本需要 Pillow、FFmpeg 和 1920×1080 的本地参考片。可用 `--font` 指定支持中文的字体文件。
+
 ## 云上村落 · The Cloud Road
 
 一部 19 秒的浮岛短片，参考 Eian 发布的天空之城片段安排五个镜头。房屋、石桥、植被、云海、热气球和配乐均由本项目脚本生成。场景使用 Blender 5.2 的 EEVEE、分段明暗着色和纸纹合成。[参考原帖](https://x.com/EianLu/status/2122949724076646440)

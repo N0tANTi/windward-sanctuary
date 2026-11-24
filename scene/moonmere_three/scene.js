@@ -25,8 +25,8 @@ const camera = new THREE.PerspectiveCamera(40,16/9,.12,750);
 camera.rotation.order = 'YXZ';
 const sky = createSky(THREE,world);
 sky.rotation.y = radians(3.25);
-const falls = createArchitecture(THREE,world);
-const garden = createGarden(THREE,world,sampleBank);
+const falls = createArchitecture(THREE,world,{weathered:__MOONMERE_REFINED__});
+const garden = createGarden(THREE,world,sampleBank,{refined:__MOONMERE_REFINED__});
 const water = createWater(THREE,world,{reflectionSize:smallPreview?512:1024});
 
 const key = new THREE.DirectionalLight(0xf9f8ff,3.43);

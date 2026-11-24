@@ -45,6 +45,12 @@
 
 检查构图可用 `--stills --percent 50 --samples 6 --output output/moonmere_preview`，生成首帧、中间帧和末帧。保留手工编辑时将新版写入另一目录。若要覆盖已有工程，先另存副本，再显式使用 `--replace`。
 
+同机位的光影调整版采用斜向月光、城堡与拱廊的局部补光、带平面反射探针的深色池水，以及程序生成的石材和植物纹理。使用下列命令重建交付的 12 采样成片及三张剧照，输出位于 `output/moonmere_silver/`。两版均保留原来的 10 秒相机动画与环境声。
+
+```powershell
+& 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' -b --factory-startup --python-exit-code 1 -P scene/build_moonmere.py -- --refined --samples 12 --render --stills
+```
+
 ## 云上村落 · The Cloud Road
 
 一部 19 秒的浮岛短片，参考 Eian 发布的天空之城片段安排五个镜头。房屋、石桥、植被、云海、热气球和配乐均由本项目脚本生成。场景使用 Blender 5.2 的 EEVEE、分段明暗着色和纸纹合成。[参考原帖](https://x.com/EianLu/status/2122949724076646440)

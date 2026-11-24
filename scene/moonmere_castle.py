@@ -54,6 +54,114 @@ def _surface(name, color, masonry=False, metallic=0.0):
     return material
 
 
+def _quarry_atlas():
+    """Bake repeatable ashlar and surface wear into separate channels of one tile."""
+    import numpy as np
+
+    size = 1024
+    rng = np.random.default_rng(82061)
+    y, x = np.indices((size, size), dtype=np.float32)
+
+    def weather(columns, rows):
+        samples = rng.random((rows, columns), dtype=np.float32)
+        u, v = x * (columns / size), y * (rows / size)
+        ix, iy = u.astype(np.int32), v.astype(np.int32)
+        u, v = u-ix, v-iy
+        u, v = u*u*(3-2*u), v*v*(3-2*v)
+        right, up = (ix+1) % columns, (iy+1) % rows
+        lower = (1-u)*samples[iy,ix] + u*samples[iy,right]
+        upper = (1-u)*samples[up,ix] + u*samples[up,right]
+        return (1-v)*lower + v*upper
+
+    rain = weather(34, 4)
+    clouds = weather(5, 5) * 0.57 + weather(13, 17) * 0.43
+    grain = weather(81, 103) * 0.68 + rng.random((size, size)) * 0.32
+    stone = np.zeros_like(x)
+    joint_distance = np.zeros_like(x)
+    row_sizes = rng.uniform(0.73, 1.25, 34)
+    courses = np.r_[0, np.cumsum(row_sizes)] * (size/row_sizes.sum())
+    # Slight undulations cross the whole tile. Both sides meet when it wraps.
+    sample_y = (y + 4.2*(weather(17, 28)-0.5) + 1.3*(grain-0.5)) % size
+    sample_x = (x + 6.2*(weather(25, 18)-0.5)) % size
+    for low, high in zip(courses[:-1], courses[1:]):
+        mask = (sample_y >= low) & (sample_y < high)
+        widths = rng.uniform(0.52, 1.55, rng.integers(12, 17))
+        beds = np.r_[0, np.cumsum(widths)] * (size / widths.sum())
+        u = (sample_x[mask] + rng.uniform(0, size)) % size
+        cell = np.minimum(np.searchsorted(beds, u, side="right")-1, len(widths)-1)
+        stone[mask] = rng.normal(0, 0.045, len(widths))[cell]
+        ends = np.minimum(u-beds[cell], beds[cell+1]-u)
+        joint_distance[mask] = np.minimum(ends, np.minimum(sample_y[mask]-low,
+                                                            high-sample_y[mask]))
+    grout = np.clip(1-joint_distance/(1.4+1.6*grain), 0, 1)
+    patina = 0.27*(clouds-0.50) + 0.24*(rain-0.51) + 0.20*(grain-0.5)
+    surface = 0.66 + patina + stone - (0.10+0.12*clouds)*grout
+    relief = 0.62 - 0.40*grout + 0.18*(grain-0.5) + 0.12*stone
+    weathering = np.clip(0.50 + 2.2*patina, 0, 1)
+    pixels = np.ones((size, size, 4), dtype=np.float32)
+    for channel, data in enumerate((surface, relief, weathering)):
+        pixels[:,:,channel] = np.clip(data, 0, 1)
+    image = bpy.data.images.new("Quarry | dressed limestone and runoff", size, size,
+                                alpha=False, is_data=True)
+    image.pixels.foreach_set(pixels.ravel())
+    image.update()
+    image.pack()
+    return image
+
+
+def _quarried_finishes():
+    atlas = _quarry_atlas()
+    palette = []
+    # Atlas red holds dressed stone, green its height, blue the runoff and grain.
+    finishes = [
+        ("silver-grey ashlar", (0.14,0.138,0.137), (0.94,0.925,0.905), "Red", 0.050),
+        ("carved limestone", (0.34,0.327,0.309), (0.92,0.91,0.885), "Blue", 0.016),
+        ("recessed hoodmould", (0.16,0.155,0.148), (0.61,0.60,0.58), "Blue", 0.021),
+        ("charcoal glazing", None, (0.003,0.004,0.003), None, 0),
+        ("blackened oak", None, (0.030,0.023,0.017), None, 0),
+        ("rain-streaked slate", (0.033,0.041,0.042), (0.155,0.191,0.167), "Blue", 0.021),
+        ("slate edges", (0.065,0.072,0.072), (0.19,0.215,0.187), "Blue", 0.014)]
+    for name, dark, light, channel, depth in finishes:
+        mat = _surface(name,light)
+        palette.append(mat)
+        nodes, links = mat.node_tree.nodes, mat.node_tree.links
+        shader = nodes.get("Principled BSDF")
+        shader.inputs["Specular IOR Level"].default_value = 0.12
+        if channel is None:
+            continue
+        pos = nodes.new("ShaderNodeTexCoord")
+        split = nodes.new("ShaderNodeSeparateXYZ")
+        links.new(pos.outputs["Object"], split.inputs[0])
+        planar_x = nodes.new("ShaderNodeMath")
+        planar_x.operation = "ADD"
+        links.new(split.outputs["X"], planar_x.inputs[0])
+        links.new(split.outputs["Y"], planar_x.inputs[1])
+        uv = nodes.new("ShaderNodeCombineXYZ")
+        links.new(planar_x.outputs[0], uv.inputs["X"])
+        links.new(split.outputs["Z"], uv.inputs["Y"])
+        scale = nodes.new("ShaderNodeVectorMath")
+        scale.operation = "SCALE"
+        scale.inputs["Scale"].default_value = 0.10
+        links.new(uv.outputs[0], scale.inputs[0])
+        sample = nodes.new("ShaderNodeTexImage")
+        sample.image = atlas
+        links.new(scale.outputs[0], sample.inputs["Vector"])
+        channels = nodes.new("ShaderNodeSeparateColor")
+        links.new(sample.outputs["Color"], channels.inputs["Color"])
+        tint = nodes.new("ShaderNodeValToRGB")
+        near, far = tint.color_ramp.elements
+        near.position, far.position = (0.31,0.88) if channel=="Red" else (0.15,0.86)
+        near.color, far.color = (*dark,1), (*light,1)
+        links.new(channels.outputs[channel], tint.inputs[0])
+        links.new(tint.outputs["Color"], shader.inputs["Base Color"])
+        bump = nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = 0.27
+        bump.inputs["Distance"].default_value = depth
+        links.new(channels.outputs["Green" if channel=="Red" else "Blue"], bump.inputs["Height"])
+        links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+    return palette
+
+
 class _Masonry:
     """Collect the masonry, mouldings and glazing into one mesh per building."""
 
@@ -268,10 +376,10 @@ def _keep(g, x,y,z,top,r):
             g.shape(verts,[tuple(range(len(verts)))],3)
 
 
-def build_castle():
+def build_castle(*, refined=False):
     collection = bpy.data.collections.new("Castle | Moonmere Abbey")
     bpy.context.scene.collection.children.link(collection)
-    palette = [_surface("limestone ashlar",(0.66,0.70,0.66),True),
+    palette = _quarried_finishes() if refined else [_surface("limestone ashlar",(0.66,0.70,0.66),True),
                _surface("moonlit carved stone",(0.86,0.86,0.75)),
                _surface("weathered mouldings",(0.47,0.51,0.46)),
                _surface("lead and dark glass",(0.022,0.047,0.053),metallic=0.28),
@@ -282,6 +390,16 @@ def build_castle():
     g.block(2,48.4,5.6,8.8,10.8,13.75)
     _gable(g,2,43,19.35,8.8,10.8,4.10)
     _window(g,2,42.98,10.65,4.35,8.35,True)
+    if refined:
+        for width, height, depth, radius, slot in [
+                (5.02,8.77,42.93,0.083,2),(5.27,8.94,42.88,0.069,1),
+                (5.50,9.09,42.93,0.046,2)]:
+            ring = _arch(2,10.64,width,height)
+            g.mould([(u,depth,v) for u,v in ring],radius,slot)
+        for base_z in (10.67,13.68):
+            for cell in range(4):
+                ring = _arch(2-4.35/2+4.35*(cell+0.5)/4,base_z,1.03,0.83)
+                g.mould([(u,42.77,v) for u,v in ring],0.035,1)
     _window(g,2,42.98,6.0,2.05,3.45,door=True)
     # Mouldings spread out from the portal in successive deep archivolts.
     for dx in (-1,1):

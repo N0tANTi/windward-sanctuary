@@ -43,15 +43,44 @@ def make_camera(scene):
     scene.frame_set(1)
 
 
-def sunlight(scene, name, direction, energy, color, shadows):
+def sunlight(scene, name, direction, energy, color, shadows, angle=1.7):
     data = bpy.data.lights.new(name, "SUN")
     data.energy = energy
     data.color = color
-    data.angle = math.radians(1.7)
+    data.angle = math.radians(angle)
     data.use_shadow = shadows
     obj = bpy.data.objects.new(name, data)
     scene.collection.objects.link(obj)
     obj.rotation_euler = Vector(direction).to_track_quat("-Z","Y").to_euler()
+
+
+def light_water_garden(scene, refined):
+    if not refined:
+        sunlight(scene, "Moonwash | silver key", (.58,.66,-.76), 2.85, (.91,.96,1), True)
+        sunlight(scene, "Bounce from the water", (-.70,.32,-.51), .68, (.64,.79,.92), False)
+        sunlight(scene, "Warm reflected fill | arcade and flower undersides", (.12,.94,.23), .36, (.95,.89,.71), False)
+        return
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = -.10
+    sunlight(scene, "Raking moonlight", (.83,.70,-1.0), 3.35, (.975,.980,1), True, .85)
+    sunlight(scene, "Faint reflected light below the trees", (-.65,.42,-.42), .15, (.72,.78,.84), False)
+    # A local, broad fill preserves carving on the distant facade without lighting
+    # the whole gorge or turning the thin leaf shadows grey.
+    for name,location,target,size,power in [
+        ("Return from the chalk terrace",(-6,29,20),(2,45,14),13,2300),
+        ("Silver light along the arcade",(1,10,8),(-4,21,2.8),8,1320),
+    ]:
+        lamp = bpy.data.lights.new(name, "AREA")
+        lamp.shape = "DISK"
+        lamp.size = size
+        lamp.energy = power
+        lamp.specular_factor = .10
+        lamp.color = (1.0,.955,.97)
+        obj = bpy.data.objects.new(name, lamp)
+        scene.collection.objects.link(obj)
+        obj.location = location
+        obj.rotation_euler = (Vector(target)-obj.location).to_track_quat("-Z","Y").to_euler()
 
 
 def set_movie(scene):
@@ -67,7 +96,8 @@ def set_movie(scene):
 
 
 def build(args):
-    output = args.output.resolve()
+    default_dir = "moonmere_silver" if args.refined else "moonmere"
+    output = (args.output or HERE.parent/"output"/default_dir).resolve()
     output.mkdir(parents=True,exist_ok=True)
     blend = output/"moonmere.blend"
     if blend.exists() and not args.replace:
@@ -89,17 +119,15 @@ def build(args):
     scene.eevee.ray_tracing_options.resolution_scale = "2"
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "AgX - Medium High Contrast"
-    build_sky(scene)
-    moonmere_land.build_land()
-    castle = build_castle()
+    build_sky(scene, refined=args.refined)
+    moonmere_land.build_land(refined=args.refined)
+    castle = build_castle(refined=args.refined)
     pivot = Matrix.Translation((2,46,0))
     turn = pivot @ Matrix.Rotation(math.radians(-9),4,"Z") @ pivot.inverted()
     for building in castle.objects:
         building.matrix_world = turn @ building.matrix_world
-    build_grove(moonmere_land.bank_height)
-    sunlight(scene, "Moonwash | silver key", (.58,.66,-.76), 2.85, (.91,.96,1), True)
-    sunlight(scene, "Bounce from the water", (-.70,.32,-.51), .68, (.64,.79,.92), False)
-    sunlight(scene, "Warm reflected fill | arcade and flower undersides", (.12,.94,.23), .36, (.95,.89,.71), False)
+    build_grove(moonmere_land.bank_height, refined=args.refined)
+    light_water_garden(scene, args.refined)
     make_camera(scene)
     wav = output/"pond_at_night.wav"
     write_ambience(wav)
@@ -126,7 +154,8 @@ def build(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output",type=Path,default=HERE.parent/"output/moonmere")
+    parser.add_argument("--output",type=Path)
+    parser.add_argument("--refined",action="store_true",help="Render the silver limestone and blackwater version.")
     parser.add_argument("--percent",type=int,choices=range(1,101),metavar="1-100",default=100)
     parser.add_argument("--samples",type=int,default=24)
     parser.add_argument("--replace",action="store_true")

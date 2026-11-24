@@ -4,6 +4,7 @@ import math
 import random
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 
@@ -17,10 +18,13 @@ class Geometry:
         self.verts = []
         self.faces = []
         self.indices = []
+        self.uvs = {}
 
-    def patch(self, points, facets, material):
+    def patch(self, points, facets, material, uv=None):
         first = len(self.verts)
         self.verts.extend(tuple(p) for p in points)
+        if uv is not None:
+            self.uvs.update((first + i, p) for i, p in enumerate(uv))
         for face in facets:
             self.faces.append(tuple(first + i for i in face))
             self.indices.append(material)
@@ -31,6 +35,13 @@ class Geometry:
         for mat in palette:
             mesh.materials.append(mat)
         mesh.polygons.foreach_set("material_index", self.indices)
+        if self.uvs:
+            coords = np.zeros((len(self.verts), 2), dtype=np.float32)
+            coords[list(self.uvs)] = list(self.uvs.values())
+            indices = np.empty(len(mesh.loops), dtype=np.int32)
+            mesh.loops.foreach_get("vertex_index", indices)
+            mesh.uv_layers.new(name="Botanical pigments").uv.foreach_set("vector", coords[indices].ravel())
+            mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
         mesh.update()
         return mesh
 
@@ -146,7 +157,185 @@ def crown(geo, rng, center, axes, shade, detail=135):
                           [(0,1,4), (1,2,4), (2,3,4), (3,0,4)], index)
 
 
-def oak(seed, palette, tall):
+def _paint_leaf(image, root, tip, width, color):
+    """Paint an ovate leaf with a curved midrib and a shadow on its folded side."""
+    x0, y0 = root
+    x1, y1 = tip
+    dx, dy = x1-x0, y1-y0
+    length = math.hypot(dx,dy)
+    if length < .1:
+        return
+    xlo, xhi = max(0,int(min(x0,x1)-width-1)), min(image.shape[1],int(max(x0,x1)+width+2))
+    ylo, yhi = max(0,int(min(y0,y1)-width-1)), min(image.shape[0],int(max(y0,y1)+width+2))
+    if xhi <= xlo or yhi <= ylo:
+        return
+    ys,xs = np.mgrid[ylo:yhi,xlo:xhi]
+    t = ((xs-x0)*dx + (ys-y0)*dy)/(length*length)
+    dist = ((ys-y0)*dx - (xs-x0)*dy)/length
+    midrib = width*.12*np.sin(3.14*t)
+    rel = dist-midrib
+    profile = np.sin(np.pi*np.clip(t,0,1))**.69 * width * (1.13-.29*t)
+    coverage = np.clip(profile-np.abs(rel)+.50,0,1) * ((t>0)&(t<1))
+    shading = .72 + .22*(rel > 0) + .19*np.exp(-np.abs(rel)*2.3) + .12*t
+    pigment = np.array(color) * shading[:,:,None]
+    region = image[ylo:yhi,xlo:xhi]
+    region[:,:,:3] += (pigment - region[:,:,:3]) * coverage[:,:,None]
+    region[:,:,3] = np.maximum(region[:,:,3], coverage)
+
+
+def _packed_image(name, pixels):
+    height,width = pixels.shape[:2]
+    image = bpy.data.images.new(name,width,height,alpha=True)
+    image.colorspace_settings.name = "Non-Color"
+    image.pixels.foreach_set(pixels.astype(np.float32).ravel())
+    image.update()
+    image.pack()
+    return image
+
+
+def _canopy_paint():
+    rng = random.Random(21058)
+    pixels = np.zeros((256,256,4), dtype=np.float32)
+    pixels[:] = (.021,.032,.011,1)
+    for i in range(2600):
+        x,y = rng.random()*256,rng.random()*256
+        a = .77*math.sin(y/256*TAU)+rng.uniform(-2.45,2.45)
+        length = rng.uniform(4.5,16.0)
+        dx,dy = math.cos(a)*length, math.sin(a)*length
+        width = length*rng.uniform(.15,.28)
+        light = rng.uniform(.37,1.02) * (1 + .16*math.sin(x/256*TAU)*math.cos(y/256*TAU))
+        color = (.181*light,.215*light,.079*light)
+        # Repeat individual leaves across image borders so the texture tiles.
+        for sx in ([0,256] if x<22 else [0,-256] if x>234 else [0]):
+            for sy in ([0,256] if y<22 else [0,-256] if y>234 else [0]):
+                _paint_leaf(pixels,(x+sx,y+sy),(x+sx+dx,y+sy+dy),width,color)
+    diffuse = _packed_image("Hand-painted oak leaves • repeating canopy", pixels)
+
+    pixels = np.zeros((512,512,4),dtype=np.float32)
+    # Four cutouts provide alternate terminal sprays across the canopy silhouette.
+    for variant in range(4):
+        offx,offy = (variant % 2)*256,(variant//2)*256
+        origin = np.array((128+offx, 11+offy))
+        for branch in range(6):
+            a = math.radians(38+branch*20+rng.uniform(-7,7))
+            length = rng.uniform(90,190)*(1.15 if branch in (2,3) else .90)
+            vector = np.array([math.cos(a),math.sin(a)])
+            perp = np.array([-vector[1],vector[0]])
+            start = origin+np.array([rng.uniform(-5,5),rng.uniform(0,8)])
+            end = start+length*vector
+            _paint_leaf(pixels,start,end,.92,(.107,.119,.047))
+            for row in range(6):
+                t = .17+.13*row
+                for sign in (-1,1):
+                    p = start+vector*length*(t+rng.uniform(-.05,.05))
+                    leaf_length = rng.uniform(18,33)*(1.11-.32*t)
+                    tip = p + leaf_length*(vector*.77 + sign*perp*rng.uniform(.58,.99))
+                    value = rng.uniform(.59,1.32) * (.82+.28*t)
+                    color = (.153*value,.209*value,.068*value)
+                    _paint_leaf(pixels,p,tip,leaf_length*rng.uniform(.16,.255),color)
+            _paint_leaf(pixels,end-vector*9,end+vector*14,4,(.164,.218,.080))
+    return diffuse, _packed_image("Oak and willow • four leafy sprigs",pixels)
+
+
+def _canopy_finish(palette):
+    diffuse, sprays = _canopy_paint()
+    for i,mat in enumerate(palette[2:]):
+        nodes,links = mat.node_tree.nodes,mat.node_tree.links
+        shader = nodes.get("Principled BSDF")
+        tex = nodes.new("ShaderNodeTexImage")
+        tex.image = diffuse
+        multiply = nodes.new("ShaderNodeVectorMath")
+        multiply.operation = "SCALE"
+        multiply.inputs["Scale"].default_value = .34 + .091*i
+        links.new(tex.outputs["Color"], multiply.inputs[0])
+        wood = nodes.new("ShaderNodeTexCoord")
+        gaps = nodes.new("ShaderNodeTexNoise")
+        gaps.inputs["Scale"].default_value = 4.8
+        gaps.inputs["Detail"].default_value = 2.4
+        links.new(wood.outputs["Object"],gaps.inputs["Vector"])
+        shade = nodes.new("ShaderNodeValToRGB")
+        shade.color_ramp.elements[0].position = .28
+        shade.color_ramp.elements[0].color = (.24,.33,.19,1)
+        shade.color_ramp.elements[1].position = .68
+        shade.color_ramp.elements[1].color = (.96,.99,.88,1)
+        links.new(gaps.outputs["Fac"],shade.inputs[0])
+        fleck = nodes.new("ShaderNodeVectorMath")
+        fleck.operation = "MULTIPLY"
+        links.new(multiply.outputs[0],fleck.inputs[0])
+        links.new(shade.outputs[0],fleck.inputs[1])
+        links.new(fleck.outputs[0], shader.inputs["Base Color"])
+        links.new(fleck.outputs[0], shader.inputs["Emission Color"])
+        shader.inputs["Emission Strength"].default_value = .083
+        shader.inputs["Specular IOR Level"].default_value = .20
+        bump = nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = .23
+        bump.inputs["Distance"].default_value = .016
+        links.new(tex.outputs["Color"],bump.inputs["Height"])
+        links.new(bump.outputs["Normal"],shader.inputs["Normal"])
+    mat = material("Canopy • cut leaf sprays",(.108,.145,.066),.79)
+    nodes,links = mat.node_tree.nodes,mat.node_tree.links
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = sprays
+    shader = nodes.get("Principled BSDF")
+    links.new(tex.outputs["Color"],shader.inputs["Base Color"])
+    links.new(tex.outputs["Color"],shader.inputs["Emission Color"])
+    shader.inputs["Emission Strength"].default_value = .14
+    clip = nodes.new("ShaderNodeMath")
+    clip.operation = "GREATER_THAN"
+    clip.inputs[1].default_value = .34
+    links.new(tex.outputs["Alpha"],clip.inputs[0])
+    links.new(clip.outputs[0],shader.inputs["Alpha"])
+    palette.append(mat)
+
+
+def _fine_crown(geo, rng, center, axes, shade, detail=135):
+    origin, scale = Vector(center),Vector(axes)
+    lobes = [rng.uniform(0,TAU) for _ in range(4)]
+    segments,rows = 16,9
+
+    def surface(theta, phi):
+        cp = math.cos(phi)
+        swell = (.83 + .158*cp*math.sin(3*theta+lobes[0]+phi)
+                 + .135*math.sin(4*phi+lobes[1]+cp*math.cos(2*theta))
+                 + .095*cp*math.sin(6*theta+3*phi+lobes[2])
+                 + .037*math.sin(8*phi+lobes[3]))
+        normal = Vector((cp*math.cos(theta),cp*math.sin(theta),math.sin(phi)))
+        return origin+normal*scale*swell, normal
+
+    shell, uv, quads = [],[],[]
+    for row in range(rows+1):
+        for i in range(segments+1):
+            phi = (row/rows-.5)*math.pi
+            theta = i/segments*TAU
+            p,_ = surface(theta,phi)
+            shell.append(p)
+            uv.append((i/segments*3.4+lobes[0],row/rows*1.95+lobes[1]))
+            if row and i:
+                ix = row*(segments+1)+i
+                quads.append((ix-segments-2,ix-segments-1,ix,ix-1))
+    geo.patch(shell,quads,shade,uv)
+    sprigs = int(detail*.67)
+    for j in range(sprigs):
+        theta = j*2.39996+rng.uniform(-.16,.16)
+        phi = math.asin((j+.5)/sprigs*2-1)
+        root,normal = surface(theta,phi)
+        side = Vector((-math.sin(theta),math.cos(theta),rng.uniform(-.35,.35))).normalized()
+        tangent = normal.cross(side).normalized()
+        size = (axes[0]+axes[1])*.5*rng.uniform(.31,.49)
+        heading = (normal*rng.uniform(.64,1) + tangent*rng.uniform(-.46,.61)
+                   + side*rng.uniform(-.33,.33)).normalized()
+        width = side*size*rng.uniform(.49,.74)
+        base = root-normal*size*.105
+        mid = base+heading*size*.5+normal*size*.10
+        tip = base+heading*size
+        variant = rng.randrange(4)
+        u,v = .5*(variant%2),.5*(variant//2)
+        geo.patch([base-width,base+width,mid-width,mid+width,tip-width,tip+width],
+                  [(0,1,3,2),(2,3,5,4)],9,
+                  [(u,v),(u+.5,v),(u,v+.25),(u+.5,v+.25),(u,v+.5),(u+.5,v+.5)])
+
+
+def oak(seed, palette, tall, foliage=crown):
     rng = random.Random(seed)
     g = Geometry()
     h = rng.uniform(5.2, 6.8)
@@ -169,14 +358,14 @@ def oak(seed, palette, tall):
                                 rng.uniform(.14, .88) + (.6 if tall else 0)))
             limb(g, end, tip, .055, .018, 1, 5)
             size = rng.uniform(.79, 1.3)
-            crown(g, rng, tip, (size, size * rng.uniform(.72, 1.12), size * rng.uniform(.64, 1)),
+            foliage(g, rng, tip, (size, size * rng.uniform(.72, 1.12), size * rng.uniform(.64, 1)),
                   rng.choice((2, 2, 3, 3, 4)), 74)
-    crown(g, rng, (junction.x, junction.y, h * (.94 if tall else .84)),
+    foliage(g, rng, (junction.x, junction.y, h * (.94 if tall else .84)),
           (1.34, 1.28, 1.42), 3, 115)
     return g.mesh("Oak boughs and leaves %d" % seed, palette)
 
 
-def cypress(seed, palette):
+def cypress(seed, palette, foliage=crown):
     rng = random.Random(seed)
     g = Geometry()
     limb(g, (0, 0, -.45), (.08, 0, 6.2), .15, .032, 0)
@@ -185,13 +374,13 @@ def cypress(seed, palette):
         radius = 1.04 * math.sin((row + 1.6) / 9.1 * math.pi) ** .68
         for j in range(3 if row < 6 else 1):
             a = TAU * j / 3 + row * 1.33
-            crown(g, rng, (radius * math.cos(a) * .45, radius * math.sin(a) * .45, height),
+            foliage(g, rng, (radius * math.cos(a) * .45, radius * math.sin(a) * .45, height),
                   (radius * .7, radius * .64, 1.05 if row < 5 else .81),
                   2 if row % 3 else 3, 58)
     return g.mesh("Columnar cypress %d" % seed, palette)
 
 
-def shrub(seed, palette):
+def shrub(seed, palette, foliage=crown):
     rng = random.Random(seed)
     g = Geometry()
     for j in range(8):
@@ -200,11 +389,11 @@ def shrub(seed, palette):
         size = rng.uniform(.61, .99)
         pos = Vector((d * math.cos(angle), d * math.sin(angle), rng.uniform(.25, .88)))
         limb(g, (0, 0, -.31), pos, .06, .014, 1, 5)
-        crown(g, rng, pos, (size, size * 1.04, size * .78), rng.choice((3, 4, 5)), 56)
+        foliage(g, rng, pos, (size, size * 1.04, size * .78), rng.choice((3, 4, 5)), 56)
     return g.mesh("Brambles and low branches %d" % seed, palette)
 
 
-def hillsides(rng, bank_height):
+def hillsides(rng, bank_height, refined=False):
     group = collection("Grove • oaks and cypresses")
     palette = [material("Bark • " + n, c) for n, c in (
         ("wet umber", (.073, .051, .038)), ("lichen", (.12, .123, .079)))]
@@ -213,9 +402,12 @@ def hillsides(rng, bank_height):
         ("boxwood", (.060, .109, .041)), ("olive", (.093, .148, .056)),
         ("moonleaf", (.145, .206, .072)), ("sage", (.192, .249, .102)),
         ("silver tips", (.236, .286, .130)))]
-    oaks = [oak(413 + i, palette, i % 3 == 0) for i in range(5)]
-    sentinels = [cypress(733 + i, palette) for i in range(2)]
-    scrub = [shrub(318 + i, palette) for i in range(3)]
+    if refined:
+        _canopy_finish(palette)
+    foliage = _fine_crown if refined else crown
+    oaks = [oak(413 + i, palette, i % 3 == 0, foliage) for i in range(5)]
+    sentinels = [cypress(733 + i, palette, foliage) for i in range(2)]
+    scrub = [shrub(318 + i, palette, foliage) for i in range(3)]
     for sign in (-1, 1):
         for row, count in enumerate((19, 14)):
             for i in range(count):
@@ -341,7 +533,135 @@ def flower(g, rng, x, y, size, height):
             limb(g, start, end, size * .017, size * .024, 12 if j % 4 else 13, 4)
 
 
-def pond(rng):
+def _pond_finish(palette):
+    y,x = np.mgrid[-1:1:384j,-1:1:384j]
+    a = np.arctan2(y,x)
+    r = np.hypot(x,y)
+    # Eleven gently bending primary ribs, with secondary veins alternating on either side.
+    bend = .105*r*np.sin(3*a+.8) + .05*r*r*np.cos(5*a-.2)
+    sector = np.mod((a+bend)*11/TAU + .5,1)-.5
+    prim = np.exp(-((sector*r)/(.009+.008*(1-np.minimum(r,1))))**2)
+    side = np.mod(r*7.8-np.abs(sector)*.93 + .06*np.sin(9*a+4*r),1)
+    minor = np.exp(-(np.minimum(side,1-side)/.038)**2)*np.minimum(1,r*4)
+    fibers = .037*np.sin(25*x+9*y)*np.sin(19*y-7*x)+.015*np.sin(53*x+82*y)
+    value = .81 + .09*x - .06*np.sin(6*a)*np.minimum(1,r) + fibers-.24*prim-.084*minor
+    pixels = np.ones((384,384,4),np.float32)
+    pixels[:,:,:3] = value[:,:,None]
+    leaf_image = _packed_image("Lily pads • vascular network and water bloom",pixels)
+    v,u = np.mgrid[0:1:192j,-1:1:256j]
+    ridges = .5+.5*np.cos((u*(6.5+2.8*v) + .14*np.sin(v*5+u))*TAU)
+    veins = ridges**13 * (.20+.65*v) * (.7+.3*np.cos(4*u+v))
+    colors = np.ones((192,256,4),np.float32)
+    colors[:,:,0] = .98-.12*veins-.035*np.abs(u)
+    colors[:,:,1] = .964-.18*veins-.06*np.abs(u)-.10*(1-v)**4
+    colors[:,:,2] = .951-.11*veins-.038*np.abs(u)-.25*(1-v)**3
+    petal_image = _packed_image("Water lily petals • fine silk ribs",colors)
+    pad_tones = [(.036,.105,.032),(.068,.151,.045),(.122,.215,.056),
+                 (.181,.259,.075),(.239,.308,.079),(.296,.374,.107)]
+    for i,mat in enumerate(palette):
+        if i < 6:
+            pigment = pad_tones[i]
+        elif i in (7,9,10,11):
+            pigment = tuple(mat.diffuse_color[:3])
+        else:
+            continue
+        nodes,links = mat.node_tree.nodes,mat.node_tree.links
+        shader = nodes.get("Principled BSDF")
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = leaf_image if i < 6 else petal_image
+        multiply = nodes.new("ShaderNodeVectorMath")
+        multiply.operation = "MULTIPLY"
+        multiply.inputs[1].default_value = pigment
+        links.new(texture.outputs["Color"],multiply.inputs[0])
+        links.new(multiply.outputs[0],shader.inputs["Base Color"])
+        links.new(multiply.outputs[0],shader.inputs["Emission Color"])
+        shader.inputs["Emission Strength"].default_value = .14 if i<6 else .31
+        shader.inputs["Roughness"].default_value = .39+.013*i if i < 6 else .48
+        if i < 6:
+            shader.inputs["Coat Weight"].default_value = .16
+            shader.inputs["Coat Roughness"].default_value = .27
+        shader.inputs["Subsurface Weight"].default_value = .06 if i<6 else .17
+        shader.inputs["Subsurface Scale"].default_value = .012
+        shader.inputs["Sheen Weight"].default_value = .09 if i<6 else .16
+        bump = nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = .22 if i<6 else .13
+        bump.inputs["Distance"].default_value = .0016 if i<6 else .0008
+        links.new(texture.outputs["Color"],bump.inputs["Height"])
+        links.new(bump.outputs[0],shader.inputs["Normal"])
+
+
+def _fine_pad(g,rng,x,y,r,z,base,veins):
+    rot = rng.uniform(0,TAU)
+    oval = rng.uniform(.78,1.04)
+    count = 40 if veins else 24
+    rings = (.24,.59,.86,1) if veins else (.46,1)
+    phase = rng.uniform(0,TAU)
+    cr,sr = math.cos(rot),math.sin(rot)
+    waterline = .0015+(z-.043)*.09
+    curl = (.5+.5*math.cos(phase-.9))**12
+    p,uv,faces = [(x,y,waterline)],[(.5,.5)],[]
+    for row,rad in enumerate(rings):
+        for j in range(count+1):
+            a = (j/count)*(TAU-.20)+.10
+            edge = (.95+.07*math.cos(a+.45)+.032*math.cos(4*a+phase)+.023*math.sin(7*a)) * rad
+            edge *= 1-.115*math.exp(-(min(a,TAU-a)/.47)**2)
+            px,py = edge*math.cos(a), edge*math.sin(a)*oval
+            edge_lift = rad**3 * (.006+.004*math.sin(3*a+phase)+.003*math.cos(5*a+phase*.64))
+            rolled_tip = curl*rad**5*(.5+.5*math.cos(a-phase))**12*.036
+            height = waterline+r*(.006*rad + edge_lift + rolled_tip)
+            p.append((x+r*(px*cr-py*sr), y+r*(px*sr+py*cr), height))
+            uv.append((.5+.475*rad*math.cos(a),.5+.475*rad*math.sin(a)))
+            ix = len(p)-1
+            if j:
+                faces.append((0,ix-1,ix) if not row else (ix-count-2,ix-1,ix,ix-count-1))
+    g.patch(p,faces,base,uv)
+
+
+def _fine_flower(g,rng,x,y,size,height):
+    for ring,count,length,width,lift,material_id in (
+            (0,6,.81,.211,.115,7),(1,13,1.06,.234,.20,9),
+            (2,12,.87,.219,.30,10),(3,10,.61,.168,.38,11)):
+        for j in range(count):
+            a = TAU*(j+.36*ring+rng.uniform(-.09,.09))/count
+            cs,sn = math.cos(a),math.sin(a)
+            length_scale = size*length*rng.uniform(.94,1.07)
+            pitch = size*lift*rng.uniform(.89,1.13)
+            twist = rng.uniform(-.13,.13)
+            p,uv,faces = [],[],[]
+            for row in range(15):
+                t = row/14
+                breadth = .031 + math.sin(math.pi*t)**.67 * (1.12-.26*t)
+                d = (.045+t)*length_scale
+                midz = height+size*.024*ring+pitch*t**1.43 + sn*d*.20
+                for col in range(7):
+                    s = col/3-1
+                    offset = width*size*breadth*s + twist*size*t*t*.24
+                    fold = breadth*size*(s*s*.069 + .013*math.sin(abs(s)*3*math.pi)*t
+                                         + s*twist*t*.14)
+                    p.append((x+d*cs-offset*sn,y+d*sn+offset*cs,midz+fold))
+                    uv.append((col/6,t))
+                    ix = len(p)-1
+                    if col and row:
+                        faces.append((ix-8,ix-1,ix,ix-7))
+            g.patch(p,faces,material_id,uv)
+    for ring,count in ((0,13),(1,21),(2,25)):
+        for j in range(count):
+            a = TAU*(j+ring*.24)/count
+            cs,sn = math.cos(a),math.sin(a)
+            r = size*(.025+.042*ring)
+            base = Vector((x+cs*r,y+sn*r,height+.068*size))
+            top = base+size*Vector((cs*(.03+.050*ring),sn*(.03+.050*ring),
+                                   rng.uniform(.31,.43)-ring*.018))
+            mid = base.lerp(top,.55)+Vector((-cs*.022,-sn*.022,0))*size
+            limb(g,base,mid,.009*size,.008*size,12,5)
+            limb(g,mid,top,.008*size,.006*size,12,5)
+            n = (top-mid).normalized()
+            shoulder = top+n*size*.05
+            limb(g,top,shoulder,.006*size,.024*size,12,7)
+            limb(g,shoulder,top+n*size*.092,.024*size,.003*size,13,7)
+
+
+def pond(rng, refined=False):
     group = collection("Pool • lotus leaves and white water lilies")
     palette = [material("Lily • " + n, c, gloss, .30 if i >= 7 else .09)
                for i, (n, c, gloss) in enumerate((
@@ -352,6 +672,10 @@ def pond(rng):
         ("violet", (.47, .425, .51), .50), ("pearl", (.78, .754, .791), .47),
         ("porcelain", (.93, .911, .86), .48), ("cream", (.981, .915, .721), .47),
         ("saffron", (.94, .62, .099), .44), ("anthers", (.91, .41, .04), .42)))]
+    if refined:
+        _pond_finish(palette)
+    make_leaf = _fine_pad if refined else pad
+    make_flower = _fine_flower if refined else flower
     leaf_geometry = Geometry()
     petal_geometry = Geometry()
     flowers = [(-2.25, -13.5, .49), (-2.78, -12.26, .19), (-1.8, -3.05, .35),
@@ -364,6 +688,12 @@ def pond(rng):
             y = -15.5 + 47 * j / 42 + rng.uniform(-.6, .6)
             x = side * (rng.uniform(2.7, 7.1) + .59 * math.sin(y * .42))
             schools.append((x, y, rng.uniform(.62, 1.52), rng.randint(6, 16)))
+    if refined:
+        for side in (-1,1):
+            for j in range(62):
+                y = -17.5+j*.84+rng.uniform(-.84,.84)
+                x = side*(rng.uniform(2.0,7.65)+.59*math.sin(y*.42))
+                schools.append((x,y,rng.uniform(.61,1.65),rng.randint(9,22)))
     # Poisson-style exclusion keeps neighboring pads from visibly cutting across each other.
     occupied = {}
     for x, y, spread, number in schools:
@@ -380,11 +710,11 @@ def pond(rng):
             if any((cx - px) ** 2 + (cy - py) ** 2 < ((r + pr) * .87) ** 2 for px, py, pr in neighbors):
                 continue
             occupied.setdefault(cell, []).append((cx, cy, r))
-            pad(leaf_geometry, rng, cx, cy, r, rng.uniform(.043, .068),
+            make_leaf(leaf_geometry, rng, cx, cy, r, rng.uniform(.043, .068),
                 rng.choices(range(6), weights=(.8, 1.4, 2.1, 2.2, 1.1, .55))[0],
                 cy < 4 and r > .18)
     for x, y, s in flowers:
-        flower(petal_geometry, rng, x, y, s, .094 + s * .12)
+        make_flower(petal_geometry, rng, x, y, s, .094 + s * .12)
     place(leaf_geometry.mesh("Layered pads and radiating veins", palette), group, "Rafts of water lilies")
     place(petal_geometry.mesh("Water lily petals and stamens", palette), group, "White water lilies")
 
@@ -421,9 +751,9 @@ def reeds(rng):
     place(g.mesh("Flattened reed leaves and seed heads", palette), group, "Waterside sedges")
 
 
-def build_grove(bank_height=None):
+def build_grove(bank_height=None, *, refined=False):
     """Dress the banks and pool. Optional terrain height takes world x, y coordinates."""
     rng = random.Random(81640)
-    hillsides(rng, bank_height)
-    pond(rng)
+    hillsides(rng, bank_height, refined)
+    pond(rng, refined)
     reeds(rng)

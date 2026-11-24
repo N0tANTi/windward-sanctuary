@@ -132,6 +132,137 @@ def water_material():
     return mat
 
 
+def blackwater():
+    mat = bpy.data.materials.new("Tarn | black mirror and wandering ripples")
+    mat.use_nodes = True
+    mat.diffuse_color = (.003,.009,.005,1)
+    tree = mat.node_tree
+    bs = tree.nodes.get("Principled BSDF")
+    bs.inputs["Base Color"].default_value = (.0014,.0036,.0025,1)
+    bs.inputs["Roughness"].default_value = .057
+    bs.inputs["IOR"].default_value = 1.33
+    # Changing the inclination of the water creates the pattern in the reflections.
+    # The surface pigment stays dark between the reflections.
+    position = tree.nodes.new('ShaderNodeNewGeometry').outputs["Position"]
+    ripples = []
+    for scale,speed,detail in [((1.25,1.82,1),.007,1.6),((3.1,4.6,1),-.009,1.1)]:
+        vec = tree.nodes.new("ShaderNodeVectorMath")
+        vec.operation = 'MULTIPLY'
+        vec.inputs[1].default_value = scale
+        tree.links.new(position,vec.inputs[0])
+        noise = tree.nodes.new("ShaderNodeTexNoise")
+        noise.noise_dimensions = '4D'
+        noise.inputs["Scale"].default_value = 1.
+        noise.inputs["Detail"].default_value = detail
+        noise.inputs["Roughness"].default_value = .46
+        noise.inputs["W"].driver_add("default_value").driver.expression = f"frame*{speed:.3f}"
+        tree.links.new(vec.outputs[0],noise.inputs["Vector"])
+        ripples.append(noise.outputs['Fac'])
+    small = tree.nodes.new("ShaderNodeMath")
+    small.operation = 'MULTIPLY_ADD'
+    tree.links.new(ripples[1],small.inputs[0])
+    small.inputs[1].default_value = .17
+    tree.links.new(ripples[0],small.inputs[2])
+    bump = tree.nodes.new("ShaderNodeBump")
+    bump.inputs['Distance'].default_value = .033
+    bump.inputs['Strength'].default_value = .67
+    tree.links.new(small.outputs[0],bump.inputs['Height'])
+    tree.links.new(bump.outputs[0],bs.inputs['Normal'])
+    # The black lower layer leaves the reflected masonry legible without
+    # turning the entire open channel silver at grazing camera angles.
+    dark = tree.nodes.new("ShaderNodeBsdfDiffuse")
+    dark.inputs["Color"].default_value = (.001,.002,.001,1)
+    glaze = tree.nodes.new("ShaderNodeMixShader")
+    glaze.inputs[0].default_value = .32
+    tree.links.new(bs.outputs[0],glaze.inputs[1])
+    tree.links.new(dark.outputs[0],glaze.inputs[2])
+    tree.links.new(glaze.outputs[0],tree.nodes["Material Output"].inputs["Surface"])
+    return mat
+
+
+def reflecting_pool():
+    data = bpy.data.lightprobes.new("Tarn | planar reflection", 'PLANE')
+    data.clip_start = .025
+    data.influence_distance = .11
+    probe = bpy.data.objects.new(data.name, data)
+    bpy.context.collection.objects.link(probe)
+    probe.scale = (24,43,1)
+    probe.location = (0,1,.055)
+
+
+def weathered_stone(mat, *, ashlar=False, trim=False):
+    tree = mat.node_tree
+    bs = tree.nodes.get("Principled BSDF")
+    existing = bs.inputs["Base Color"].links[0].from_socket
+    xyz = tree.nodes.get("Geometry").outputs['Position']
+    noise = tree.nodes.new('ShaderNodeTexNoise')
+    noise.inputs['Scale'].default_value = .80 if ashlar or trim else .66
+    noise.inputs['Detail'].default_value = 3.5
+    tree.links.new(xyz,noise.inputs['Vector'])
+    moss = tree.nodes.new('ShaderNodeValToRGB')
+    stops = moss.color_ramp.elements
+    stops[0].position = .29
+    stops[0].color = (.14,.21,.105,1) if not trim else (.48,.56,.43,1)
+    stops[1].position = .60
+    stops[1].color = (1,1,.95,1)
+    lichen = stops.new(.415)
+    lichen.color = (.46,.54,.31,1) if not trim else (.75,.77,.62,1)
+    tree.links.new(noise.outputs['Fac'],moss.inputs[0])
+    layer = tree.nodes.new('ShaderNodeMixRGB')
+    layer.blend_type = 'MULTIPLY'
+    layer.inputs[0].default_value = .84
+    tree.links.new(existing,layer.inputs[1])
+    tree.links.new(moss.outputs[0],layer.inputs[2])
+    tree.links.new(layer.outputs[0],bs.inputs["Base Color"])
+    if trim:
+        return
+    colour = tree.nodes.new('ShaderNodeMixRGB')
+    colour.blend_type = 'MULTIPLY'
+    colour.inputs[0].default_value = .47 if ashlar else .57
+    tree.links.new(layer.outputs[0],colour.inputs[1])
+    if ashlar:
+        # Reproject the vertical facade into the XY coordinates of the brick texture.
+        remap = tree.nodes.new('ShaderNodeVectorRotate')
+        remap.rotation_type = 'X_AXIS'
+        remap.inputs['Angle'].default_value = math.pi/2
+        tree.links.new(xyz,remap.inputs['Vector'])
+        blocks = tree.nodes.new('ShaderNodeTexBrick')
+        tree.links.new(remap.outputs[0],blocks.inputs['Vector'])
+        blocks.inputs['Scale'].default_value = 1.2
+        blocks.inputs['Brick Width'].default_value = .98
+        blocks.inputs['Row Height'].default_value = .43
+        blocks.inputs['Mortar Size'].default_value = .013
+        blocks.inputs['Mortar Smooth'].default_value = .72
+        blocks.inputs['Mortar'].default_value = (.26,.28,.23,1)
+        blocks.inputs['Color1'].default_value = (.92,.93,.9,1)
+        blocks.inputs['Color2'].default_value = (.63,.68,.62,1)
+        tree.links.new(blocks.outputs['Color'],colour.inputs[2])
+    else:
+        seam = tree.nodes.new('ShaderNodeTexWave')
+        seam.wave_type = 'BANDS'
+        seam.bands_direction = 'Z'
+        seam.inputs['Scale'].default_value = .68
+        seam.inputs['Distortion'].default_value = 8.0
+        seam.inputs['Detail Scale'].default_value = .63
+        seam.inputs['Detail'].default_value = 2.3
+        tree.links.new(xyz,seam.inputs['Vector'])
+        bands = tree.nodes.new('ShaderNodeValToRGB')
+        bands.color_ramp.elements[0].position = .012
+        bands.color_ramp.elements[0].color = (.32,.36,.285,1)
+        bands.color_ramp.elements[1].position = .085
+        bands.color_ramp.elements[1].color = (1,.99,.94,1)
+        tree.links.new(seam.outputs['Fac'],bands.inputs[0])
+        tree.links.new(bands.outputs[0],colour.inputs[2])
+        exposure = tree.nodes.new('ShaderNodeMath')
+        exposure.operation = 'MULTIPLY_ADD'
+        tree.links.new(noise.outputs['Fac'],exposure.inputs[0])
+        exposure.inputs[1].default_value = 1.75
+        exposure.inputs[2].default_value = -.47
+        exposure.use_clamp = True
+        tree.links.new(exposure.outputs[0],colour.inputs[0])
+    tree.links.new(colour.outputs[0],bs.inputs["Base Color"])
+
+
 def glint_material(name, color, strength):
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = (*color, 1)
@@ -500,7 +631,78 @@ def sparkles(rng):
         sheen.finish("Tarn | tiny silver reflections %02d" % group)
 
 
-def build_land():
+def moon_glints():
+    rng = random.Random(9304)
+    for group in range(8):
+        mat = bpy.data.materials.new("Tarn | starlight filament %02d" % group)
+        mat.use_nodes = True
+        mat.surface_render_method = 'BLENDED'
+        tree = mat.node_tree
+        uv = tree.nodes.new('ShaderNodeTexCoord').outputs['UV']
+        centered = tree.nodes.new('ShaderNodeVectorMath')
+        centered.operation = 'SUBTRACT'
+        centered.inputs[1].default_value = (.5,.5,0)
+        tree.links.new(uv,centered.inputs[0])
+        abs_vec = tree.nodes.new('ShaderNodeVectorMath')
+        abs_vec.operation = 'ABSOLUTE'
+        tree.links.new(centered.outputs[0],abs_vec.inputs[0])
+        axes = tree.nodes.new('ShaderNodeSeparateXYZ')
+        tree.links.new(abs_vec.outputs[0],axes.inputs[0])
+        beams = []
+        for x_weight,y_weight in [(10.,90.),(88.,9.),(32.,32.)]:
+            x = tree.nodes.new('ShaderNodeMath')
+            x.operation = 'MULTIPLY'
+            tree.links.new(axes.outputs['X'],x.inputs[0])
+            x.inputs[1].default_value = -x_weight
+            f = tree.nodes.new('ShaderNodeMath')
+            f.operation = 'MULTIPLY_ADD'
+            tree.links.new(axes.outputs['Y'],f.inputs[0])
+            f.inputs[1].default_value = -y_weight
+            tree.links.new(x.outputs[0],f.inputs[2])
+            beam = tree.nodes.new('ShaderNodeMath')
+            beam.operation = 'EXPONENT'
+            tree.links.new(f.outputs[0],beam.inputs[0])
+            beams.append(beam.outputs[0])
+        cross = tree.nodes.new('ShaderNodeMath')
+        cross.operation = 'MAXIMUM'
+        tree.links.new(beams[0],cross.inputs[0])
+        tree.links.new(beams[1],cross.inputs[1])
+        pulse = tree.nodes.new('ShaderNodeMath')
+        pulse.operation = 'MULTIPLY_ADD'
+        tree.links.new(cross.outputs[0],pulse.inputs[0])
+        pulse.inputs[1].driver_add("default_value").driver.expression = (
+            f".045+.98*max(0,sin(frame*{.047+.002*group:.3f}+{group*1.73:.3f}))**4")
+        core = tree.nodes.new('ShaderNodeMath')
+        core.operation = 'MULTIPLY'
+        core.inputs[1].default_value = .33
+        tree.links.new(beams[2],core.inputs[0])
+        tree.links.new(core.outputs[0],pulse.inputs[2])
+        emission = tree.nodes.new('ShaderNodeEmission')
+        emission.inputs['Color'].default_value = (.82,.90,1.,1)
+        emission.inputs['Strength'].default_value = 2.8
+        mix = tree.nodes.new('ShaderNodeMixShader')
+        tree.links.new(pulse.outputs[0],mix.inputs[0])
+        tree.links.new(tree.nodes.new('ShaderNodeBsdfTransparent').outputs[0],mix.inputs[1])
+        tree.links.new(emission.outputs[0],mix.inputs[2])
+        tree.links.new(mix.outputs[0],tree.nodes.get('Material Output').inputs['Surface'])
+        stars = Masonry([mat])
+        for i in range(4):
+            y = rng.uniform(4.7,20) if i<3 else rng.uniform(20,26)
+            x = 2.46+.74*math.sin(.22*y)+rng.gauss(0,.64)
+            r = rng.uniform(.105,.255)*(1.25 if i==0 and group in (2,6) else 1)
+            # Preserve the fading lower ray above the opaque surface.
+            height = .019+1.45*r
+            stars.face([(x-r,y-.17*r,.019),(x+r,y-.17*r,.019),
+                        (x+r,y+.14*r,height),(x-r,y+.14*r,height)],0)
+        obj = stars.finish("Tarn | reflected pinpoints %02d" % group)
+        obj.hide_probe_plane = True
+        uv_layer = obj.data.uv_layers.new(name="Star center")
+        for face in obj.data.polygons:
+            for loop,uv_pair in zip(face.loop_indices,[(0,0),(1,0),(1,1),(0,1)]):
+                uv_layer.data[loop].uv = uv_pair
+
+
+def build_land(*, refined=False):
     global _bank_surface
     rng = random.Random(170211)
     mats = [
@@ -513,13 +715,19 @@ def build_land():
         pigment("Folly | grey ivory", (.70,.72,.62), (.31,.35,.33), 3.3),
         pigment("Folly | lavender tufa", (.59,.62,.57), (.31,.34,.34), 2.5),
         pigment("Folly | carved ivory", (.83,.81,.70), (.50,.54,.49), 4.1),
-        water_material(),
+        blackwater() if refined else water_material(),
         veil_material(),
         glint_material("Cascade | threads of foam", (.59,.69,.62), .94),
         glint_material("Tarn | dark reflected lines", (.046,.102,.087), .72),
         glint_material("Tarn | moon-path lines", (.19,.30,.27), .84),
         pigment("Banks | cracks and old ivy", (.074,.086,.053)),
     ]
+    if refined:
+        for mat in mats[:3]:
+            weathered_stone(mat)
+        for mat in mats[6:8]:
+            weathered_stone(mat,ashlar=True)
+        weathered_stone(mats[8],trim=True)
     rocks = Masonry(mats)
     gorge(rocks, rng)
     _bank_surface = BVHTree.FromPolygons(rocks.vertices, rocks.faces)
@@ -537,6 +745,15 @@ def build_land():
     cascade(stream, rng)
     stream.finish("Cascade | flowing silver over limestone")
     pool = Masonry(mats)
-    tarn(pool, rng)
-    pool.finish("Tarn | blackwater and etched ripples")
-    sparkles(rng)
+    if refined:
+        pool.face([(-30,-40,0),(30,-40,0),(30,45,0),(-30,45,0)],9)
+        reflecting_pool()
+    else:
+        tarn(pool, rng)
+    pool_object = pool.finish("Tarn | blackwater and etched ripples")
+    if refined:
+        # Let the probe see the banks and abbey through the back of the water plane.
+        pool_object.hide_probe_plane = True
+        moon_glints()
+    else:
+        sparkles(rng)

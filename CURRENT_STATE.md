@@ -25,6 +25,12 @@
 
 重建与浏览见 [隱松觀说明](docs/runbooks/mistbound-gate.md)，过程摘要见 [本次历史](docs/history/2026-09-07-mistbound-gate.md)。
 
+## 月沼白堡 · 2026-11-23
+
+- 已用 Blender 5.2.1 EEVEE 搭建独立的月夜水园场景。镜头从白睡莲旁推进约 14 米，三联拱门、阶瀑和白石城堡位于同一三维场景。已查看同一镜头在首帧、中间帧和末帧的构图。
+- 重新打开 `output/moonmere/moonmere.blend`，核验 287 个对象、相机首末位置、可动画的池水与瀑布材质，以及内嵌的夜空贴图和原创立体声环境音。重建命令与预览参数见[项目说明](README.md#月沼白堡--moonmere)。
+- 已完整解码 `output/moonmere/moonmere.mp4`。视频为 1920×1080、30 fps、300 帧、10 秒，配有 48 kHz 双声道 AAC。抽看成片中的五帧，并检查连续黑场与画面停顿，未发现异常。
+
 ## 云上村落 · 2026-11-23
 
 - 已生成可编辑工程、19 秒成片、全景图和独立配乐，产物位于 `output/cloud_village/`。六个 Python 源文件可在 Blender 5.2.1 中从零重建场景、动画和音频。[使用说明](README.md#云上村落--the-cloud-road)

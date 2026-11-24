@@ -33,6 +33,18 @@
 
 模型 `output/mistbound_gate/mistbound_gate.blend`，整体图 `mistbound_gate.png`，雕刻近景 `carved_portal.png`。这些产物与先前场景分开存放。重建参数、模型浏览与检查见 [隱松觀说明](docs/runbooks/mistbound-gate.md)。
 
+## 月沼白堡 · Moonmere
+
+10 秒的贴水推进镜头。相机从白睡莲旁经过，沿水道接近三联拱门和哥特式城堡。睡莲、树木、建筑、月夜天幕和池畔环境声都由脚本生成。
+
+```powershell
+& 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' -b --factory-startup --python-exit-code 1 -P scene/build_moonmere.py -- --render
+```
+
+默认将工程 `moonmere.blend`、成片 `moonmere.mp4` 和环境声 `pond_at_night.wav` 写入 `output/moonmere/`。工程内嵌天幕和环境声。打开工程后按数字小键盘 0 查看机位。脚本默认使用 EEVEE、1920×1080、30 fps 和 24 个渲染采样。
+
+检查构图可用 `--stills --percent 50 --samples 6 --output output/moonmere_preview`，生成首帧、中间帧和末帧。保留手工编辑时将新版写入另一目录。若要覆盖已有工程，先另存副本，再显式使用 `--replace`。
+
 ## 云上村落 · The Cloud Road
 
 一部 19 秒的浮岛短片，参考 Eian 发布的天空之城片段安排五个镜头。房屋、石桥、植被、云海、热气球和配乐均由本项目脚本生成。场景使用 Blender 5.2 的 EEVEE、分段明暗着色和纸纹合成。[参考原帖](https://x.com/EianLu/status/2122949724076646440)

@@ -73,7 +73,7 @@ function blade(ctx, x, y, angle, length, width, color, midrib) {
   ctx.restore();
 }
 
-function boughAtlas(THREE) {
+function boughAtlas(THREE, illustrated=false) {
   const rng = seeded(829317);
   const atlas = canvasTexture(THREE, 1024, (ctx) => {
     for (let cell = 0; cell < 4; cell++) {
@@ -129,10 +129,17 @@ function boughAtlas(THREE) {
             const x = cx + rx * dist * Math.cos(a);
             const y = cy + ry * dist * Math.sin(a) - pass * 1.4;
             const angle = a + Math.PI * .5 + (rng() - .5) * 1.7;
-            const length = (pass === 0 ? 8 : 4.5) + rng() * 8.8;
+            const length = ((pass === 0 ? 8 : 4.5) + rng() * 8.8) * (illustrated ? 1.15 : 1);
             const flank = (x-cx)/rx*.65 + (cy-y)/ry*.62;
-            const light = 12 + pass * (cell % 2 ? 12 : 17) + 12*rng() + flank*(9+pass*2.8);
-            const color = `hsl(${81 + rng() * 20} ${21 + rng() * 13}% ${light}%)`;
+            let light = 12 + pass * (cell % 2 ? 12 : 17) + 12*rng() + flank*(9+pass*2.8);
+            if(illustrated) {
+              // An entire spray turns into the light together. This leaves dark
+              // gaps between sprigs even when the canopy is only a few pixels wide.
+              const facet=flank+.26*Math.sin((x-cx)/rx*6.8+(y-cy)/ry*3.1+cell);
+              const exposed=THREE.MathUtils.smoothstep(facet,-.25,.20);
+              light=4+light*.31+exposed*(10+pass*12.5);
+            }
+            const color = `hsl(${(illustrated ? 87 : 81) + rng() * 20} ${(illustrated ? 14 : 21) + rng() * 13}% ${light}%)`;
             blade(ctx, x, y, angle, length, length * (.21 + rng() * .13), color,
               pass === 2 && i % 3 === 0 ? '#94a575' : null);
           }
@@ -196,19 +203,28 @@ function bark(THREE, group) {
   };
 }
 
-function woods(THREE, group, sampleBank, rng) {
+function woods(THREE, group, sampleBank, rng, illustrated=false) {
   const barkBatch = bark(THREE, group);
   const crowns = [[], [], [], []];
   const tones = ['#788d65', '#849166', '#96a578', '#aebb8c', '#6c815e', '#889c73', '#a7b688'];
   const darkTones = ['#48553c', '#4d6047', '#526846', '#627251'];
   function cluster(x, y, z, radius, height, yaw, tint) {
+    let moonlight=0;
+    if(illustrated) {
+      // Two breaks in the ravine's canopy admit moonlight to the upper
+      // branches. Keep their brightness tied to the bough during the move.
+      const opening=(cx,cz,rx,rz)=>Math.exp(-(((x-cx)/rx)**2+((z-cz)/rz)**2));
+      moonlight=(opening(-12,-5,4.8,8.2)+.72*opening(13,-8,4.8,10))
+        * THREE.MathUtils.smoothstep(y,5.6,9.0);
+      tint=new THREE.Color(tint).multiplyScalar(.80+3.4*moonlight);
+    }
     // Three fixed directions retain depth in the flight and in the reflection.
     for (let j = 0; j < 3; j++) {
       crowns[Math.floor(rng() * 4)].push({
         position: [x + (rng() - .5) * radius * .18, y + (rng() - .5) * height * .14, z],
         rotation: [(rng() - .5) * .35, yaw + j * Math.PI / 3, (rng() - .5) * .45],
         scale: [radius * (2.2 + rng() * .3), height * (1.7 + rng() * .25), radius],
-        color: tint,
+        color: tint, moonlight,
       });
     }
   }
@@ -295,15 +311,46 @@ function woods(THREE, group, sampleBank, rng) {
     }
   }
   const material = new THREE.MeshLambertMaterial({
-    map: boughAtlas(THREE), alphaTest: .31, side: THREE.DoubleSide,
+    map: boughAtlas(THREE,illustrated), alphaTest: .31, side: THREE.DoubleSide,
     color: 0xffffff, emissive: 0x0b0e08,
   });
   // The atlas and the per-tree tint both carry deep pigment. Bring the
   // sunlit outer leaves up to the silver-olive value of the reference.
   material.color.setRGB(4.15,3.65,3.90);
   material.alphaToCoverage = true;
+  if(illustrated) {
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\nattribute float opening; varying float skyOpening;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\nskyOpening = opening;');
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\nvarying float skyOpening;')
+        .replace('#include <lights_fragment_end>',`
+          #include <lights_fragment_end>
+          // Broken skylight reaches the outer boughs from both sides.
+          // The painted interior of each spray still absorbs most of it.
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * skyOpening * vec3(.57,.54,.49);
+        `)
+        .replace('#include <opaque_fragment>',`
+          // Moonlit leaves approach a grey sage, with a softer shoulder than
+          // the chalk and flower highlights elsewhere in the frame.
+          float luminance=dot(outgoingLight,vec3(.2126,.7152,.0722));
+          float lightPatch=clamp(skyOpening*1.65,0.0,1.0);
+          vec3 sage=vec3(1.017,1.005,.965)*luminance;
+          outgoingLight=mix(outgoingLight,sage,lightPatch*(.30+.45*smoothstep(.08,.40,luminance)));
+          float shoulder=.18*luminance+.21*(1.0-exp(-6.1*luminance));
+          outgoingLight*=mix(1.0,shoulder/max(luminance,.0001),lightPatch);
+          #include <opaque_fragment>
+        `);
+    };
+    material.customProgramCacheKey=()=>'moonmere-canopy-skylight';
+  }
   for (let i = 0; i < 4; i++) {
     const canopy=stamp(THREE, group, 'Lobed woodland boughs ' + i, boughCard(THREE, i), material, crowns[i]);
+    if(illustrated) {
+      const exposure=Float32Array.from(crowns[i],bough=>bough.moonlight);
+      canopy.geometry.setAttribute('opening',new THREE.InstancedBufferAttribute(exposure,1));
+    }
     canopy.castShadow=true;
   }
   barkBatch.finish();
@@ -687,7 +734,34 @@ function poolLeaves(THREE, group, map, rng, refined=false) {
   }
 }
 
-function broadLeaves(THREE, group, map, rng) {
+// Draw the petiole, a tapering midrib and paired lateral veins in leaf space.
+// These lines belong to the surface and follow its folds through light and shadow.
+function broadLeafInk(THREE) {
+  return canvasTexture(THREE,512,(ctx,n)=>{
+    ctx.scale(n,n);
+    const wash=ctx.createLinearGradient(.12,.2,.9,.78);
+    wash.addColorStop(0,'#e9ebd6');wash.addColorStop(.53,'#e2e6cd');wash.addColorStop(1,'#ccd3b8');
+    ctx.fillStyle=wash;ctx.fillRect(0,0,1,1);
+    function vein(x,y,cx,cy,tx,ty,width,color) {
+      ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(cx,cy,tx,ty);
+      ctx.lineWidth=width;ctx.strokeStyle=color;ctx.lineCap='round';ctx.stroke();
+    }
+    for(let j=0;j<7;j++) {
+      const y=.24+.095*j;
+      const axis=.50+.017*Math.sin(4*y);
+      for(const sign of [-1,1]) {
+        const span=.39*Math.sin(Math.PI*(.19+j*.106));
+        const x=axis+sign*span, endY=y+.055+.018*(j%3);
+        vein(axis,y,axis+sign*span*.56,endY-.012,x,endY,.0044-.00037*j,'rgba(65,79,50,.55)');
+        vein(axis+sign*span*.54,endY-.027,x-sign*span*.18,endY-.048,x+sign*.018,endY-.084,
+          .0022,'rgba(85,98,69,.51)');
+      }
+    }
+    vein(.50,.235,.545,.53,.49,.96,.007,'rgba(72,83,55,.72)');
+  });
+}
+
+function broadLeaves(THREE, group, map, rng, illustrated=false) {
   const groups = [[], [], []];
   const barkBatch = bark(THREE, group);
   const palette = ['#314722','#456b31','#344f29','#4a7532','#4b7638','#577b3e',
@@ -723,8 +797,23 @@ function broadLeaves(THREE, group, map, rng) {
       clump(sign*(8.65 + rng()*.8), .12, 14-i*4.1, 10, .77, .42);
     }
   }
-  const material = new THREE.MeshStandardMaterial({map, color:0xffffff,
-    roughness:.81, metalness:0, side:THREE.DoubleSide, emissive:0x030601});
+  const material = new THREE.MeshStandardMaterial({map:illustrated ? broadLeafInk(THREE) : map, color:0xffffff,
+    roughness:illustrated ? .98 : .81, metalness:0, side:THREE.DoubleSide, emissive:0x030601});
+  if(illustrated) {
+    material.onBeforeCompile=shader=>{
+      const lighting=THREE.ShaderChunk.lights_fragment_begin.replace(
+        /getShadow\( directionalShadowMap[^;]+? \)/,
+        sample=>'smoothstep(.23, .72, '+sample+')');
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <lights_fragment_begin>',lighting)
+        .replace('#include <lights_fragment_end>',`
+          #include <lights_fragment_end>
+          reflectedLight.directSpecular *= .20;
+          reflectedLight.indirectDiffuse += material.diffuseColor * vec3(.075,.066,.042);
+        `);
+    };
+    material.customProgramCacheKey=()=>'moonmere-broadleaf-ink';
+  }
   for (let i=0; i<3; i++) {
     const canopy=stamp(THREE, group, 'Emergent heart leaves ' + i, heart(THREE,i),material,groups[i]);
     canopy.castShadow=true;
@@ -999,17 +1088,17 @@ function sculptFlower(THREE, group, rng, refined=false) {
   return flower;
 }
 
-export function createGarden(THREE, scene, sampleBank, {refined=false}={}) {
+export function createGarden(THREE, scene, sampleBank, {refined=false,illustrated=false}={}) {
   const rng=seeded(130127);
   const garden=new THREE.Group();
   garden.name='The lily garden';
   scene.add(garden);
   const leafMap=leafPigments(THREE);
-  woods(THREE,garden,sampleBank,rng);
+  woods(THREE,garden,sampleBank,rng,illustrated);
   poolLeaves(THREE,garden,leafMap,rng,refined);
   // Freeze the approved foreground framing independently of the number of pads.
   const foregroundRng=seeded(226151088);
-  broadLeaves(THREE,garden,leafMap,foregroundRng);
+  broadLeaves(THREE,garden,leafMap,foregroundRng,illustrated);
   const flower=sculptFlower(THREE,garden,foregroundRng,refined);
   return { update(seconds) {
     flower.rotation.z=.009*Math.sin(seconds*.59+.38);

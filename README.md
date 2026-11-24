@@ -70,6 +70,8 @@ npm.cmd run film
 
 两版 MP4 都生成后，运行 `python compare.py "原片路径.mp4"` 可重新生成两版同步播放的 `side-by-side.mp4`，以及从三段视频解码裁切的 `details-comparison.jpg`。对照脚本需要 Pillow、FFmpeg 和 1920×1080 的本地参考片。可用 `--font` 指定支持中文的字体文件。
 
+石雕与调色版使用 `node capture.mjs --engraved` 生成，产物位于 `output/moonmere_three_engraved/`。这一版沿用相机动画，增加白堡窗饰、拱廊石雕和不同深浅的石灰岩砌块，并调整树冠受光、近景叶影和全片暗部。打开其中的 `moonmere.html`，停在任一帧，点「调色」可以单独开关后期调色。运行 `python compare.py --engraved "原片路径.mp4"` 可将这版与上一版同步并排，并生成原片、上一版和新版的局部对照图。
+
 ## 云上村落 · The Cloud Road
 
 一部 19 秒的浮岛短片，参考 Eian 发布的天空之城片段安排五个镜头。房屋、石桥、植被、云海、热气球和配乐均由本项目脚本生成。场景使用 Blender 5.2 的 EEVEE、分段明暗着色和纸纹合成。[参考原帖](https://x.com/EianLu/status/2122949724076646440)

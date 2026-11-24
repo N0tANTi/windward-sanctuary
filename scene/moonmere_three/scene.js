@@ -3,6 +3,7 @@ import { createArchitecture, sampleBank } from './architecture.js';
 import { createGarden } from './garden.js';
 import { createWater } from './water.js';
 import { createSky } from './sky.js';
+import { createFinish } from './finish.js';
 
 const stage = document.querySelector('canvas');
 const bar = document.querySelector('.transport');
@@ -25,9 +26,11 @@ const camera = new THREE.PerspectiveCamera(40,16/9,.12,750);
 camera.rotation.order = 'YXZ';
 const sky = createSky(THREE,world);
 sky.rotation.y = radians(3.25);
-const falls = createArchitecture(THREE,world,{weathered:__MOONMERE_REFINED__});
-const garden = createGarden(THREE,world,sampleBank,{refined:__MOONMERE_REFINED__});
+const falls = createArchitecture(THREE,world,{weathered:__MOONMERE_REFINED__,ornate:__MOONMERE_ENGRAVED__});
+const garden = createGarden(THREE,world,sampleBank,{refined:__MOONMERE_REFINED__,illustrated:__MOONMERE_ENGRAVED__});
 const water = createWater(THREE,world,{reflectionSize:smallPreview?512:1024});
+const finish = __MOONMERE_ENGRAVED__ ? createFinish(THREE,renderer) : null;
+let grading = Boolean(finish);
 
 const key = new THREE.DirectionalLight(0xf9f8ff,3.43);
 key.position.set(-21,69,38);
@@ -89,12 +92,14 @@ function draw(t) {
   if(typeof falls==='function') falls(t);
   if(typeof garden==='function') garden(t); else garden?.update?.(t,camera);
   water.update(t,camera);
-  renderer.render(world,camera);
+  if(finish) finish.render(world,camera,grading);
+  else renderer.render(world,camera);
 }
 function dimensions() {
   const width=capture?smallPreview?960:1920:Math.round(stage.clientWidth*Math.min(devicePixelRatio,1.5));
   const height=capture?smallPreview?540:1080:Math.round(stage.clientHeight*Math.min(devicePixelRatio,1.5));
   renderer.setSize(Math.max(1,width),Math.max(1,height),false);
+  finish?.setSize(Math.max(1,width),Math.max(1,height));
   camera.aspect=width/height;
 }
 dimensions();
@@ -107,6 +112,21 @@ if(capture) {
   Object.assign(window.moonmere,{world,renderer,camera});
 } else {
   let t=0, playing=true, last=performance.now(), pointer=null;
+  if(finish) {
+    const gradeButton=document.createElement('button');
+    gradeButton.type='button';
+    gradeButton.textContent='调色';
+    gradeButton.setAttribute('aria-label','画面调色');
+    gradeButton.setAttribute('aria-pressed','true');
+    gradeButton.title='对比同一场景调色前后的画面';
+    gradeButton.addEventListener('click',()=>{
+      grading=!grading;
+      gradeButton.setAttribute('aria-pressed',String(grading));
+      draw(t);
+    });
+    bar.classList.add('has-grade');
+    bar.insertBefore(gradeButton,bar.querySelector('.hint'));
+  }
   const report=()=>{
     seek.value=t.toFixed(3);
     clock.value='0:'+String(Math.floor(t)).padStart(2,'0')+' / 0:10';

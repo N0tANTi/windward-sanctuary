@@ -1,3 +1,5 @@
+import { addCastleOrnament } from './castle-ornament.js';
+
 // A quarried limestone gorge and a Gothic palace. Coordinates are in metres.
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -144,10 +146,10 @@ function repeatingData(T,bytes,size,format,space){
 
 // Redraw the quarry beds for this finish. Each stone has its own mineral content
 // and height. Erosion displaces the face of a joint without shifting the course.
-function quarryFinish(T){
+function quarryFinish(T,dressed=false){
   const size=1024,rand=seed(305170),courseForY=new Uint8Array(size),beds=new Float32Array(size);
   const courses=[],colour=new Uint8Array(size*size*4),relief=new Uint8Array(size*size);
-  const courseWeights=Array.from({length:31},()=>.67+rand()*.76);
+  const courseWeights=Array.from({length:dressed?26:31},()=>dressed?.50+rand()*1.2:.67+rand()*.76);
   const total=courseWeights.reduce((sum,n)=>sum+n,0);
   let end=0;
   for(const weight of courseWeights){
@@ -157,11 +159,11 @@ function quarryFinish(T){
       courseForY[y]=courses.length;beds[y]=Math.min(y-low+.5,high-y-.5);
     }
     const jag=new Float32Array(size),tint=new Float32Array(size),offset=Math.floor(rand()*size);
-    const widths=Array.from({length:9+Math.floor(rand()*8)},()=>.54+rand()*1.10);
+    const widths=Array.from({length:(dressed?11:9)+Math.floor(rand()*8)},()=>.54+rand()*1.10);
     const length=widths.reduce((sum,n)=>sum+n,0);let edge=0;
     for(const width of widths){
       const a=Math.round(edge);edge+=width/length*size;
-      const b=Math.min(size,Math.round(edge)), mineral=(rand()-.5)*19;
+      const b=Math.min(size,Math.round(edge)), mineral=(rand()-.5)*(dressed?59:19);
       for(let k=a;k<b;k++){
         const x=(k+offset)%size;
         jag[x]=Math.min(k-a+.5,b-k-.5);tint[x]=mineral;
@@ -183,7 +185,14 @@ function quarryFinish(T){
     const wornLip=clamp(1-Math.abs(edge-chipWidth-1.2)*.67,0,1)*(1-joint);
     const mineral=215+course.tint[ix]+37*(stoneCloud-.5)+28*(crystal-.5)+21*(grain-.5)+11*(fleck-.5);
     const stain=21*Math.max(0,(.55-rain)*2)*(.25+.75*stoneCloud);
-    const value=mineral-stain-(27+18*crystal)*joint+10*wornLip;
+    let value=mineral-stain-(27+18*crystal)*joint+10*wornLip;
+    if(dressed){
+      // Light catches occasional chipped arrises. Most of the contrast comes
+      // from the stone itself, so the mortar never forms a black brick grid.
+      const chalkLip=wornLip*clamp((crystal-.31)*2.2,0,1);
+      const tooling=Math.cos((x*.76+y*.32)+grain*9)*(2.4+2.4*crystal);
+      value+=15*chalkLip-8*joint-13*(stoneCloud-.5)+tooling;
+    }
     const cool=clamp((.60-stoneCloud)*1.9,0,.65),i=y*size+x;
     colour[i*4]=clamp(value+3-4*cool,0,255);colour[i*4+1]=clamp(value+1,0,255);
     colour[i*4+2]=clamp(value-2+6*cool,0,255);colour[i*4+3]=255;
@@ -294,6 +303,58 @@ function applyWeather(mat,field,outcrop){
       `);
   };
   mat.customProgramCacheKey=()=>outcrop?'moonmere-weathered-strata-2':'moonmere-weathered-ashlar-2';
+}
+
+function dressPalaceStone(T,mat,quarry){
+  const detailed=quarryFinish(T,true);
+  const baseWeather=mat.onBeforeCompile;
+  mat.map=detailed.map;mat.bumpMap=detailed.bump;mat.bumpScale=.064;
+  mat.onBeforeCompile=shader=>{
+    baseWeather(shader);
+    shader.uniforms.moonGardenQuarry={value:quarry.map};
+    // The keep uses a continuous circumferential course, with the seam behind
+    // the tower. The front courses meet the original geometry's world-space UVs.
+    const angle=12*Math.PI/180,x=-1.5-7.13*Math.cos(angle)-5.78*Math.sin(angle);
+    const z=-44+7.13*Math.sin(angle)-5.78*Math.cos(angle);
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+      vec2 drumXY=vMoonStoneWorld.xz-vec2(${x.toFixed(6)},${z.toFixed(6)});
+      if(vMoonStoneWorld.y>21.0 && length(drumXY)<2.60 && length(drumXY)>1.96){
+        vMapUv=vec2(atan(drumXY.x,drumXY.y)*.318309886+.37,vMoonStoneWorld.y*.136+.19);
+        vBumpMapUv=vMapUv;
+      }
+      #include <project_vertex>
+    `);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('uniform sampler2D moonWeather;',`
+        uniform sampler2D moonWeather;
+        uniform sampler2D moonGardenQuarry;
+        float moonLedgeWash(float y,float ledge,float reach){
+          float below=ledge-y;
+          return smoothstep(-.035,.11,below)*(1.0-smoothstep(.18,reach,below));
+        }
+      `)
+      .replace('float grainTint=',`
+        float palaceBed=smoothstep(5.0,8.4,pStone.y);
+        float bedStrength=.32+.68*palaceBed;
+        diffuseColor.rgb=mix(diffuse*texture2D(moonGardenQuarry,vMapUv).rgb,diffuseColor.rgb,bedStrength);
+        vec2 drumDelta=pStone.xz-vec2(${x.toFixed(6)},${z.toFixed(6)});
+        float drum=(1.0-smoothstep(2.35,2.86,length(drumDelta)))*smoothstep(20.8,22.3,pStone.y);
+        float faceLedges=moonLedgeWash(pStone.y,19.20,2.8)+moonLedgeWash(pStone.y,16.35,1.7)
+          +moonLedgeWash(pStone.y,10.22,1.34)+moonLedgeWash(pStone.y,23.82,1.75);
+        float keepLedges=moonLedgeWash(pStone.y,31.28,3.28)+moonLedgeWash(pStone.y,29.38,1.20)
+          +moonLedgeWash(pStone.y,25.41,2.46);
+        float arcadeLedges=moonLedgeWash(pStone.y,3.46,1.1)+moonLedgeWash(pStone.y,2.80,.86);
+        float belowCornice=mix(arcadeLedges*.45,mix(faceLedges,keepLedges,drum),palaceBed);
+        float aroundDrum=atan(drumDelta.x,drumDelta.y)*2.20;
+        float wallU=mix(pStone.x+.39*pStone.z,aroundDrum,drum);
+        vec3 runnels=texture2D(moonWeather,vec2(wallU*.15,pStone.y*.022)+vec2(.67,.08)).rgb;
+        float stain=belowCornice*smoothstep(.34,.67,runnels.r)*(.40+.60*runnels.b);
+        float whitewash=smoothstep(.61,.80,runnels.r)*smoothstep(.41,.85,canopyA.r);
+        diffuseColor.rgb*=mix(vec3(1.0),vec3(.69,.71,.73),min(.92,stain));
+        diffuseColor.rgb+=vec3(.047,.046,.043)*whitewash*bedStrength;
+        float grainTint=`);
+  };
+  mat.customProgramCacheKey=()=>'moonmere-engraved-palace-ashlar-1';
 }
 
 // Flat faces are accumulated per finish, then sent to the GPU in one draw per finish.
@@ -511,7 +572,7 @@ function flyingArch(b,outerX,innerX,z,foot,rise) {
   pinnacle(b,outerX,z,foot+.31,2.04,.23);
 }
 
-function palace(b){
+function palace(b,ornate=false){
   const base=8.35;
   const world=b,angle=12*Math.PI/180,co=Math.cos(angle),si=Math.sin(angle);
   b=Object.create(world);
@@ -614,6 +675,7 @@ function palace(b){
   for(let i=0;i<13;i++) b.box('stone',-12.73+i*.60,base+5.19,-38.27,.37,.43,.40);
   turret(b,-12.64,-42.90,base-.31,16.12,.96);
 
+  if(ornate) addCastleOrnament(b,{arch,hoop,window,pinnacle});
   // A partly collapsed belvedere and a stair in the rear garden break the slope.
   b=world;
   const cx=7.34,front=-33.47,soil=terrace(front)-.59;
@@ -635,7 +697,165 @@ function palace(b){
   }
 }
 
-function gardenArcade(b){
+// Stones are offset along the normal to the pointed arch. This keeps the broad
+// voussoirs radial even at the nearly vertical springing and the sharp crown.
+function cutArchStones(b,cx,width,peak,z) {
+  const arris=arch(cx,0,width,peak).slice(1,-1);
+  const normal=arris.map(([x,y],i)=>{
+    const p=arris[Math.max(0,i-1)],q=arris[Math.min(arris.length-1,i+1)];
+    const dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy);
+    return [-dy/len,dx/len];
+  });
+  const path=(i,offset,depth)=>[arris[i][0]+normal[i][0]*offset,
+    arris[i][1]+normal[i][1]*offset,z+depth];
+  const interpolate=(a,c,t)=>a.map((v,i)=>mix(v,c[i],t));
+  for(let i=0;i<arris.length-1;i+=2) {
+    const end=i+2,high=i===10||i===12,trim=high?.458:.386;
+    const sections=[[.104,.587],[.145,.724],[trim-.039,high?.850:.806],[trim,.681]];
+    const rings=sections.map(([off,depth])=>{
+      const a=path(i,off,depth),m=path(i+1,off,depth),c=path(end,off,depth);
+      return [interpolate(a,m,.098),m,interpolate(c,m,.098)];
+    });
+    const tint=[.74,1.06,.91,1.01,.81,1.06][(i/2)%6];
+    for(let j=0;j<3;j++) for(let k=0;k<2;k++) {
+      b.face(j===1?'stone':'trim',[rings[j][k],rings[j+1][k],rings[j+1][k+1],rings[j][k+1]],tint);
+    }
+    for(const k of [0,2]) b.face('shadowstone',rings.map(r=>r[k]),.68);
+    const q=path(i,.136,.727),v=path(i,trim-.038,high?.847:.801);
+    b.line('shadowstone',[q,v],.016,.63);
+  }
+  // Narrow back ribs delineate the dark depth of each portal without reducing its span.
+  for(const depth of [-.43,.15,.49]) {
+    b.line('trim',arris.map(([x,y])=>[x,y-.011,z+depth]),depth>.4?.051:.043,.91);
+  }
+  for(let i=2;i<arris.length-2;i+=4) {
+    const [x,y]=arris[i];
+    b.line('shadowstone',[[x,y-.024,z-.49],[x,y-.024,z+.54]],.023,.73);
+  }
+}
+
+function arcadeCapital(b,x,z,interior) {
+  const front=z+.685;
+  for(const side of [-1,1]) {
+    const sx=x+side*.261;
+    b.turned('shadowstone',sx,z+.61,[[.13,.184],[.23,.178],[.31,.133],[2.18,.133]],10,.82);
+    b.turned('trim',sx,front,[[.14,.160],[.21,.167],[.28,.111],[.32,.123],
+      [.37,.103],[2.11,.103],[2.18,.135],[2.23,.114],[2.31,.172]],10);
+  }
+  b.turned('trim',x,z+.690,[[.16,.154],[.25,.170],[.39,.100],[2.15,.100],[2.31,.16]],10,.94);
+  b.box('shadowstone',x,2.292,z+.130,1.00,.235,1.28,.75);
+  for(const [h,w,d] of [[2.31,1.05,1.41],[2.565,1.11,1.48],[2.713,1.21,1.55]]) {
+    b.box('trim',x,h,z+.045,w,.063,d);
+  }
+  // Overlapping leaves curl out from the necking into the square abacus.
+  for(let i=0;i<5;i++) {
+    const cx=x+(i-2)*.196, lean=(i-2)*.030;
+    const foot=[cx,2.311,front+.083],l=[cx-.096,2.485,front+.105];
+    const r=[cx+.087,2.49,front+.101],mid=[cx+lean*.24,2.498,front+.189];
+    const tip=[cx+lean,2.619,front+.208];
+    b.face('trim',[foot,l,mid],.88);b.face('trim',[foot,mid,r],1.05);
+    b.face('stone',[l,tip,mid],.88);b.face('trim',[r,mid,tip],1.04);
+  }
+  // Inscribed stone panels occupy the residual masonry between the arches.
+  const y=interior?4.10:4.22,w=interior?.53:.43, h=.69;
+  b.box('shadowstone',x,y-h/2,z+.587,w+.14,h+.12,.069,.77);
+  b.box('trim',x,y-h/2+.024,z+.615,w+.062,h-.04,.075,1.08);
+  b.box('stone',x,y-h/2+.104,z+.657,w-.084,h-.206,.043,.77);
+  const crest=Array.from({length:21},(_,j)=>{
+    const a=TAU*j/20,r=(.73+.25*Math.cos(4*a))*(w*.39);
+    return [x+r*Math.cos(a),y+r*Math.sin(a),z+.703];
+  });
+  b.line('trim',crest,.040,1.06);
+  b.turned('trim',x,z+.615,[[y-.046,.071],[y,.082],[y+.045,.039]],6,.93);
+}
+
+function piercedParapet(b,x,z) {
+  const width=4.30/8, depth=.47, y=5.981;
+  for(let i=0;i<8;i++) {
+    const cx=x-2.15+(i+.5)*width;
+    const outer=[],inner=[];
+    for(let j=0;j<32;j++) {
+      const a=(j+.5)*TAU/32,cs=Math.cos(a),sn=Math.sin(a);
+      const r=Math.min(width*.5/Math.abs(cs),.326/Math.abs(sn));
+      outer.push([cx+r*cs,y+r*sn]);
+      const hole=.150+.032*Math.cos(4*a);
+      inner.push([cx+hole*cs,y+hole*sn]);
+    }
+    for(let j=0;j<32;j++) {
+      const k=(j+1)%32;
+      for(const d of [-depth,depth]) {
+        b.face('stone',[outer[j],outer[k],inner[k],inner[j]].map(([u,v])=>[u,v,z+d]),.94+(i%3)*.03);
+      }
+      b.face('shadowstone',[[...inner[j],z+depth],[...inner[k],z+depth],
+        [...inner[k],z-depth],[...inner[j],z-depth]],.77);
+    }
+    const mould=inner.concat([inner[0]]).map(([u,v])=>[cx+(u-cx)*1.16,y+(v-y)*1.16,z+depth+.036]);
+    b.line('trim',mould,.034,1.04);
+  }
+  b.box('shadowstone',x,5.627,z,4.39,.075,1.07,.82);
+  b.box('trim',x,5.681,z,4.37,.044,1.09);
+  b.box('trim',x,6.276,z,4.44,.163,1.175);
+}
+
+function quayMonument(b) {
+  // A stepped devotional niche at the foot of the overgrown garden stair, paired
+  // with the surviving end of the balustrade farther along the bank.
+  const x=5.88,z=-25.54;
+  for(const [y,w,d,h] of [[-.16,3.84,2.85,.30],[.14,3.53,2.57,.23],[.37,3.22,2.31,.21],
+    [.58,2.96,2.07,.19],[.77,2.69,1.88,.18]]) {
+    b.box('stone',x,y,z,w,h,d,.89+(y+.16)*.11);
+    b.box('trim',x,y+h-.058,z+.022,w+.067,.061,d+.083);
+  }
+  const pier=z-.20,front=pier+.46;
+  b.box('stone',x,.95,pier,2.23,1.65,.90);
+  const niche=arch(x,1.025,1.49,2.16);
+  b.face('shadowstone',niche.map(([u,v])=>[u,v,front+.030]),.70);
+  b.line('shadowstone',niche.map(([u,v])=>[u,v,front+.073]),.038,.70);
+  for(const side of [-1,1]) {
+    const px=x+side*.976;
+    b.box('stone',px,.93,pier,.40,2.77,.93,.97);
+    for(const sx of [-.10,.10]) {
+      b.turned('trim',px+sx,front+.053,[[1.03,.084],[1.15,.102],[1.22,.064],
+        [3.06,.064],[3.15,.109],[3.23,.12]],8);
+    }
+    b.box('trim',px,3.24,pier,.53,.13,1.02);
+    pinnacle(b,px,pier,3.61,side<0?.56:.38,.16);
+    const line=arch(x,1.10,1.64,2.23).slice(1,-1);
+    if(side===1) {
+      for(let j=0;j<line.length-1;j++) {
+        const a=line[j],c=line[j+1];
+        b.face('stone',[[a[0],a[1],front],[c[0],c[1],front],
+          [c[0],3.56,front],[a[0],3.56,front]],.92);
+      }
+      b.line('shadowstone',line.map(([u,v])=>[u,v,front+.045]),.099,.76);
+      b.line('trim',line.map(([u,v])=>[u,v,front+.096]),.061);
+    }
+  }
+  b.box('stone',x,3.53,pier,2.12,.21,.92);
+  b.box('trim',x,3.72,pier,2.36,.13,1.02);
+  // Carved robes taper to shoulders. The angular folds remain legible in the reflection.
+  for(const [dx,floor,size] of [[-.37,1.03,.81],[.10,1.04,1.04],[.46,.90,.66]]) {
+    const cx=x+dx,cz=front+.13,py=floor,lean=dx<0?.11:dx>.2?-.083:-.046;
+    const ring=(height,r,depth)=>Array.from({length:12},(_,j)=>{
+      const a=TAU*j/12,fold=j%2?.79:1.07;
+      return [cx+(Math.cos(a)*r*fold+lean*height)*size,py+height*size,
+        cz+Math.sin(a)*depth*fold*size+.024*height*height];
+    });
+    b.rings('stone',[ring(.00,.186,.13),ring(.15,.167,.134),ring(.70,.101,.101),
+      ring(.88,.148,.094),ring(.98,.078,.065)],1.04);
+    const head=cx+lean*size;
+    b.turned('trim',head,cz+.02,[[py+.96*size,.053*size],[py+1.12*size,.115*size],
+      [py+1.24*size,.079*size],[py+1.265*size,.024*size]],9,1.07);
+    b.line('trim',[[head-.111*size,py+.89*size,cz+.031],[head-.145*size,py+.65*size,cz+.11],
+      [head+.048*size,py+.73*size,cz+.167]],.049*size,1.05);
+    for(let i=-1;i<=1;i++) {
+      b.line('trim',[[cx+i*.10,py+.06*size,cz+.12],[cx+i*.065,py+.31*size,cz+.10],
+        [head+i*.032,py+.65*size,cz+.07]],.015*size,.95);
+    }
+  }
+}
+
+function gardenArcade(b,ornate=false){
   const spans=[2.55,3.16,2.55],axis=-3.78,z=-19.9, wallTop=5.47, y=-.38;
   const world=b;
   b=Object.create(world);
@@ -650,6 +870,7 @@ function gardenArcade(b){
       b.box('trim',x,h,z,w,t,1.28);
     }
     for(const s of [-1,1]) b.turned('trim',x+s*.28,z+.60,[[.11,.11],[2.43,.11]],8);
+    if(ornate) arcadeCapital(b,x,z,i===1||i===2);
     if(i===3)break;
     const width=spans[i],cx=x+pierWidth/2+width/2,peak=i===1?4.47:4.11;
     const inner=arch(cx,0,width,peak).slice(1,-1);
@@ -671,6 +892,7 @@ function gardenArcade(b){
       }
       hoop(b,cx,3.67,d,.118,.055);
     }
+    if(ornate) cutArchStones(b,cx,width,peak,z);
     left+=pierWidth+width;
   }
   const x0=axis-full/2;
@@ -681,13 +903,33 @@ function gardenArcade(b){
     b.line('shadowstone',arch(cx,4.79,.35,.34).slice(1,-1).map(([a,h])=>[a,h,z+.61]),.047);
   }
   // One surviving panel of the frieze, and an isolated short parapet across the pool.
-  b.box('stone',axis-2.24,5.66,z,4.30,.65,.96);
-  b.box('trim',axis-2.24,6.28,z,4.44,.16,1.17);
-  for(let i=0;i<8;i++) hoop(b,axis-4.06+i*.51,5.97,z+.51,.189,.047,'shadowstone',12);
+  if(ornate) {
+    piercedParapet(b,axis-2.24,z);
+    // Corbel teeth cast a broken, fine shadow under the weather-drip.
+    for(let i=0;i<24;i++) {
+      const x=x0+.30+i*(full-.60)/23;
+      b.box('stone',x,5.151,z+.58,.143,.126,.246,.86+(i%3)*.045);
+    }
+  } else {
+    b.box('stone',axis-2.24,5.66,z,4.30,.65,.96);
+    b.box('trim',axis-2.24,6.28,z,4.44,.16,1.17);
+    for(let i=0;i<8;i++) hoop(b,axis-4.06+i*.51,5.97,z+.51,.189,.047,'shadowstone',12);
+  }
   b=world;
   b.box('stone',8.62,-.21,-24.62,2.55,3.55,2.05);
   for(const h of [.03,2.68,3.19]) b.box('trim',8.62,h,-24.60,2.72,.18,2.21);
   for(let i=0;i<5;i++)b.box('stone',7.48+i*.56,3.4,-24.0,.27,.52,.61);
+  if(ornate) {
+    quayMonument(b);
+    for(let i=0;i<5;i++) {
+      const x=7.62+i*.50;
+      b.box('shadowstone',x,2.89,-23.55,.38,.27,.08,.73);
+      hoop(b,x,3.03,-23.477,.117,.033,'trim',10);
+    }
+    for(const x of [7.49,9.75]) {
+      b.turned('trim',x,-23.57,[[.0,.125],[.25,.152],[.36,.089],[2.45,.089],[2.61,.158]],8);
+    }
+  }
 }
 
 function gorge(b){
@@ -804,7 +1046,7 @@ function fallingWater(T,b){
   return {mesh,update:t=>{map.offset.y=t*.24;}};
 }
 
-export function createArchitecture(THREE,scene,{weathered=false}={}){
+export function createArchitecture(THREE,scene,{weathered=false,ornate=false}={}){
   const quarry=weathered?quarryFinish(THREE):null;
   const ashlar=quarry?quarry.map:stoneAtlas(THREE),strata=cliffAtlas(THREE);
   const paints={stone:material(THREE,0xf5f3f4,ashlar),trim:material(THREE,0xfffdf4,ashlar),
@@ -820,9 +1062,10 @@ export function createArchitecture(THREE,scene,{weathered=false}={}){
       m.bumpMap=outcrop?cliffs.bump:quarry.bump;m.bumpScale=depth;
       applyWeather(m,field,outcrop);
     }
+    if(ornate) dressPalaceStone(THREE,paints.stone,quarry);
   }
   const b=new Builder(THREE,paints);
-  gorge(b);palace(b);gardenArcade(b);
+  gorge(b);palace(b,ornate);gardenArcade(b,ornate);
   b.build(scene);
   const falls=fallingWater(THREE,b);scene.add(falls.mesh);
   return falls.update;

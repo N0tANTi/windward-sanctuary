@@ -4,10 +4,12 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const source = path.dirname(fileURLToPath(import.meta.url));
-const refined = process.argv.includes('--refined');
-export const output = path.resolve(source,'../../output',refined ? 'moonmere_three_refined' : 'moonmere_three');
+const engraved = process.argv.includes('--engraved');
+const refined = engraved || process.argv.includes('--refined');
+const version = engraved ? 'moonmere_three_engraved' : refined ? 'moonmere_three_refined' : 'moonmere_three';
+export const output = path.resolve(source,'../../output',version);
 const compiled = await build({entryPoints:[path.join(source,'scene.js')],bundle:true,minify:true,
-  define:{__MOONMERE_REFINED__:JSON.stringify(refined)},
+  define:{__MOONMERE_REFINED__:JSON.stringify(refined),__MOONMERE_ENGRAVED__:JSON.stringify(engraved)},
   format:'iife',target:'es2020',legalComments:'inline',write:false});
 const page = await readFile(path.join(source,'viewer.html'),'utf8');
 const license = await readFile(path.join(source,'node_modules/three/LICENSE'),'utf8');

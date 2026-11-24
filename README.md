@@ -51,6 +51,21 @@
 & 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' -b --factory-startup --python-exit-code 1 -P scene/build_moonmere.py -- --refined --samples 12 --render --stills
 ```
 
+### Three.js 实时版
+
+这一版按参考片的前十秒重新安排机位。镜头从月亮往下摇，掠过白堡与拱廊，最后靠近左前景的睡莲。建筑、树木、云层和水面均由浏览器里的 Three.js 实时绘制。
+
+在 `scene/moonmere_three/` 中安装锁定的依赖并构建：
+
+```powershell
+Set-Location scene/moonmere_three
+npm.cmd ci
+npm.cmd run build
+npm.cmd run film
+```
+
+构建需要 Node.js 和 npm。生成的 `output/moonmere_three/moonmere.html` 可在支持 WebGL 2 的浏览器中直接打开，支持播放、暂停、拖动进度和转动视角。页面已内嵌库与场景代码，可离线打开。导出 MP4 还需要 Chrome 和 FFmpeg。可通过 `CHROME_PATH` 和 `FFMPEG_PATH` 指定可执行文件。导出默认使用原有的池畔环境声，若从空输出目录重建则使用 Python 和 NumPy 生成音轨。只检查六张小尺寸预览可运行 `node capture.mjs --preview`。
+
 ## 云上村落 · The Cloud Road
 
 一部 19 秒的浮岛短片，参考 Eian 发布的天空之城片段安排五个镜头。房屋、石桥、植被、云海、热气球和配乐均由本项目脚本生成。场景使用 Blender 5.2 的 EEVEE、分段明暗着色和纸纹合成。[参考原帖](https://x.com/EianLu/status/2122949724076646440)

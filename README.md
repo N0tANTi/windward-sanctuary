@@ -72,6 +72,8 @@ npm.cmd run film
 
 石雕与调色版使用 `node capture.mjs --engraved` 生成，产物位于 `output/moonmere_three_engraved/`。这一版沿用相机动画，增加白堡窗饰、拱廊石雕和不同深浅的石灰岩砌块，并调整树冠受光、近景叶影和全片暗部。打开其中的 `moonmere.html`，停在任一帧，点「调色」可以单独开关后期调色。运行 `python compare.py --engraved "原片路径.mp4"` 可将这版与上一版同步并排，并生成原片、上一版和新版的局部对照图。
 
+月沼白堡的独立公开仓库收录源码、四步复做提示词和四张自制静态参考图。[公开仓库](https://github.com/N0tANTi/moonmere-three) · [制作流程与提示词](https://github.com/N0tANTi/moonmere-three/blob/main/PROCESS.md) · [静态参考图](https://github.com/N0tANTi/moonmere-three/releases/tag/v1.0.0)
+
 ## 云上村落 · The Cloud Road
 
 一部 19 秒的浮岛短片，参考 Eian 发布的天空之城片段安排五个镜头。房屋、石桥、植被、云海、热气球和配乐均由本项目脚本生成。场景使用 Blender 5.2 的 EEVEE、分段明暗着色和纸纹合成。[参考原帖](https://x.com/EianLu/status/2122949724076646440)

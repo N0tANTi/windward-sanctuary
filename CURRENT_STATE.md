@@ -81,5 +81,6 @@
 - 已交付无文字叠层的 Three.js 骑行场景。320 米循环山道包含 101 米 S 弯石堤、十一座桥拱、峡谷水库和城门。入弯由曲率控制摩托倾角与镜头跟倾，出弯升高机位让湖面和谷底进入画面。
 - 56 秒昼夜天气循环联动车灯、城窗、云雾、粒子、路面湿度和水面。已在 Chrome 离线打开，并检查桌面及触屏尺寸、拖动环视、滚轮与双指广角。
 - 开场以约 65 公里/小时跟车，下桥后沿直道加速到约 112 公里/小时。侧风带动贴地薄雾，镜头边缘的细风线随速度增强，夕照时能看到骑手逆光过桥。
-- 试玩文件为 `output/cloud_pass/index.html`，前 26 秒预览为 `output/cloud_pass/ride-preview.mp4`。模型由脚本构建，摄影材质可从锁定的 CC0 来源重建。现阶段为实时演示，近距离树冠和人物头发仍可见几何轮廓。[操作、出片与素材说明](scene/cloud_pass/README.md)
-- 云隘山道现已独立公开。GitHub Pages 的 `d338a52` 版包含受侧风、速度和倾角驱动的发束，以及肩部固定、下摆独立起伏的短披肩。已匿名实测桌面骑行、昼夜、拖动镜头与触屏视口的轻点暂停、双指变焦。本地已重新导出并完整解码 26 秒实录。[试玩](https://n0tanti.github.io/cloud-pass-ride/) · [源码](https://github.com/N0tANTi/cloud-pass-ride) · [首发记录](docs/history/2026-11-26-cloud-pass-pages.md)
+- 实时试玩为 `output/cloud_pass/index.html`。环境和服装由脚本构建，跑车、头模、马尾与摄影材质来自固定来源的 CC0 资产。前后轮独立旋转，马尾和短披肩随车速、侧风和倾角运动。[操作、出片与素材说明](scene/cloud_pass/README.md)
+- 公开版本 `2ba9f53` 已通过 Pages 部署。匿名验证桌面与触屏视口均可选择本机音频、静音、随骑行暂停和换曲，每次会话只请求了试玩页面。用户曲目只在本地成片和选段中使用。[试玩](https://n0tanti.github.io/cloud-pass-ride/) · [源码](https://github.com/N0tANTi/cloud-pass-ride) · [发布记录](docs/history/2026-11-26-cloud-pass-pages.md)
+- 本地 `output/cloud_pass/ride-scored.mp4` 取《Signals》原曲 34.66 至 60.66 秒，`ride-bgm.mp3` 为同段音频，`ride-preview.mp4` 为无声母片。完整解码验证 1280×720、30 fps、780 帧及 48 kHz 双声道 AAC。

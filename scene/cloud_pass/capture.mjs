@@ -9,6 +9,7 @@ import path from 'node:path';
 const directory=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../output/cloud_pass');
 const film=path.join(directory,'ride-preview.mp4');
 const partial=path.join(directory,`ride-preview.${process.pid}.mp4`);
+const fps=30, durationSeconds=26;
 const browser=await chromium.launch({
   ...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
   args:['--enable-gpu','--ignore-gpu-blocklist',...(process.platform==='win32'?['--use-angle=d3d11']:[])]
@@ -39,13 +40,13 @@ try {
   await page.goto(pathToFileURL(path.join(directory,'index.html')).href);
   await page.waitForFunction(()=>window.filmReady(),null,{polling:30,timeout:30000});
   encoder=spawn(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y',
-    '-f','image2pipe','-framerate','30','-vcodec','mjpeg','-i','pipe:0','-an',
+    '-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0','-an',
     '-c:v','libx264','-crf','17','-preset','fast','-pix_fmt','yuv420p',
     '-movflags','+faststart',partial],{stdio:['pipe','ignore','inherit']});
   finished=once(encoder,'close');finished.catch(()=>{});
   encoder.stdin.on('error',()=>{});
   await once(encoder,'spawn');
-  for(let frame=0;frame<480;frame++){
+  for(let frame=0;frame<fps*durationSeconds;frame++){
     await page.evaluate(()=>window.stepFilm());
     const jpeg=await page.screenshot({type:'jpeg',quality:94});
     if(errors.length)throw new Error(errors.join('\n'));

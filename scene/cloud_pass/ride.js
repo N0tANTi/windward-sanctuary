@@ -3,17 +3,19 @@ import { makeRider } from './rider.js';
 import { makeMeadow, groundHeight, roadCenter, bridgeWeight } from './meadow.js';
 import { makeVista } from './vista.js';
 import { makeSky, makeValleyMist, makeParticles } from './atmosphere.js';
+import { makeSlipstreams } from './slipstreams.js';
 
 const $ = id => document.getElementById(id);
-const defaultYaw = -.16, defaultPitch = .145;
+const defaultYaw = -.16, defaultPitch = .112;
+const openingSpeed = 18;
 const clamp = THREE.MathUtils.clamp;
 const damp = THREE.MathUtils.damp;
 const colors = ['zenith','horizon','underside','tops','sunColor','sunLight','ambient','bounce','pollen','fog'];
 const presets = [
   {palette:['#427fc0','#cbdeea','#394c65','#fff9e9','#ffefd0','#ffe4b9','#c4d6ee','#766a59','#fff1ca','#b5c6d2'],
     direction:[-.65,.50,-.53], direct:2.73, fill:1.16, fogDensity:.0044, cover:.005, mist:.40, night:0,rain:0},
-  {palette:['#a394b4','#f1b28f','#8a6871','#ffdbac','#ffcf99','#ffb883','#d9c2d2','#796265','#ffd396','#d2a198'],
-    direction:[-.22,.16,-.96], direct:1.74, fill:1.03, fogDensity:.0064, cover:.018, mist:.53, night:0,rain:0},
+  {palette:['#94829c','#ee9e75','#805d67','#ffcea0','#ffd09a','#ffad73','#c6aec4','#735a62','#ffe0a3','#d29782'],
+    direction:[-.36,.29,-.89], direct:1.96, fill:1.03, fogDensity:.0064, cover:.018, mist:.53, night:0,rain:0},
   {palette:['#3c5265','#82909a','#34424f','#9cabb4','#b7c8d0','#bac7ce','#a8bcc9','#565b58','#d3dfed','#84939d'],
     direction:[-.4,.39,-.82], direct:.53, fill:.76, fogDensity:.009, cover:.115, mist:.67, night:0,rain:1},
   {palette:['#111c37','#475576','#222b41','#737f9f','#eef3ff','#bdcffc','#6a80ac','#363645','#d4d3af','#485472'],
@@ -60,10 +62,11 @@ async function start() {
   scene.environment=reflections.fromEquirectangular(reflectionSky).texture;
   reflections.dispose();reflectionSky.dispose();
   const mist=makeValleyMist(sky.field), dust=makeParticles(mobile);
+  const airflow=makeSlipstreams(mobile);
   scene.background=sky.background;
   scene.fog=new THREE.FogExp2(0xb6c5cb,.0048);
   vista.add(mist.group);
-  scene.add(meadow.group,vista,rider.group,dust.mesh);
+  scene.add(meadow.group,vista,rider.group,dust.mesh,airflow.mesh);
   const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1.12,2.75),new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{strength:{value:.32}},
     vertexShader:'varying vec2 pos; void main(){pos=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -136,9 +139,9 @@ async function start() {
         gl_FragColor.rgb=clamp(color,0.,1.);
       }`
   });
-  post.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),finish));
+  post.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),finish),airflow.streaks);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const state={distance:0,time:0,speed:12.2,paused:false,manualView:false,
+  const state={distance:0,time:0,speed:openingSpeed,paused:false,manualView:false,
     width:0,widthGoal:0,yaw:defaultYaw,yawGoal:defaultYaw,pitch:defaultPitch,pitchGoal:defaultPitch,steer:0,lane:0,
     director:1,bank:0};
   const atmosphere={...presets[0],direction:presets[0].direction.clone()};
@@ -261,12 +264,14 @@ async function start() {
     if(orbit||held.has('ArrowUp')||held.has('ArrowDown'))takeCamera();
     const station=state.distance%320;
     const ease=(a,b)=>THREE.MathUtils.smoothstep(station,a,b);
+    const rush=THREE.MathUtils.smoothstep(state.speed,21,31);
     const enter=ease(70,93)*(1-ease(131,152));
-    const side=ease(88,111)*(1-ease(121,145));
-    const reveal=ease(126,157)*(1-ease(170,201));
+    const side=ease(88,111)*(1-ease(121,145))*(1-.80*rush);
+    const reveal=ease(126,157)*(1-ease(170,201))*(1-.87*rush);
     state.director=damp(state.director,state.manualView||reduced?0:1,5,dt);
     if(!state.manualView){
-      const follow=defaultYaw+autoYaw();
+      const follow=THREE.MathUtils.lerp(defaultYaw+autoYaw()*(1-.68*rush),.22,
+        rush*sky.uniforms.weights.value.y);
       const orbitOnBridge=THREE.MathUtils.lerp(follow,-1.03,side);
       state.yawGoal=pausedAutoYaw ?? (reduced?defaultYaw:THREE.MathUtils.lerp(orbitOnBridge,.69,reveal));
     }
@@ -276,8 +281,8 @@ async function start() {
     anchor.copy(rider.group.position); anchor.y+=.91;
     const spread=1+.72*state.width, curve=.30*state.width*state.width;
     const portrait=camera.aspect<.93;
-    const radius=((portrait?8.05:7.45)+state.director*(-1.95*enter+6.6*reveal))/spread;
-    const pitch=state.pitch+state.director*(-.16*enter+.32*reveal);
+    const radius=((portrait?8.05:7.25)+state.director*(-1.8*enter+6.6*reveal-1.65*rush*(1-enter)))/spread;
+    const pitch=state.pitch+state.director*(-.13*enter+.32*reveal-.10*rush*(1-enter));
     const yaw=state.yaw+rider.group.rotation.y*(.40+.42*enter);
     offset.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
     camera.position.copy(anchor).addScaledVector(offset,radius);
@@ -285,7 +290,7 @@ async function start() {
     camera.position.y=Math.max(camera.position.y,floor+.36,rider.group.position.y+enter*.85);
     camera.up.set(0,1,0);camera.lookAt(anchor);
     camera.rotateZ(state.director*state.bank*.29);
-    const focalAngle=(portrait?53:48)+state.director*(11*enter+3.5*reveal)+clamp((state.speed-13)*.35,0,3.5);
+    const focalAngle=(portrait?53:49)+state.director*(11*enter+3.5*reveal+10*rush*(1-.60*enter));
     const tangent=Math.tan(THREE.MathUtils.degToRad(focalAngle)*.5);
     camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(tangent*spread*(1+curve)));
     camera.updateProjectionMatrix();
@@ -301,7 +306,10 @@ async function start() {
     const step=state.paused?0:dt;
     const manual=(+held.has('KeyD'))-(+held.has('KeyA'));
     const onBridge=bridgeWeight(state.distance);
-    state.speed=damp(state.speed,held.has('KeyW')?24:12.2+3.5*onBridge,1.55,step);
+    // The first crest releases the throttle. Later laps carry that pace onto the plains.
+    const descent=THREE.MathUtils.smoothstep(state.distance,144,268);
+    const cruise=THREE.MathUtils.lerp(openingSpeed+2.4*onBridge,31-3.1*onBridge,descent);
+    state.speed=damp(state.speed,held.has('KeyW')?cruise+6.5:cruise,1.55,step);
     state.steer=damp(state.steer,manual,5.5,step);
     state.lane=clamp(state.lane+state.steer*step*2.1,-1.27,1.27);
     state.time+=step;state.distance+=state.speed*step;
@@ -328,6 +336,8 @@ async function start() {
     finish.uniforms.shadowAmount.value=1.-.82*Math.max(atmosphere.rain,atmosphere.night);
     finish.uniforms.film.value=1.-.42*atmosphere.night;
     dust.update(camera,prevVP,d,state.time,atmosphere.rain);
+    airflow.mesh.visible=airflow.streaks.visible=!reduced;
+    if(!reduced)airflow.update(d,state.time,state.speed,atmosphere,camera,dimensions);
     finish.uniforms.previousVP.value.copy(prevVP);
     finish.uniforms.inverseVP.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
     finish.uniforms.bike.value.copy(rider.group.position);

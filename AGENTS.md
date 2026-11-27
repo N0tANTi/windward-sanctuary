@@ -9,3 +9,4 @@
 - 隱松觀场景源代码：`scene/build_mist_temple.py`，验证：`scene/verify_mist_temple.py`，产物：`output/mistbound_gate/`，专用说明：`docs/runbooks/mistbound-gate.md`。保持不同场景的输出独立，不提交用户参考图。
 - 用户于 2026-11-23 授权公开云上村落短片。该片单独发布在 `N0tANTi/cloud-village-film`，公开仓库收录六个云上村落生成脚本和专用说明，工程与成片作为 Release 附件发布。此处的多场景仓库继续按私有项目维护。
 - 用户于 2026-11-23 授权将月沼白堡单独发布到 `N0tANTi/moonmere-three`。公开范围为本场景源码、精简流程、提示词和静态参考图。成片与动态对比视频仅存本地，本次公开配图使用项目自制渲染。
+- 用户于 2026-11-26 授权将云隘山道单独公开到 `N0tANTi/cloud-pass-ride`，以 GitHub Pages 发布实时试玩。公开范围为该 Demo 源码、素材清单和构建、发布说明。用户参考片与本地实录不入 Git。

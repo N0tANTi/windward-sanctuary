@@ -82,3 +82,4 @@
 - 56 秒昼夜天气循环联动车灯、城窗、云雾、粒子、路面湿度和水面。已在 Chrome 离线打开，并检查桌面及触屏尺寸、拖动环视、滚轮与双指广角。
 - 开场以约 65 公里/小时跟车，下桥后沿直道加速到约 112 公里/小时。侧风带动贴地薄雾，镜头边缘的细风线随速度增强，夕照时能看到骑手逆光过桥。
 - 试玩文件为 `output/cloud_pass/index.html`，前 26 秒预览为 `output/cloud_pass/ride-preview.mp4`。模型由脚本构建，摄影材质可从锁定的 CC0 来源重建。现阶段为实时演示，近距离树冠和人物头发仍可见几何轮廓。[操作、出片与素材说明](scene/cloud_pass/README.md)
+- 云隘山道现已独立公开。GitHub Pages 的 `d338a52` 版包含受侧风、速度和倾角驱动的发束，以及肩部固定、下摆独立起伏的短披肩。已匿名实测桌面骑行、昼夜、拖动镜头与触屏视口的轻点暂停、双指变焦。本地已重新导出并完整解码 26 秒实录。[试玩](https://n0tanti.github.io/cloud-pass-ride/) · [源码](https://github.com/N0tANTi/cloud-pass-ride) · [首发记录](docs/history/2026-11-26-cloud-pass-pages.md)

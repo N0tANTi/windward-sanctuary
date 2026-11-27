@@ -91,3 +91,7 @@ npm.cmd run film
 - 教堂、风车、树木和云可以从 KayKit 免费基础包的 glTF 或 FBX 导入。[KayKit Medieval Hexagon](https://kaylousberg.itch.io/kaykit-medieval-hexagon)
 - 扩充房型可用 Quaternius 的 44 件中世纪村庄建筑与道具，包含原生 Blender 格式。[Medieval Village Pack](https://quaternius.com/packs/medievalvillage.html)
 - Pixor 的单拱石桥提供 GLB 和保留可编辑结构的 Blender 文件，可作为桥洞和拱石的起点。[Stone Bridge](https://pixor.art/library/village/bridge-stone/)
+
+## 云隘山道 · Mist Pass
+
+Three.js 实时骑行场景。浏览器打开 `output/cloud_pass/index.html` 即可沿草甸驶上 S 弯石堤，跨过峡谷，再回到旧驿道。路边花草、十一孔石桥、摩托和骑手均由源码生成，天气随骑行自动循环。[操作、重建和素材来源](scene/cloud_pass/README.md)

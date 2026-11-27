@@ -1,0 +1,34 @@
+# 云隘山道 · Mist Pass
+
+用支持 WebGL 2 的浏览器打开 `output/cloud_pass/index.html`。页面会自动开始骑行，56 秒内从晴昼经过夕照、风雨和月夜，再回到天明。前台播放时天气随场景时间推进，暂停时可环顾。生成后的单个 HTML 可断网打开。
+
+| 操作 | 输入 |
+| --- | --- |
+| 环顾、恢复跟车 | 拖动或方向键；双击画面或按 Home 复位 |
+| 拉宽或收紧镜头 | 滚轮、双指捏合或 − / + |
+| 暂停、继续 | 单击、轻点或空格 |
+| 加速、左右移动 | 按住 W，A / D 调整横向位置 |
+
+## 重建
+
+本目录运行以下命令，需要 Node.js 18 或更新版、Python 3、Pillow 和 curl。首次构建从 Poly Haven 下载七张原图并逐张核验 SHA-256，后续使用项目的 `.local/cloud_pass_materials/` 缓存。构建会更新 `output/cloud_pass/index.html`。
+
+```powershell
+python -m pip install Pillow
+npm ci
+npm run build
+```
+
+安装桌面 Chrome 和 FFmpeg 后可运行 `npm run preview:film`，生成同一页面前 16 秒的 720p、30 fps 无声预览 `output/cloud_pass/ride-preview.mp4`。可通过 `CHROME_PATH`、`FFMPEG_PATH` 指定可执行文件。
+
+## 镜头与场景
+
+- 路线以 320 米为一圈，里程持续累计。第 78 至 179 米是连续 S 弯石堤，桥面、车轮接触点、栏柱和桥拱共用一条曲线。入弯按速度和曲率计算倾角，跟车镜头降到后轮附近，随后升高，露出左侧水库。
+- 片元从深度还原空间位置，借助前一帧相机和路面位移计算近景拖影。骑手单独保护，远山、石柱和草叶因此有不同的清晰度和掠过速度。
+- 三组天空摄影、实时三维云、谷雾和风中草籽共享光照与天气。下雨时车辙变暗、出现湿润反光，入夜后车灯和远处的城窗亮起。
+
+## 参考与素材
+
+构图和交互参考 ThreeUI 的 Cloud Pass。鱼眼拉镜、循环地形视差及风中粒子的实现参考 MengTo 的三个说明。[试玩原作](https://threeui.com/cloud-pass) · [鱼眼拉镜](https://github.com/MengTo/Skills/tree/main/agent-skills/3d/scroll-fisheye-dolly-zoom) · [循环骑行](https://github.com/MengTo/Skills/tree/main/agent-skills/3d/endless-riding-parallax) · [粒子与云](https://github.com/MengTo/Skills/tree/main/agent-skills/3d/ride-particles-and-clouds)
+
+天空摄影采用 Kloofendal 48d Partly Cloudy、Wasteland Clouds 和 Kloofendal Overcast 的 Pure Sky 版本。地表采用 Rock Face、Rocky Trail 和 Grass Ground，均由 Poly Haven 以 CC0 提供。原始下载地址和内容校验值保存在清单中。[素材清单](materials.json) · [许可](https://polyhaven.com/license)

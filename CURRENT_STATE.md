@@ -1,6 +1,6 @@
 # 当前状态
 
-最近更新于 2026-11-23。以下安装与风之遗迹场景的核验日期为 2026-09-07。
+最近更新于 2026-11-26。以下安装与风之遗迹场景的核验日期为 2026-09-07。
 
 - 已安装 Blender 5.2.1 LTS（winget 官方源，安装包哈希验证通过）。
 - 已安装 `blender-mcp==1.9.1` 和其配套 Blender 插件，并保存启用状态。
@@ -75,3 +75,9 @@
 - [练习讲义](docs/tutorials/cloud-village/从零搭建云上村落.md)按制作步骤整理了九条提示词。讲义里的四个参考图链接按跟练 ZIP 的目录组织。可编辑的[分镜与口播](docs/tutorials/cloud-village/lesson.json)和[灰模练习脚本](docs/tutorials/cloud-village/01_blockout.py)已保留。
 - 用 Blender 5.2.1 实测灰模脚本、保存工程和渲染单帧。用公开源码复跑讲义的半尺寸四采样预览命令，得到 960×540、570 帧、30 fps 的 19 秒有声短片。片尾学习入口指向[站内提示词索引](https://note.archein.site/#/prompts)，本课专属讲义和参考图随 ZIP 交付。
 - 十轮提示词与八张参考图已公开发布，仓库首页提供在线阅读、完整素材包和离线 HTML 的入口。公开提交 `ea5950f`。通过匿名下载核对了 ZIP、HTML 和八张 PNG 的 SHA-256，均与本地交付一致。[图文版提示词](https://github.com/N0tANTi/cloud-village-film/blob/main/docs/prompts.md) · [发行附件](https://github.com/N0tANTi/cloud-village-film/releases/tag/v2.0.0)
+
+## 云隘山道 · 2026-11-26
+
+- 已交付无文字叠层的 Three.js 骑行场景。320 米循环山道包含 101 米 S 弯石堤、十一座桥拱、峡谷水库和城门。入弯由曲率控制摩托倾角与镜头跟倾，出弯升高机位让湖面和谷底进入画面。
+- 56 秒昼夜天气循环联动车灯、城窗、云雾、粒子、路面湿度和水面。已在 Chrome 离线打开，并检查桌面及触屏尺寸、拖动环视、滚轮与双指广角。
+- 试玩文件为 `output/cloud_pass/index.html`，前 16 秒预览为 `output/cloud_pass/ride-preview.mp4`。模型由脚本构建，摄影材质可从锁定的 CC0 来源重建。现阶段为实时演示，近距离树冠和人物头发仍可见几何轮廓。[操作、出片与素材说明](scene/cloud_pass/README.md)

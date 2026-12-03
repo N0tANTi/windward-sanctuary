@@ -17,21 +17,30 @@ let time = 0,
   last = 0,
   timer;
 // Seconds, horizontal angle, pitch and distance. No cuts or simulated shake.
-const views = [
-  [0, -0.48, 0.15, 14],
-  [15, -0.14, 0.13, 9.8],
-  [32, 0.1, 0.064, 9.2],
-  [51, -0.43, 0.102, 12.4],
-  [67, -0.3, 0.17, 10.2],
-  [79, -0.57, 0.069, 7.65],
-  [90, -0.39, 0.24, 8.5],
-  [103, 0.255, 0.348, 8.92],
-  [113, 0.37, 0.148, 10.2],
-  [134, 0.055, 0.115, 15.4],
-  [151, 0.326, 0.067, 9.12],
-  [164, 0.23, 0.058, 10],
-  [176, 0.107, 0.114, 20.8],
-];
+const views = signal
+  ? [
+      [0, -0.48, 0.11, 10.5],
+      [8, -0.34, 0.23, 9.45],
+      [16, -0.22, 0.273, 8.56],
+      [23, 0.072, 0.188, 9.56],
+      [31, 0.31, 0.077, 10.43],
+      [38, 0.22, 0.106, 15.68],
+    ]
+  : [
+      [0, -0.48, 0.15, 14],
+      [15, -0.14, 0.13, 9.8],
+      [32, 0.1, 0.064, 9.2],
+      [51, -0.43, 0.102, 12.4],
+      [67, -0.3, 0.17, 10.2],
+      [79, -0.57, 0.069, 7.65],
+      [90, -0.39, 0.24, 8.5],
+      [103, 0.255, 0.348, 8.92],
+      [113, 0.37, 0.148, 10.2],
+      [134, 0.055, 0.115, 15.4],
+      [151, 0.326, 0.067, 9.12],
+      [164, 0.23, 0.058, 10],
+      [176, 0.107, 0.114, 20.8],
+    ];
 function camera() {
   const distance = 8.05 / zoom;
   const lensScale = 2.12;
@@ -66,8 +75,9 @@ function automatic(t) {
   travel = metersAt(t);
   face = atan2(trail(z + 1) - trail(z - 1), 2);
   if (quiet) {
-    stride =
-      smooth(0, 2.1, t) * (1 - smooth(75.8, 78, t) + smooth(82, 84.2, t)) * (1 - smooth(164, 167, t));
+    stride = signal
+      ? 1 - smooth(31.8, 34, t)
+      : smooth(0, 2.1, t) * (1 - smooth(75.8, 78, t) + smooth(82, 84.2, t)) * (1 - smooth(164, 167, t));
     if (!orbit) {
       const k = max(
         1,
@@ -78,7 +88,7 @@ function automatic(t) {
         u = smooth(a[0], b[0], t);
       heading = mix(a[1], b[1], u);
       tilt = mix(a[2], b[2], u);
-      tilt += 0.097 * exp(-(((t - 19) / 5) ** 2)) + 0.102 * exp(-(((t - 141) / 6) ** 2));
+      if (!signal) tilt += 0.097 * exp(-(((t - 19) / 5) ** 2)) + 0.102 * exp(-(((t - 141) / 6) ** 2));
       zoom = 8.05 / mix(a[3], b[3], u);
     }
     return;
@@ -176,6 +186,10 @@ onkeydown = (e) => {
   }
   if (k === "r" && !e.repeat) restart();
   if (quiet && k === "h" && !e.repeat) hudButton.click();
+  if (signal && k === "g" && !e.repeat) {
+    guideVisible = !guideVisible;
+    controls();
+  }
   if (["w", "s", "a", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
     e.preventDefault();
     if (!free || !playing) explore();

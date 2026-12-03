@@ -306,5 +306,6 @@ function render(camera, angle, look, lensScale) {
   use(ink);
   gl.bindVertexArray(porter.vao);
   gl.drawArrays(gl.POINTS, 0, porter.count);
+  if (signal && guideVisible && hudVisible) drawGuide(use);
   if (quiet) overlay(camera, angle, look, lensScale);
 }

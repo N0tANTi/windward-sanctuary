@@ -68,7 +68,7 @@ const track = plate(318, 148, (c) => {
   c.letterSpacing = "0.4px";
   c.fillStyle = "#c0edf2";
   c.font = '18px "Segoe UI",sans-serif';
-  c.fillText("Nevado Music", 27, 116);
+  c.fillText(signal ? "feat. Jófríður Ákadóttir" : "Nevado Music", 27, 116);
 });
 const rangePlates = new Map();
 function waypoint(m) {
@@ -123,19 +123,31 @@ function overlay(camera, angle, look, lensScale) {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   if (hudVisible) {
-    draw(gear, 0.033, 0.759, 0.69 * (free ? 1 : smooth(1, 5, time) * (1 - smooth(154, 164, time))));
+    draw(
+      gear,
+      0.033,
+      0.759,
+      0.69 * (free ? 1 : signal ? signalFade() : smooth(1, 5, time) * (1 - smooth(154, 164, time))),
+    );
     draw(
       track,
-      min(0.742, 1 - 0.23 / aspect),
-      0.345,
-      smooth(4.5, 7.7, clock) * (1 - smooth(21, 24.8, clock)),
+      min(signal ? 0.705 : 0.742, 1 - 0.23 / aspect),
+      signal ? 0.432 : 0.345,
+      signal
+        ? smooth(1.75, 3.55, clock) * (1 - smooth(10.5, 12.8, clock))
+        : smooth(4.5, 7.7, clock) * (1 - smooth(21, 24.8, clock)),
     );
     // Single survey point on the far bank, in world space.
-    const strength = smooth(25, 19, z) * (1 - smooth(2, -4, z));
+    const strength = signal
+      ? guideVisible
+        ? signalFade() * smooth(endZ - 1, endZ + 1, z)
+        : 0
+      : smooth(25, 19, z) * (1 - smooth(2, -4, z));
     if (strength > 0.01) {
-      const dx = trail(-9) - camera[0],
-        dy = height(trail(-9), -9) + 0.36 - camera[1],
-        dz = -9 - camera[2];
+      const targetZ = signal ? endZ : -9;
+      const dx = trail(targetZ) - camera[0],
+        dy = height(trail(targetZ), targetZ) + (signal ? 1.1 : 0.36) - camera[1],
+        dz = targetZ - camera[2];
       const axis = sin(angle) * dx + cos(angle) * dz,
         depth = -sin(look) * dy - cos(look) * axis;
       if (depth > 1) {
@@ -143,7 +155,11 @@ function overlay(camera, angle, look, lensScale) {
         const v = 0.5 - (0.5 * lensScale * (dy * cos(look) - sin(look) * axis)) / depth;
         const clear = smooth(0.046, 0.099, hypot((u - 0.459) * aspect, v - 0.559));
         draw(
-          waypoint(Math.round(hypot(x - trail(-9), z + 9))),
+          waypoint(
+            Math.round(
+              signal ? arc.at(-1) - distanceOnGuide(z) + abs(trail(z) - x) : hypot(x - trail(-9), z + 9),
+            ),
+          ),
           u - 47 / 1080 / aspect,
           v - 59 / 1080,
           0.79 * strength * clear,
@@ -153,7 +169,9 @@ function overlay(camera, angle, look, lensScale) {
   }
   // Leave an illuminated last frame in the player so the valley stays explorable.
   const fade =
-    location.hash === "#capture" ? 0.22 * (1 - smooth(0, 2.5, time)) + smooth(171.8, 176, time) : 0;
+    location.hash === "#capture"
+      ? 0.22 * (1 - smooth(0, 2.5, time)) + smooth(signal ? 36 : 171.8, duration, time)
+      : 0;
   if (fade > 0.0001) {
     gl.uniform4f(rect, 0, 0, 1, 1);
     gl.uniform1f(opacity, -fade);

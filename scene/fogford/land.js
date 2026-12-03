@@ -104,7 +104,7 @@ function trail(z) {
     mix(-6.7 + 2 * sin(0.16 * z), 5.9 + 1.68 * sin(0.13 * z), smooth(9, -9, z)) + 0.73 * sin(0.322 * z)
   );
 }
-const duration = quiet ? 176 : 40;
+const duration = signal ? 38 : quiet ? 176 : 40;
 // Integral of a smooth velocity transition. The stop before the ford and
 // gradual deceleration at the end leave the weather and music uninterrupted.
 function ramp(a, b, t) {
@@ -112,6 +112,11 @@ function ramp(a, b, t) {
   return (b - a) * (v ** 3 - 0.5 * v ** 4) + max(t - b, 0);
 }
 function course(t) {
+  if (signal) {
+    const z =
+      10.8 - 0.757 * t + 0.256 * ramp(7, 12, t) - 0.447 * ramp(21, 25, t) + 0.948 * ramp(31, 34, t);
+    return [trail(z), z];
+  }
   if (quiet) {
     const z =
       75 -

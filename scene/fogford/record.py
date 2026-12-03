@@ -7,11 +7,12 @@ import time
 
 from playwright.sync_api import sync_playwright
 
-OUT = Path(__file__).resolve().parents[2] / "output" / "fogford-bones"
 parser = argparse.ArgumentParser()
+parser.add_argument("--signal", action="store_true")
 parser.add_argument("--movie", action="store_true")
 parser.add_argument("--probe", action="store_true")
 args = parser.parse_args()
+OUT = Path(__file__).resolve().parents[2] / "output" / ("fogford-signal" if args.signal else "fogford-bones")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", args=["--enable-gpu"])
     page = browser.new_page(viewport={"width": 1920, "height": 1080})
@@ -20,7 +21,7 @@ with sync_playwright() as pw:
     page.goto((OUT/"stage.html").as_uri()+"#capture")
     assert not errors, errors
     assert page.evaluate("""()=>{
-      if(!quiet || duration!==176 || edge(...course(100))>-.95)return false;
+      if(!quiet || duration!==(signal?38:176) || edge(...course(signal?17:100))>-.95)return false;
       // Sample every 200 ms between the boot contact plane and the lens.
       for(let i=0;i<=duration*5;i++){
         automatic(i/5);
@@ -35,7 +36,9 @@ with sync_playwright() as pw:
       }
       return true;
     }""")
-    for t in (4, 12, 20, 30, 49, 65, 80, 92, 101, 114, 133, 150, 161, 172):
+    frames=page.evaluate("duration*60")
+    shots=(0,4,7,10,14,17,21,24,28,31,35) if args.signal else (4,12,20,30,49,65,80,92,101,114,133,150,161,172)
+    for t in shots:
         data=page.evaluate("""t=>{
             seek(t);return screenCanvas.toDataURL('image/jpeg',.98).split(',')[1]
         }""", t)
@@ -71,7 +74,7 @@ with sync_playwright() as pw:
             })
           };
         }""")
-        starts=range(0,176*60,120) if args.movie else [720,840]
+        starts=range(0,frames,120) if args.movie else [720,840]
         target=OUT/("picture.mp4" if args.movie else "preview.mp4")
         tmp=target.with_suffix(".partial.mp4")
         start=time.monotonic()

@@ -153,7 +153,7 @@ audioButton.onclick = async () => {
 function liveAudio(prev) {
   if (music) {
     const u = music.currentTime;
-    music.volume = 0.67 * min(1, u / 1.3, clamp((duration - u) / 4.2));
+    music.volume = (signal ? 0.5 : 0.67) * min(1, u / (signal ? 2.1 : 1.3), clamp((duration - u) / 4.2));
   }
   if (!enabled || !soundtrack) return;
   const t = soundtrack.ctx.currentTime;

@@ -39,3 +39,16 @@ python scene/fogford/score.py "$song"
 - `stage.html` 是录制中间文件。仅做试玩时可跳过录制，执行 `python scene/fogford/score.py "$song" --player-only`。最终单文件为 `solitude.html`。点击“播放 · Bones”开始，H 切换界面，操作与原版相同。自动跟拍使用播放器时钟，自由行走时配乐循环。
 - 不加参数的 `record.py` 检查跟拍视线并保存 14 张静帧。`--probe` 试录 4 秒。`--movie` 按固定时间步输出 10560 帧。检查 `solitude.mp4` 的 176 秒画面、双声道音乐和淡出。网页在末尾保留画面，方便接管角色。
 - 记录软件版本和保留原始音源。手改或保留旧版时先复制成品。同一目录的 `picture.mp4` 和 `valley.wav` 可重建，可在成片验收后按需移除。
+
+## 《循光》短版
+
+使用同一套依赖，另需 FFmpeg 的 FLAC 编码器。将 `$song` 改为第二份《Bones》MP3 的本机路径。选段从 2:16 到 2:54，原速，含淡入淡出。中间音频、试玩和成片仅存于本机 `output/fogford-signal/`。
+
+```powershell
+New-Item -ItemType Directory -Force output/fogford-signal | Out-Null
+node --permission "--allow-fs-read=$ink" "--allow-fs-read=$PWD/scene/fogford" "--allow-fs-write=$PWD/output/fogford-signal" scene/fogford/build.cjs "$ink" --signal
+python scene/fogford/record.py --signal --movie
+python scene/fogford/score.py --signal "$song"
+```
+
+在 `signal.html` 中点击播放。G 切换虚线、光标、两岸标记和 C5 距离，H 切换全部界面。路线固定在地形和水面上，自由行走偏离时距离为估算值。片尾在到达 C5 前停步。验收 `signal.mp4` 的 38 秒、2280 帧及双声道音轨。重点检查 10 秒路线和曲名、17 秒涉溪、35 秒提示消失后的远景。

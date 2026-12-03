@@ -1,4 +1,4 @@
-"""Add the user's local music to the long version, never to source files."""
+"""Add local music to the long or guided version, never to source files."""
 import argparse
 import base64
 from pathlib import Path
@@ -9,14 +9,27 @@ from playwright.sync_api import sync_playwright
 
 parser = argparse.ArgumentParser()
 parser.add_argument("mp3", type=Path)
+parser.add_argument("--signal", action="store_true")
 parser.add_argument("--player-only", action="store_true")
 args=parser.parse_args()
-out=Path(__file__).resolve().parents[2]/"output"/"fogford-bones"
+duration = 38 if args.signal else 176
+basename = "signal" if args.signal else "solitude"
+out=Path(__file__).resolve().parents[2]/"output"/("fogford-signal" if args.signal else "fogford-bones")
 src=(out/"stage.html").read_text(encoding="utf8")
 assert "const quiet=true;" in src
-track=base64.b64encode(args.mp3.read_bytes()).decode("ascii")
-src=src.replace("<title>雾谷渡口", "<title>雾谷渡口 · 独行")
-src=src.replace("<script>",f'<audio id="score" preload="auto" src="data:audio/mpeg;base64,{track}"></audio><script>',1)
+assert ("const signal=true;" in src)==args.signal
+song, mime = args.mp3, "audio/mpeg"
+if args.signal:
+    # Cut by decoded samples, preserving the original pitch and natural outro.
+    # Only this excerpt is embedded in the short player.
+    song, mime = out/"excerpt.flac", "audio/flac"
+    subprocess.run(["ffmpeg","-v","error","-xerror","-y","-i",str(args.mp3),
+                    "-ss","136","-t",str(duration),"-map","0:a:0","-map_metadata","-1",
+                    "-ar","48000","-c:a","flac","-sample_fmt","s32",str(song)],check=True)
+    src=src.replace("WASD 行走 · R 重播", "WASD 行走 · G 路线 · R 重播")
+track=base64.b64encode(song.read_bytes()).decode("ascii")
+src=src.replace("<title>雾谷渡口", "<title>雾谷渡口 · "+("循光" if args.signal else "独行"))
+src=src.replace("<script>",f'<audio id="score" preload="auto" src="data:{mime};base64,{track}"></audio><script>',1)
 src=src.replace("</style>","@media(max-width:540px){footer{gap:0;padding:4px}button{font-size:12px;padding:7px 4px}}</style>")
 tmp=out/"testing.html"
 tmp.write_text(src,encoding="utf8")
@@ -28,6 +41,7 @@ with sync_playwright() as pw:
     page.goto(tmp.as_uri())
     page.wait_for_function("music.readyState>=2 && Number.isFinite(music.duration)")
     assert page.evaluate("Math.abs(music.duration-duration)<.13 && !playing")
+    assert page.evaluate("duration")==duration
     page.locator("#pause").click()
     page.wait_for_function("music.currentTime>.36 && time>.31 && soundtrack.ctx.state==='running'")
     page.locator("#pause").click()
@@ -35,16 +49,21 @@ with sync_playwright() as pw:
     page.keyboard.press("h")
     assert not page.evaluate("hudVisible")
     page.keyboard.press("h")
+    if args.signal:
+        page.keyboard.press("g")
+        assert page.evaluate("!guideVisible && hudVisible")
+        page.keyboard.press("g")
+        assert page.evaluate("guideVisible && hudVisible")
     page.locator("#audio").click()
     page.wait_for_function("music.muted && !enabled && soundtrack.ctx.state==='suspended'")
     page.keyboard.press("r")
     page.wait_for_function("music.currentTime>.1 && time<1 && playing && hudVisible")
     page.locator("#audio").click()
     page.wait_for_function("!music.muted && soundtrack.ctx.state==='running'")
-    page.evaluate("music.currentTime=99.9")
-    page.wait_for_function("time>99 && edge(x,z)<-.9")
-    page.evaluate("music.currentTime=175.75")
-    page.wait_for_function("!playing && time===176")
+    page.evaluate("music.currentTime=signal?17:99.9")
+    page.wait_for_function("time>(signal?16:99) && edge(x,z)<-.9")
+    page.evaluate("music.currentTime=duration-.25")
+    page.wait_for_function("!playing && time===duration")
     page.keyboard.press('r')
     pos=page.evaluate("[x,z]")
     page.keyboard.down("w")
@@ -65,22 +84,23 @@ with sync_playwright() as pw:
     page.goto((out/"stage.html").as_uri()+"#capture")
     if not args.player_only:
         pcm=base64.b64decode(page.evaluate("filmSound()"))
-        assert len(pcm)==176*48000*4
+        assert len(pcm)==duration*48000*4
         with wave.open(str(out/"valley.wav"),"wb") as wav:
             wav.setparams((2,2,48000,0,"NONE","not compressed"))
             wav.writeframes(pcm)
     browser.close()
-tmp.replace(out/"solitude.html")
+tmp.replace(out/f"{basename}.html")
 if not args.player_only:
     movie=out/"mixing.mp4"
     subprocess.run(["ffmpeg","-v","error","-xerror","-y",
-        "-i",str(out/"picture.mp4"),"-i",str(args.mp3),"-i",str(out/"valley.wav"),
+        "-i",str(out/"picture.mp4"),"-i",str(song),"-i",str(out/"valley.wav"),
         "-filter_complex",
-        "[1:a]aresample=48000,asetpts=N/SR/TB,volume=0.67,afade=t=in:d=1.3,"
-        "afade=t=out:st=171.8:d=4.2[m];[2:a][m]amix=inputs=2:duration=first:normalize=0[a]",
+        f"[1:a]aresample=48000,asetpts=N/SR/TB,volume={.5 if args.signal else .67},"
+        f"afade=t=in:d={2.1 if args.signal else 1.3},afade=t=out:st={duration-4.2}:d=4.2[m];"
+        "[2:a][m]amix=inputs=2:duration=first:normalize=0[a]",
         "-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","320k","-movflags",
         "+faststart",str(movie)],check=True)
     check=subprocess.run(["ffmpeg","-nostats","-v","error","-xerror","-progress","pipe:1",
          "-i",str(movie),"-f","null","-"],capture_output=True,text=True,check=True)
-    assert "frame=10560" in check.stdout and "progress=end" in check.stdout
-    movie.replace(out/"solitude.mp4")
+    assert f"frame={duration*60}" in check.stdout.splitlines() and "progress=end" in check.stdout
+    movie.replace(out/f"{basename}.mp4")

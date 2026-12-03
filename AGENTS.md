@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《岩岸潮池》使用 `scene/intertidal/`，按 `docs/runbooks/intertidal.md` 验证离线 Edge 与成片。参考原片、音轨、抽帧、含音轨的 HTML、成片和同步对照仅存本机，不提交或部署。
+
 - 本项目是 Blender 程序化场景，与其他项目的运行数据无关。
 - 当前状态：`CURRENT_STATE.md`；后续事项：`ROADMAP.md`；操作说明：`docs/runbooks/blender.md`；安装历史：`docs/history/2026-09-07.md`。
 - 生成源文件位于 `scene/`，产物位于 `output/`。不得提交模型、渲染图片、用户配置、密钥、缓存或运行数据。

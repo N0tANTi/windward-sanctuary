@@ -1,0 +1,80 @@
+"""Exercise the offline viewer, then benchmark a full warmed-up 21 s cycle."""
+from capture import root, sync_playwright
+from statistics import median
+import sys
+
+def verify():
+    with sync_playwright() as p:
+        browser=p.chromium.launch(channel='msedge',args=['--enable-gpu','--use-angle=d3d11'])
+        page=browser.new_page(viewport={'width':1440,'height':900},offline=True)
+        errors=[]
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
+        page.goto((root/'intertidal.html').as_uri())
+        print(page.evaluate('pool.device'),flush=True)
+        def seek(f):
+            page.locator('input').evaluate("(e,f)=>{e.value=f;e.dispatchEvent(new Event('input'))}",f)
+            page.wait_for_function(f"document.querySelector('time').textContent.startsWith('{f/30:.2f}')")
+        def label(id):return page.locator('#'+id).text_content()
+        seek(300)
+        assert label('play')=='播放'
+        page.keyboard.press('ArrowRight')
+        assert page.locator('input').input_value()=='301'
+        page.mouse.move(442,611)
+        page.mouse.down()
+        page.mouse.move(618,559,steps=3)
+        page.mouse.up()
+        page.mouse.wheel(0,-230)
+        page.wait_for_timeout(250)
+        assert label('mode')=='回到镜头'
+        page.keyboard.press('Escape')
+        assert label('mode')=='自由观察'
+        seek(355)
+        page.mouse.click(702,428)
+        assert label('mode')=='回到镜头' and label('play')=='暂停'
+        page.keyboard.press('r')
+        assert label('mode')=='自由观察'
+        if not page.locator('#audioBtn').evaluate('e=>e.hidden'):
+            page.keyboard.press('m')
+            page.wait_for_function("!document.querySelector('audio').paused")
+            seek(610)
+            page.keyboard.press('Space')
+            page.wait_for_timeout(1400)
+            assert int(page.locator('input').input_value())<100
+            page.keyboard.press('m')
+            assert page.evaluate("document.querySelector('audio').paused")
+        seek(450)
+        assert page.evaluate('()=>{let a=pool.frame(300);pool.draw(16);return a===pool.frame(300)}')
+        print('PASS offline controls, repeat rendering and playback',flush=True)
+        if '--bench' in sys.argv:
+            page.keyboard.press('r')
+            times=page.evaluate("""()=>new Promise(resolve=>{
+              let ticks=[];
+              function step(now){
+                ticks.push(now);
+                if(now-ticks[0]>=21000)resolve(ticks);
+                else requestAnimationFrame(step);
+              }
+              requestAnimationFrame(step);
+            })""")
+            dt=sorted(b-a for a,b in zip(times,times[1:]))
+            print('1440x900 rAF FPS',round(1000*len(dt)/sum(dt),1),'median/P95/max ms',
+                  *[round(x,1) for x in (median(dt),dt[int(.95*len(dt))],dt[-1])])
+            seek(0)
+            elapsed=page.evaluate("""()=>{
+              const gl=document.querySelector('canvas').getContext('webgl2'),p=new Uint8Array(4)
+              const dt=[]
+              for(let i=-15;i<210;i++){
+                let a=performance.now()
+                pool.draw(Math.abs(i)/10)
+                gl.readPixels(640,400,1,1,gl.RGBA,gl.UNSIGNED_BYTE,p)
+                if(i>=0)dt.push(performance.now()-a)
+              }
+              return dt
+            }""")
+            dt=sorted(elapsed)
+            print('Synchronous GPU readback FPS',round(1000*len(dt)/sum(dt),1),
+                  'median/P95/max ms',*[round(x,1) for x in (median(dt),dt[int(.95*len(dt))],dt[-1])])
+        assert not errors,errors
+        browser.close()
+if __name__=='__main__':verify()

@@ -1,4 +1,4 @@
-const gait = 1.46,
+const gait = quiet ? 1.24 : 1.46,
   feet = new Float32Array(8);
 const motion = new Float32Array(
   8 * (1024 + 2 * Object.values(parts).reduce((a, b) => a + b.length / 4, 0)),
@@ -47,10 +47,19 @@ function pose() {
     const swing = clamp((p - 0.52) / 0.48);
     const w = gait * (p - 0.26 - smooth(0, 1, swing)) * stride;
     const lift = sin(swing * PI) ** 1.6 * stride;
-    return { side, p, u, w, lift, h: groundAt(u, w) + 0.087 + (0.167 + 0.2 * wet) * lift };
+    return {
+      side,
+      p,
+      u,
+      w,
+      lift,
+      h: groundAt(u, w) + 0.087 + ((quiet ? 0.102 : 0.167) + 0.2 * wet) * lift,
+    };
   });
   const hip = min(
-    0.942 - (0.047 + 0.029 * cos(phase * 2)) * stride - wet * 0.025,
+    0.942 -
+      (quiet ? 0.035 + 0.019 * cos(phase * 2) : 0.047 + 0.029 * cos(phase * 2)) * stride -
+      wet * 0.025,
     ...legs.map((l) => l.h + sqrt(0.887 ** 2 - l.w ** 2)),
   );
   const twist = 0.102 * cos(phase) * stride,
@@ -64,7 +73,9 @@ function pose() {
     hip + 0.665,
     -0.66 * incline - 0.018,
     0.14 * wet,
-    0.18 * sin(clock * 1.34) + 0.21 * sin(clock * 0.53),
+    quiet
+      ? 0.08 * sin(clock * 0.62) + 0.14 * sin(clock * 0.25) - 0.26 * (1 - stride)
+      : 0.18 * sin(clock * 1.34) + 0.21 * sin(clock * 0.53),
   );
   for (const { side, p, u, w, h, lift } of legs) {
     const off = (side + 1) * 2;
@@ -77,7 +88,7 @@ function pose() {
     bone("thigh", u, hip, 0, yaw - bend);
     bone("calf", u, hip - 0.445 * cos(yaw - bend), 0.445 * sin(yaw - bend), yaw + bend);
     bone("boot", u, h, w, Math.atan((groundAt(u, w + 0.1) - groundAt(u, w - 0.1)) / 0.2) + 0.44 * lift);
-    const arm = 0.21 - 0.93 * w,
+    const arm = 0.21 - (quiet ? 0.71 : 0.93) * w,
       reach = side * (0.14 + 0.45 * wet + 0.09 * sin(phase) * stride);
     const shoulder = shift + side * 0.213,
       hh = hip + 0.438,
@@ -88,7 +99,7 @@ function pose() {
       shoulder + 0.31 * sin(reach),
       hh - 0.31 * cos(arm) * cos(reach),
       ww + 0.31 * sin(arm) * cos(reach),
-      arm - 0.45 - 0.31 * stride,
+      arm - (quiet ? 0.39 : 0.45) - (quiet ? 0.13 : 0.31) * stride,
       0,
       reach * 0.68,
     );
@@ -105,7 +116,7 @@ function pose() {
     }
     if (wet > 0.6 && stride > 0.35) {
       for (const [theta, speed, v] of splashes) {
-        const t = ((p + 0.15) % 0.5) * 0.92;
+        const t = quiet ? ((p + 0.11) % 1) * 1.85 : ((p + 0.15) % 0.5) * 0.92;
         const up = t * (1.32 + 1.15 * v) - 4.9 * t * t;
         if (up > 0)
           dot(

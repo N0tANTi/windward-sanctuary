@@ -33,7 +33,7 @@ const center = (z) =>
   4.8 * sin(0.094 * z) +
   2 * sin(0.19 * z) +
   0.24 * sin(0.71 * z) +
-  11 * sin(z * 0.046) * smooth(40, 80, abs(z));
+  (quiet ? 2 : 11) * sin(z * 0.046) * smooth(40, 80, abs(z));
 const width = (z) =>
   3.08 +
   0.53 * cos(0.31 * z) +
@@ -94,12 +94,34 @@ function height(x, z) {
 }
 // Follow the inside of each bend and cut diagonally across the shallow reach.
 function trail(z) {
+  if (quiet) {
+    const bank = center(z) - 0.24 * sin(0.71 * z);
+    const side = mix(-1, 1, smooth(12, -12, z));
+    const away = 7.6 + 1.32 * sin(z * 0.23) + 0.74 * sin(z * 0.101);
+    return side * away + bank * (0.15 + 0.57 * smooth(12, 30, abs(z)));
+  }
   return (
     mix(-6.7 + 2 * sin(0.16 * z), 5.9 + 1.68 * sin(0.13 * z), smooth(9, -9, z)) + 0.73 * sin(0.322 * z)
   );
 }
-const duration = 40;
+const duration = quiet ? 176 : 40;
+// Integral of a smooth velocity transition. The stop before the ford and
+// gradual deceleration at the end leave the weather and music uninterrupted.
+function ramp(a, b, t) {
+  const v = clamp((t - a) / (b - a));
+  return (b - a) * (v ** 3 - 0.5 * v ** 4) + max(t - b, 0);
+}
 function course(t) {
+  if (quiet) {
+    const z =
+      75 -
+      0.866 * (ramp(0, 3, t) - ramp(75, 78, t)) -
+      0.71 * ramp(82, 85, t) +
+      0.25 * ramp(90, 94, t) -
+      0.51 * ramp(110, 116, t) +
+      0.97 * ramp(163, 167, t);
+    return [trail(z), z];
+  }
   // Reduce crossing speed and come gently to a stop on the far bank.
   const u = min(t, 35),
     v = clamp((t - 35) / 4);
@@ -134,15 +156,24 @@ function stain(x, z, r, s, opacity) {
 }
 function populate() {
   function rock(x, z, r) {
-    if (z >= -38 && z <= 35 && abs(x - trail(z)) < r * 1.35 + 0.69) return;
+    if ((quiet ? z >= -64 && z <= 80 : z >= -38 && z <= 35) && abs(x - trail(z)) < r * 1.35 + 0.69) return;
     const y = height(x, z),
       h = r * (0.4 + rand() * 0.76);
     if (y + h < level(z) - 0.06) return;
+    // Leave the long follow camera a clear line of sight around three bends.
+    if (
+      quiet &&
+      r > 0.34 &&
+      (hypot(x + 10.45, z - 68) < 1.15 ||
+        hypot(x + 7.9, z - 17.5) < 0.69 ||
+        hypot(x - 9.7, z + 37.8) < 1.3)
+    )
+      return;
     rocks.push({ x, z, y, r, h });
     stain(x - r * 0.21, z + r * 0.1, r * 1.94 + 0.1, r * 1.63 + 0.07, 242);
   }
-  for (let i = 0; i < 1010; i++) {
-    const z = rand() * 149 - 98,
+  for (let i = 0; i < (quiet ? 1070 : 1010); i++) {
+    const z = rand() * (quiet ? 190 : 149) - 98,
       x = rand() * 99 - 49;
     const r = 0.22 + rand() ** 3 * (abs(x) > 17 ? 3.2 : 1.34);
     rock(x, z, r);
@@ -151,13 +182,13 @@ function populate() {
     }
   }
   for (let i = 0; i < 1700; i++) {
-    const z = rand() * 102 - 61,
+    const z = rand() * (quiet ? 154 : 102) - 61,
       x = center(z) + (rand() * 2 - 1) * (width(z) + 2);
     rock(x, z, 0.06 + rand() ** 6 * 0.86);
   }
 }
 populate();
-const hazards = rocks.filter((r) => r.r > 0.38 && abs(r.x) < 40 && abs(r.z) < 67);
+const hazards = rocks.filter((r) => r.r > 0.38 && abs(r.x) < 40 && abs(r.z) < (quiet ? 96 : 67));
 function block(x, z) {
   for (const b of hazards) {
     const dx = x - b.x,
@@ -188,7 +219,7 @@ function groundMesh() {
     ];
   }
   const xs = grid(17, 66),
-    zs = grid(44, 102);
+    zs = grid(quiet ? 78 : 44, 102);
   const w = xs.length,
     n = w * zs.length,
     rows = new Float32Array(8 * n),
@@ -271,9 +302,9 @@ function rockMesh() {
 }
 function grassMesh() {
   const rows = [];
-  for (let i = 0; i < 36500; i++) {
+  for (let i = 0; i < (quiet ? 47200 : 36500); i++) {
     const x = rand() * 49 - 24.5,
-      z = rand() * 89 - 49,
+      z = quiet ? rand() * 150 - 66 : rand() * 89 - 49,
       d = edge(x, z);
     if (d < 1 || noise(x * 1.1, z * 0.96) + rand() * 0.6 < 0.05) continue;
     const r = rand() ** 3 * 0.26 + 0.08,

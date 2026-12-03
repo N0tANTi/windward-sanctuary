@@ -1,7 +1,8 @@
 const fs = require("node:fs"),
   path = require("node:path");
 const ink = require(path.resolve(process.argv[2])).load();
-const out = path.resolve(__dirname, "../../output/fogford");
+const quiet = process.argv[3] === "--bones";
+const out = path.resolve(__dirname, "../../output", quiet ? "fogford-bones" : "fogford");
 const colors = [
   "753126 b84921 ee7126 ffa63e", // rain shell
   "606965 9da69c d9d8c3 fbf1da", // canvas
@@ -113,11 +114,14 @@ const parts = {
 fs.mkdirSync(out, { recursive: true });
 const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8");
 const code = [
+  "const quiet=" + quiet + ";",
   "const parts=" + JSON.stringify(parts) + ";",
-  ...["land.js", "render.js", "porter.js", "audio.js", "player.js"].map(read),
+  ...["land.js", "render.js", "porter.js", "audio.js", ...(quiet ? ["hud.js"] : []), "player.js"].map(
+    read,
+  ),
 ].join("\n");
 fs.writeFileSync(
-  path.join(out, "fogford.html"),
+  path.join(out, quiet ? "stage.html" : "fogford.html"),
   read("page.html").replace("/* PLAYER */", () => code),
 );
 console.log(

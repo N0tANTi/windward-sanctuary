@@ -10,12 +10,28 @@ let time = 0,
   heading,
   tilt,
   zoom,
-  playing = true,
+  playing = !music,
   free = false,
   orbit = false,
   stride = 1,
   last = 0,
   timer;
+// Seconds, horizontal angle, pitch and distance. No cuts or simulated shake.
+const views = [
+  [0, -0.48, 0.15, 14],
+  [15, -0.14, 0.13, 9.8],
+  [32, 0.1, 0.064, 9.2],
+  [51, -0.43, 0.102, 12.4],
+  [67, -0.3, 0.17, 10.2],
+  [79, -0.57, 0.069, 7.65],
+  [90, -0.39, 0.24, 8.5],
+  [103, 0.255, 0.348, 8.92],
+  [113, 0.37, 0.148, 10.2],
+  [134, 0.055, 0.115, 15.4],
+  [151, 0.326, 0.067, 9.12],
+  [164, 0.23, 0.058, 10],
+  [176, 0.107, 0.114, 20.8],
+];
 function camera() {
   const distance = 8.05 / zoom;
   const lensScale = 2.12;
@@ -49,6 +65,24 @@ function automatic(t) {
   [x, z] = course(t);
   travel = metersAt(t);
   face = atan2(trail(z + 1) - trail(z - 1), 2);
+  if (quiet) {
+    stride =
+      smooth(0, 2.1, t) * (1 - smooth(75.8, 78, t) + smooth(82, 84.2, t)) * (1 - smooth(164, 167, t));
+    if (!orbit) {
+      const k = max(
+        1,
+        views.findIndex((a) => a[0] >= t),
+      );
+      const a = views[k - 1],
+        b = views[k],
+        u = smooth(a[0], b[0], t);
+      heading = mix(a[1], b[1], u);
+      tilt = mix(a[2], b[2], u);
+      tilt += 0.097 * exp(-(((t - 19) / 5) ** 2)) + 0.102 * exp(-(((t - 141) / 6) ** 2));
+      zoom = 8.05 / mix(a[3], b[3], u);
+    }
+    return;
+  }
   stride = 1 - smooth(36.15, 39, t);
   if (!orbit) {
     heading = -0.19 - 0.98 * (1 - smooth(0, 7.7, t)) + 0.55 * smooth(12, 21, t) - 0.22 * smooth(22, 33, t);
@@ -71,6 +105,7 @@ function draw(dt) {
   if (playing) {
     clock += dt;
     if (!free) time = min(duration, time + dt);
+    if (music && !free) clock = time = music.ended ? duration : min(duration, music.currentTime);
   }
   if (!free) {
     automatic(time);
@@ -87,8 +122,11 @@ function draw(dt) {
       const delta = heading + atan2(l, f) - face;
       face += atan2(sin(delta), cos(delta)) * (1 - exp(-13 * dt));
     }
-    const pace = dt * stride * (edge(x, z) < 0 ? 1.24 : 1.9);
-    const [nx, nz] = block(clamp(x - pace * sin(face), -15, 15), clamp(z - pace * cos(face), -46, 35));
+    const pace = dt * stride * (quiet ? (edge(x, z) < 0 ? 0.62 : 0.96) : edge(x, z) < 0 ? 1.24 : 1.9);
+    const [nx, nz] = block(
+      clamp(x - pace * sin(face), -15, 15),
+      clamp(z - pace * cos(face), quiet ? -65 : -46, quiet ? 78 : 35),
+    );
     if (abs(height(nx, nz) - height(x, z)) < 0.25) {
       travel += hypot(nx - x, nz - z);
       x = nx;
@@ -101,6 +139,7 @@ function draw(dt) {
 }
 function controls() {
   pause.textContent = playing ? "暂停" : "播放";
+  if (music && !playing && !free && !time) pause.textContent = "播放 · Bones";
   walk.textContent = free ? "回到跟拍" : "自由行走";
   ui.classList.remove("hide");
   clearTimeout(timer);
@@ -109,12 +148,15 @@ function controls() {
 function restart() {
   time = clock = 0;
   free = orbit = false;
+  automatic(0);
   playing = true;
+  syncMusic(true);
   keys.clear();
   controls();
 }
 function explore() {
   playing = orbit = free = true;
+  syncMusic();
   controls();
 }
 walk.onclick = () => (free ? restart() : explore());
@@ -122,6 +164,7 @@ document.getElementById("again").onclick = restart;
 pause.onclick = () => {
   if (!free && time >= duration) return restart();
   playing = !playing;
+  syncMusic();
   controls();
 };
 onkeydown = (e) => {
@@ -132,6 +175,7 @@ onkeydown = (e) => {
     if (!e.repeat) pause.click();
   }
   if (k === "r" && !e.repeat) restart();
+  if (quiet && k === "h" && !e.repeat) hudButton.click();
   if (["w", "s", "a", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
     e.preventDefault();
     if (!free || !playing) explore();
@@ -140,6 +184,18 @@ onkeydown = (e) => {
 };
 onkeyup = (e) => keys.delete(e.key.toLowerCase());
 onblur = () => keys.clear();
+if (music) {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && playing) {
+      playing = false;
+      syncMusic();
+      controls();
+    }
+  });
+  ui.addEventListener("click", (e) => {
+    if (e.detail) e.target.blur();
+  });
+}
 screenCanvas.onpointerdown = (e) => screenCanvas.setPointerCapture(e.pointerId);
 screenCanvas.onpointermove = (e) => {
   controls();
@@ -152,7 +208,7 @@ screenCanvas.onpointermove = (e) => {
 screenCanvas.onwheel = (e) => {
   e.preventDefault();
   orbit = true;
-  zoom = clamp(zoom * exp(-e.deltaY * 0.001), 0.69, 2.9);
+  zoom = clamp(zoom * exp(-e.deltaY * 0.001), quiet ? 0.38 : 0.69, 2.9);
   controls();
 };
 function size() {

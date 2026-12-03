@@ -39,6 +39,7 @@ uniform vec3 eye,right,up,front,actor;
 uniform vec4 lens,steps[2];
 float n(vec2 p){return texture(grains,(p+.5)/256.).r;}
 float fb(vec2 p){return .51*n(p)+.28*n(p*2.12)+.14*n(p*4.31)+.07*n(p*8.57);}
+const bool quiet=${quiet};
 vec4 project(vec3 p){
  vec3 q=p-eye;
  float d=dot(q,front);
@@ -64,6 +65,13 @@ vec4 mist(vec3 c,vec3 p){
  float clouds=smoothstep(.32,.7,fb(p.xz*.026+lens.w*.011));
  float fog=1.-exp(-max(0.,d-10.)*(.0059+.0051*low*clouds));
  vec3 air=mix(vec3(.54,.613,.66),vec3(.83,.831,.778),.38*low+.27*clouds);
+ if(quiet){
+   float bank=exp(-abs(p.y-6.-4.*sin(p.x*.15+lens.w*.12))*.205);
+   float layer=smoothstep(.34,.68,fb(p.xz*vec2(.021,.046)+lens.w*.013));
+   fog=1.-exp(-max(0.,d-6.)*(.0061+.0069*clouds*low+.013*bank*layer));
+   c=mix(c,vec3(dot(c,vec3(.27,.59,.14))),.17)*vec3(.955,.983,1.044)+vec3(.006,.014,.021);
+   air+=vec3(.012,.014,.02);
+ }
  return vec4(mix(c,air,fog),1.);
 }
 `;
@@ -248,6 +256,7 @@ void main(){
  float grain=n((wp.xy+wp.z)*89.);
  float shade=mix(.73,.96,smoothstep(.04,1.6,wp.y-actor.y))+.04*grain;
  result=vec4(info.rgb/255.*shade,1.);
+ if(quiet)result=mist(info.rgb/255.*shade,wp.xyz);
 }`,
 );
 const terrain = groundMesh(),
@@ -297,4 +306,5 @@ function render(camera, angle, look, lensScale) {
   use(ink);
   gl.bindVertexArray(porter.vao);
   gl.drawArrays(gl.POINTS, 0, porter.count);
+  if (quiet) overlay(camera, angle, look, lensScale);
 }

@@ -1,6 +1,6 @@
 # 雾谷渡口
 
-独立的本地 WebGL 2 试玩与 40 秒跟拍。源文件在 `scene/fogford/`，生成物只写入 `output/fogford/`。旧版《越过青丘》可独立运行。新场景借鉴用户视频中的山谷、苔原、溪流和过河路线。人物、地形和音效由脚本生成，运行时无需视频或联网。
+本地 WebGL 2 试玩与跟拍。源文件在 `scene/fogford/`。默认 40 秒版写入 `output/fogford/`，全曲慢行版写入 `output/fogford-bones/`。旧版《越过青丘》可独立运行。新场景借鉴用户视频中的山谷、苔原、溪流和过河路线。人物、地形和环境音由脚本生成，运行时无需视频或联网。
 
 ## 重新构建
 
@@ -23,3 +23,19 @@ python scene/fogford/mix.py
 - 直接打开 `fogford.html`，点“开声音”。拖动环视、滚轮缩放。WASD 或方向键接管行走，R 重播。仅支持中央河谷行走，大石头采用简化的碰撞范围。
 - `picture.mp4` 是无声中间片。`mix.py` 导出双声道音效，合成并完整解码检查后才替换 `fogford.mp4`。最终规格是 1920×1080、60 fps、2400 帧和 48 kHz AAC。另检查第 18 秒的水面反馈和末段坡顶停步。
 - 不提交用户参考片、静帧、HTML 成品、音频和视频。只同步源码及说明到私有仓库。
+
+## 《独行》全曲慢行版
+
+使用上方同一版 Ink Studio 和 `$ink` 变量，另需支持 WebCodecs H.264 硬件编码的桌面 Edge。预留至少 3 GB。将 `$song` 设置为用户提供的约 176 秒《Bones》MP3 的本机路径。音乐只用于本机，带内嵌音源的 HTML 和成片均不可随源码上传。
+
+```powershell
+New-Item -ItemType Directory -Force output/fogford-bones | Out-Null
+node --permission "--allow-fs-read=$ink" "--allow-fs-read=$PWD/scene/fogford" "--allow-fs-write=$PWD/output/fogford-bones" scene/fogford/build.cjs "$ink" --bones
+python scene/fogford/record.py --movie
+python scene/fogford/score.py "$song"
+```
+
+- 默认脚本参数继续生成原来的 40 秒版本。慢行版使用延长路线，约第 80 秒停顿，第 100 秒涉溪，第 167 秒停步。第 5 至 25 秒显示曲名，临近渡口显示 C5 距离，装备图标在片尾渐隐。图标仅用于展示。
+- `stage.html` 是录制中间文件。仅做试玩时可跳过录制，执行 `python scene/fogford/score.py "$song" --player-only`。最终单文件为 `solitude.html`。点击“播放 · Bones”开始，H 切换界面，操作与原版相同。自动跟拍使用播放器时钟，自由行走时配乐循环。
+- 不加参数的 `record.py` 检查跟拍视线并保存 14 张静帧。`--probe` 试录 4 秒。`--movie` 按固定时间步输出 10560 帧。检查 `solitude.mp4` 的 176 秒画面、双声道音乐和淡出。网页在末尾保留画面，方便接管角色。
+- 记录软件版本和保留原始音源。手改或保留旧版时先复制成品。同一目录的 `picture.mp4` 和 `valley.wav` 可重建，可在成片验收后按需移除。

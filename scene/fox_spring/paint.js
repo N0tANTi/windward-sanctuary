@@ -57,6 +57,8 @@ float brush(vec2 p){
 `
 const fs=header+noiseGL+`
 uniform sampler2D trees,actors;
+uniform float wake;
+const float PI=3.14159265,TAU=6.2831853;
 float shadowAt(vec3 p){
  vec3 uv=sun(p)*.5+.5;
  if(max(abs(uv.x-.5),abs(uv.y-.5))>=.49)return 1.;
@@ -66,6 +68,15 @@ float shadowAt(vec3 p){
    lightSum+=float(min(texture(trees,at).r,texture(actors,at).r) > uv.z-.00029);
  }
  return lightSum*.25;
+}
+vec3 koi(vec3 w,vec2 p,float ang,float rad,float dir,float t){
+ vec2 c=rad*vec2(sin(ang),cos(ang)),tg=dir*vec2(cos(ang),-sin(ang)),d=p-c;
+ float f=dot(d,tg),s=dot(d,vec2(-tg.y,tg.x));
+ s-=.075*sin(t*5.+f*5.)*smoothstep(.25,-.6,f);
+ float body=1.-smoothstep(.8,1.,length(vec2((f-.08)/.36,s/.115)));
+ float tail=(1.-smoothstep(.75,1.,abs(s)/max(.001,(-f-.2)*.3)))*step(-.56,f)*step(f,-.2);
+ vec3 col=mix(vec3(1.,.95,.88),vec3(1.,.42,.16),step(.5,brush(vec2(f*4.+ang*3.,s*9.)+7.)));
+ return mix(w,col*(.5+.5*w),max(body,tail)*.85);
 }
 vec3 pool(vec2 p){
  float r=length(p),a=atan(p.y,p.x)+r*.85-clock*.44;
@@ -79,9 +90,16 @@ vec3 pool(vec2 p){
  w=mix(w,vec3(.87,.99,.91),1.-smoothstep(.035,.076,line));
  float ring=fract(r*1.33-clock*.7+k*.084);
  w+=vec3(.38,.42,.37)*step(1.-.065,ring)*step(.51,k)*smoothstep(1.74,2.2,r);
- float wake=smoothstep(1.,1.9,omen)*(1.-smoothstep(3.08,4.33,omen));
- w+=vec3(.41,.71,.68)*wake*smoothstep(.72,.9,fract(r*.92-omen*1.27+.16*k));
+ float surge=smoothstep(1.,1.9,omen)*(1.-smoothstep(3.08,4.33,omen));
+ w+=vec3(.41,.71,.68)*surge*smoothstep(.72,.9,fract(r*.92-omen*1.27+.16*k));
  w+=.28*smoothstep(.70,.78,k)*smoothstep(.48,.69,f);
+ // Two koi circle under the surface; the crown's glow lies on the water.
+ w=koi(w,p,clock*.21+.6,1.62,1.,clock);
+ w=koi(w,p,-clock*.17+2.9,1.2,-1.,clock+2.);
+ w+=vec3(.30,.10,.22)*smoothstep(2.4,3.5,omen)*exp(-r*r*1.1)*(.55+.45*k);
+ // The awakening: luminous water and golden rings spreading from the heart of the spring.
+ w=mix(w,w*vec3(1.08,1.22,1.18)+vec3(.03,.09,.08),wake);
+ w+=vec3(.95,.82,.45)*wake*(1.-wake*.55)*step(.9,fract(r*.55-wake*1.6+k*.07))*smoothstep(.2,.9,r)*.5;
  return w;
 }
 void main(){
@@ -104,6 +122,7 @@ void main(){
  float illum=beam*direct*(1.-shade*.96);
  vec3 baseColor=C;
  float grit=0.;
+ vec3 extra=vec3(0);
  if(id==0||id==8||id==10||id==3){
    vec3 p=L;
    vec2 uv=abs(norm.y)>.65?p.xz:abs(norm.x)>.69?p.zy:p.xy;
@@ -118,6 +137,16 @@ void main(){
      grit-=.21*float(abs(n(uv*1.61+.128*v)-.52)<.014 && w<.44);
      grit+=.24*smoothstep(.69,.778,v);
    }
+   // Carved glyphs on the inner ring wake one by one, spreading round from the stairs.
+   if(id==0 && norm.y>.7 && r>2.74 && r<3.4){
+     float ra=atan(P.x,P.z)-.44,cell=TAU/18.;
+     float ci=floor(ra/cell),cf=fract(ra/cell)-.5;
+     vec2 gu=vec2(cf*3.,(r-3.05)*4.2);
+     float gl=step(.47,brush(floor(gu*vec2(2.5,3.)+.5)*1.9+ci*13.7))*step(abs(gu.x),.7)*step(abs(gu.y),.8);
+     float dist=abs(atan(sin(ra),cos(ra)))/PI,lit=smoothstep(dist*.75,dist*.75+.22,wake);
+     grit-=.16*gl;
+     extra+=vec3(.30,.95,.78)*(gl*1.5+(1.-smoothstep(.0,.04,abs(r-3.375)))*.8)*lit*(.75+.25*sin(clock*3.+ci*1.7));
+   }
  }else if(id==1||id==2){
    grit=(bands(brush(L.xz*6.1+L.y),6.)-.42)*.197;
    d=.31+abs(d)*.61;
@@ -130,15 +159,24 @@ void main(){
  result+=vec3(.012,.046,.086)*(1.-illum*.86);
  result*=1.-.20*shade;
  if(id==5){
-   result=C*(.86+.086*smoothstep(-.25,.35,d)+.101*direct+.056*beam);
+   // Fur: soft two-tone light, warm core shadow, sun rim and dry-brush strokes.
+   float lit=smoothstep(-.25,.35,d),rim=pow(1.-max(0.,dot(norm,eye)),2.4);
+   float stroke=bands(brush(L.xy*vec2(9.,27.)+L.z*6.),4.);
+   result=C*(.80+.13*lit+.09*direct+.05*beam)*(.968+.064*stroke);
+   result=mix(result,result*vec3(.93,.85,.90),1.-lit);
+   result+=C*vec3(1.,.92,.76)*rim*.2*(.35+.65*beam);
    result-=vec3(.094,.101,.036)*(1.-smoothstep(-.53,-.41,d));
-   result=mix(result,result*vec3(.36,.42,.54),shade);
+   result=mix(result,result*vec3(.50,.56,.68),shade);
  }
  if(id==8)result+=C*vec3(.10,.207,.25)+vec3(.013,.054,.07)*(1.-norm.y);
  if(id==7)result+=.154*C;
  if(id==1 || id==2 || id==0)result+=scatter*vec3(.54,.50,.20)*(id==0?.57:1.07)*(.54+.46*max(0.,norm.y))*(1.-shade*.64);
  if(id==2)result+=vec3(.32,.35,.038)*P.y*2.45;
  if(id==1)result+=vec3(.023,.036,.005);
+ result+=extra;
+ // Warm light from the awakened spring, and distance haze that separates the forest layers.
+ result+=vec3(.34,.29,.11)*wake*exp(-r*r*.045)*(.5+.5*norm.y);
+ result=mix(result,vec3(.60,.73,.66),smoothstep(7.5,20.,r)*.4*(1.-.45*shade));
  float fl=distance(P,vec3(-2.54,1.73,1.56));
  fl=min(fl,distance(P,vec3(2.54,1.73,-1.56)));
  result+=vec3(.53,.188,.03)*exp(-fl*fl*2.)*(1.-shade)*(.94+.065*sin(clock*16.));

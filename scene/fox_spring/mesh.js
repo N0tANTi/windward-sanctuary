@@ -17,6 +17,8 @@ function color(c){
  if(!colorCache.has(c))colorCache.set(c,[(c>>16&255)/255,(c>>8&255)/255,(c&255)/255])
  return colorCache.get(c)
 }
+// Story beats in seconds after the awakening (omen): question, decision, offering, answer, gift.
+const STORY={ask:4.48,look:7.5,ember:8.7,bow:11.3,offer:12.5,give:14.5,bloom:15.1,petal:18.2,gift:19.8,sit:20.6,title:23.3,end:25.79}
 // Interleaved triangle soup. Material IDs are shared with paint.js.
 const STONE=0,PLANT=1,GRASS=2,BARK=3,WATER=4,FUR=5,GLOW=6,BRASS=7,JADE=8,FLAME=9,EARTH=10
 let screenRoot=null

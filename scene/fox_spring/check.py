@@ -25,17 +25,18 @@ with sync_playwright() as pw:
           return shot.toDataURL('image/jpeg',.97).split(',')[1]
         }""", t))
 
-    for i in (0,2,4,6,8,11):
+    for i in (0,4,9,13.5,17.5,21,26,29.5):
         (out/f"frame-{i}.jpg").write_bytes(frame(i))
-    page.evaluate("yaw=2.3;pitch=.52;zoom=.81")
+    # Side view of the pool with the fixed camera hook, for the silhouette check.
+    page.evaluate("window.FIX={angle:2.3,tilt:.52,span:12.6,focus:[0,1.4,0]}")
     (out/"orbit.jpg").write_bytes(frame(3))
-    page.evaluate("reset()")
+    page.evaluate("window.FIX=null;reset()")
     if "--movie" in sys.argv:
         with subprocess.Popen(["ffmpeg","-v","error","-y","-f","image2pipe","-framerate","30",
             "-i","pipe:0","-vf","scale=out_color_matrix=bt709,format=yuv420p",
             "-c:v","libx264","-crf","15","-colorspace","bt709","-preset","fast",
             "-movflags","+faststart",str(out/"spring.mp4")],stdin=subprocess.PIPE) as proc:
-            for i in range(372):
+            for i in range(900):
                 proc.stdin.write(frame(i/30))
             proc.stdin.close()
             assert proc.wait() == 0

@@ -5,6 +5,8 @@ const stone=[0xcbb477,0xd7bc77,0xb49c63,0xbfa469,0xd2b779]
 const old=[0x898758,0xa39b69,0x8b8867,0x88865c,0xaca16c,0x99956b]
 const greens=[0x589340,0x6b9b40,0x447e3e,0x94ae42,0xb5bf43,0x467d47]
 const forest=[0x39684a,0x337148,0x40814b,0x538740,0x6d993a]
+const maple=[0xc8553a,0xd9773f,0xe0a040,0xb8472f]
+const blooms=[0xff7fa8,0xff9ab8,0xff6a98,0xffb8cc]
 function floorY(x,z){
  const r=hypot(x,z),p=rot([x,0,z],-pathAngle)
  if(abs(p[0])<.87 && p[2]>3.14)
@@ -145,14 +147,14 @@ function forestMesh(){
      sweep([lerp(p,q,.44),add(p,polar(w*1.23,d,.31)),add(p,polar(w*2.9,d))],[.29,.42,.04],0x603f32,6)
      const b=add(q,polar(rr(1.5,3.5),d,rr(1.5,3.5)))
      rod(q,b,.28,.08,0x49342b)
-     crown(b,rr(1,1.93),forest);kind=BARK
+     crown(b,rr(1,1.93),i%6===2?maple:forest);kind=BARK
    }
  }
  screenRoot=null
  for(let i=0;i<460;i++){
    const p=polar(rr(6.36,17.8),rr(0,TAU)),s=rr(.36,1.03)
    if(onPath(p,1.35))continue
-   crown(shift(p,0,s*rr(.45,1.12),0),s,forest)
+   crown(shift(p,0,s*rr(.45,1.12),0),s,i%17===4?blooms:forest)
  }
  // Fern pinnae and ground rosettes break up the shrub silhouettes.
  for(let i=0;i<156;i++){
@@ -178,5 +180,14 @@ function forestMesh(){
      const a=rr(0,TAU),q=add(p,polar(rr(0,.2),a)),w=polar(rr(.023,.045),a+1.5)
      tri(sub(q,w),add(q,w),add(q,polar(.075,a,h*rr(.51,1.2))),0x304f35,0x3f6334,c)
    }
+ }
+ // Wildflowers dot the grass so the green has somewhere to go.
+ kind=PLANT
+ for(let i=0;i<340;i++){
+   const p=polar(rr(5.25,12),rr(0,TAU),.03)
+   if(onPath(p,.95))continue
+   const s=rr(.05,.1),c=pick([0xffffff,0xffe27a,0xffa6c9,0xc9a6ff,0xff8fb4])
+   for(let j=0;j<4;j++)leaf(p,add(p,polar(s*1.5,j*TAU/4+i,s*.5)),s*.7,c,.1)
+   ball(add(p,[0,s*.25,0]),s*.3,s*.2,s*.3,0xffc94d,0,5,3)
  }
 }

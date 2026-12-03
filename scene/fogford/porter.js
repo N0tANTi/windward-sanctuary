@@ -4,6 +4,13 @@ const motion = new Float32Array(
   8 * (1024 + 2 * Object.values(parts).reduce((a, b) => a + b.length / 4, 0)),
 );
 const splashes = Array.from({ length: 46 }, () => [rand() * 2 * PI, rand(), rand()]);
+// Both posing and audio need the boot position, not the centre of the pelvis.
+function bootOffset(side, p, wet) {
+  const u = side * (0.105 + wet * 0.033);
+  const swing = clamp((p - 0.52) / 0.48);
+  const w = gait * (p - 0.26 - smooth(0, 1, swing)) * stride;
+  return { u, w, swing };
+}
 function pose() {
   const y = height(x, z),
     a = cos(face),
@@ -42,10 +49,8 @@ function pose() {
     }
   }
   const legs = [-1, 1].map((side) => {
-    const u = side * (0.105 + wet * 0.033),
-      p = (cycle + (side > 0 ? 0.5 : 0)) % 1;
-    const swing = clamp((p - 0.52) / 0.48);
-    const w = gait * (p - 0.26 - smooth(0, 1, swing)) * stride;
+    const p = (cycle + (side > 0 ? 0.5 : 0)) % 1;
+    const { u, w, swing } = bootOffset(side, p, wet);
     const lift = sin(swing * PI) ** 1.6 * stride;
     return {
       side,

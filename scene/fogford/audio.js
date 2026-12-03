@@ -2,7 +2,30 @@
 // tree and is embedded in the private local player only by score.py.
 const effectsGain = quiet ? 0.53 : 0.85,
   music = document.querySelector("#score");
-function soundscape(ctx) {
+// Contact at phase 0, lift during the upswing and entry at the same
+// phase as the visible spray. Never play missed contacts after a seek.
+function bootEvents(previous, emit) {
+  if (stride <= 0.16 || travel <= previous || travel - previous > gait * 0.45) return;
+  for (const side of [-1, 1]) {
+    const offset = side > 0 ? 0.5 : 0;
+    for (const [kind, p] of [
+      ["lift", 0.66],
+      ["entry", 0.89],
+      ["land", 0],
+    ]) {
+      if (floor(previous / gait + offset - p) === floor(travel / gait + offset - p)) continue;
+      const { u, w } = bootOffset(side, p, 1 - smooth(-0.64, 1, edge(x, z)));
+      const bx = x + cos(face) * u + sin(face) * w,
+        bz = z - sin(face) * u + cos(face) * w;
+      const depth = level(bz) - height(bx, bz);
+      const wet = smooth(-0.022, 0.092, depth);
+      if (kind !== "land" && wet <= 0.01) continue;
+      const gravel = 1 - smooth(0.43, 1.22, edge(bx, bz));
+      emit({ side, kind, wet, gravel, depth });
+    }
+  }
+}
+function soundscape(ctx, soft = Boolean(music?.hasAttribute("data-soft"))) {
   const random = rng(713),
     hz = ctx.sampleRate,
     len = hz * 7;
@@ -38,7 +61,7 @@ function soundscape(ctx) {
     pan = ctx.createStereoPanner();
   pan.connect(master);
   const water = gain(pan, 0);
-  function band(out, f, q, amp, start = 0, dur = 0) {
+  function band(out, f, q, amp, start = 0, dur = 0, attack = 0) {
     const src = ctx.createBufferSource(),
       filt = ctx.createBiquadFilter(),
       level = gain(out, amp);
@@ -52,7 +75,8 @@ function soundscape(ctx) {
     src.start(start, random() * 6);
     if (dur) {
       level.gain.setValueAtTime(0, start);
-      level.gain.linearRampToValueAtTime(amp, start + min(quiet ? 0.029 : 0.015, dur * 0.19));
+      level.gain.linearRampToValueAtTime(amp, start + (attack || min(quiet ? 0.029 : 0.015, dur * 0.19)));
+      if (attack) level.gain.linearRampToValueAtTime(amp * 0.48, start + attack + (dur - attack) * 0.24);
       level.gain.exponentialRampToValueAtTime(0.0001, start + dur);
       src.stop(start + dur);
     }
@@ -109,7 +133,68 @@ function soundscape(ctx) {
     }
     band(out, 1180, 0.85, 0.062, now + 0.2, 0.168);
   }
-  return { ctx, master, distance, foot };
+  function softFoot(now, { side, kind, wet, gravel, depth }) {
+    const stereo = ctx.createStereoPanner();
+    stereo.pan.value = side * 0.13 * cos(face - heading);
+    stereo.connect(master);
+    const out = gain(stereo, 0.26 * stride * (0.91 + random() * 0.18));
+    const tone = 0.88 + random() * 0.24;
+    if (kind === "land") {
+      // Sole compresses, then rolls forward. Submerged contacts are muffled.
+      band(out, 173 * tone, 0.9, mix(0.78, 0.14, wet), now, 0.225, 0.038);
+      const dry = 1 - wet;
+      if (dry > 0.01) {
+        band(out, mix(748, 1180, gravel) * tone, 0.84, 0.165 * dry, now + 0.02, 0.234, 0.049);
+        band(out, 380 * tone, 1.05, 0.24 * dry, now + 0.106, 0.183, 0.039);
+        if (gravel > 0.05) {
+          for (let j = 0; j < 6; j++)
+            band(
+              out,
+              910 + random() * 1800,
+              2.3,
+              (0.08 + random() * 0.16) * gravel * dry,
+              now + 0.018 + random() ** 1.6 * 0.172,
+              0.068,
+              0.006,
+            );
+        }
+      }
+    } else {
+      // Spread the water movement over the lift and re-entry. A few quiet
+      // resonances under the spray keep it distinct from dry gravel.
+      const lift = kind === "lift",
+        amount = wet * (0.75 + 0.25 * smooth(0.05, 0.29, depth));
+      const f0 = (lift ? 460 : 940) * tone;
+      const wash = band(
+        out,
+        f0,
+        0.88,
+        (lift ? 0.173 : 0.38) * amount,
+        now,
+        lift ? 0.33 : 0.421,
+        lift ? 0.095 : 0.031,
+      );
+      wash.setValueAtTime(f0, now);
+      wash.exponentialRampToValueAtTime((lift ? 1510 : 401) * tone, now + 0.21);
+      for (let j = 0; j < (lift ? 3 : 5); j++) {
+        const f = (lift ? 565 : 335) + random() ** 1.7 * 934;
+        click(
+          out,
+          now + (lift ? 0.106 : 0.027) + random() * 0.164,
+          (0.024 + random() * 0.028) * amount,
+          f,
+          f * (1.14 + random() * 0.23),
+          0.051 + random() * 0.056,
+        );
+      }
+    }
+  }
+  function steps(now, previous) {
+    if (soft) return bootEvents(previous, (event) => softFoot(now, event));
+    const k = floor((travel * 2) / gait);
+    if (k > floor((previous * 2) / gait) && stride > 0.16) foot(now, x, z, k, stride);
+  }
+  return { ctx, master, distance, steps };
 }
 const audioButton = document.getElementById("audio");
 let soundtrack,
@@ -161,22 +246,20 @@ function liveAudio(prev) {
   soundtrack.master.gain.setTargetAtTime(playing ? effectsGain * end : 0, t, 0.13);
   if (!playing) return;
   soundtrack.distance(t, clock, x, z, heading);
-  const k = floor((travel * 2) / gait);
-  if (k > floor((prev * 2) / gait) && stride > 0.16) soundtrack.foot(t, x, z, k, stride);
+  soundtrack.steps(t, prev);
 }
 // This offline path advances the same automatic route without drawing frames.
-async function filmSound() {
+async function filmSound(soft = false, stepsOnly = false) {
   const rate = 48000,
     context = new OfflineAudioContext(2, rate * duration, rate);
-  const score = soundscape(context);
+  const score = soundscape(context, soft);
   let previous = 0;
   for (let i = 0; i < duration * 60; i++) {
     const t = i / 60;
     automatic(t);
-    if (i % 4 === 0) score.distance(t, t, x, z, heading);
-    const k = floor((travel * 2) / gait);
-    if (k > previous && stride > 0.16) score.foot(t, x, z, k, stride);
-    previous = k;
+    if (!stepsOnly && i % 4 === 0) score.distance(t, t, x, z, heading);
+    score.steps(t, previous);
+    previous = travel;
   }
   score.master.gain.setValueAtTime(effectsGain, duration - (quiet ? 3 : 1.54));
   score.master.gain.linearRampToValueAtTime(0, duration);

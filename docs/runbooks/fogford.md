@@ -54,3 +54,7 @@ python scene/fogford/score.py --signal "$song"
 在 `signal.html` 中点击播放。G 切换虚线、光标、两岸标记和 C5 距离，H 切换全部界面。路线固定在地形和水面上，自由行走偏离时距离为估算值。片尾在到达 C5 前停步。验收 `signal.mp4` 的 38 秒、2280 帧及双声道音轨。重点检查 10 秒路线和曲名、17 秒涉溪、35 秒提示消失后的远景。
 
 用户选用的前奏版改取同一音源的 0:00–0:38。保留 `stage.html` 和 `picture.mp4` 后执行 `python scene/fogford/score.py --signal --intro "$song"`。结果写入独立的 `intro/` 子目录，文件名为 `signal-intro.mp4` 和 `signal-intro.html`。无需重录画面。核对开头几秒的轻声、片尾淡出及两版视频流一致。
+
+当前轻脚步版使用同一前奏和画面。先按上方 Node 命令重新生成 `stage.html`，保留 `picture.mp4`，执行 `python scene/fogford/score.py --signal --intro --soft-steps "$song"`。结果为 `soft/signal-soft.mp4` 和 `soft/signal-soft.html`。按每只靴子的位置估算水深、草地与岸边碎石的比例。第 12 秒检查碎石声，第 13–20 秒检查抬脚和落水声，第 34 秒后不再触发脚步。
+
+验收时可在录制页面分别调用 `filmSound(false, true)` 和 `filmSound(true, true)`，取出前后两版的纯脚步声。返回格式为 Base64 编码的 48 kHz 立体声 16 位 PCM。全长均方根电平应下降约 7.5 dB。独立试听截取 9.25–23.25 秒并增加 23 dB，该增益不用于成片或试玩。

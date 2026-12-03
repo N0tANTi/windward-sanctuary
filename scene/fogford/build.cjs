@@ -128,7 +128,7 @@ const code = [
     "porter.js",
     "audio.js",
     ...(quiet ? ["hud.js"] : []),
-    ...(signal ? ["guide.js"] : []),
+    ...(signal ? ["guide.js", "prompts.js"] : []),
     "player.js",
   ].map(read),
 ].join("\n");

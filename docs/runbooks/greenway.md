@@ -1,5 +1,7 @@
 # 越过青丘
 
+[制作思路与源码导读](../tutorials/ink-walks.md) · [雾谷渡口的构建方法](fogford.md)
+
 本地离线 WebGL 2 场景。源码位于 `scene/greenway/`，输出到 `output/greenway/`。只同步源码和说明，参考视频、截帧、生成的 HTML 和 MP4 留在本机。
 
 ## 复现

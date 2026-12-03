@@ -2,6 +2,7 @@
 // tree and is embedded in the private local player only by score.py.
 const effectsGain = quiet ? 0.53 : 0.85,
   music = document.querySelector("#score");
+const fullPlayer = Boolean(music?.hasAttribute("data-full-player"));
 // Contact at phase 0, lift during the upswing and entry at the same
 // phase as the visible spray. Never play missed contacts after a seek.
 function bootEvents(previous, emit) {
@@ -25,7 +26,11 @@ function bootEvents(previous, emit) {
     }
   }
 }
-function soundscape(ctx, soft = Boolean(music?.hasAttribute("data-soft")), stepDb = Number(music?.dataset.stepDb ?? 0)) {
+function soundscape(
+  ctx,
+  soft = Boolean(music?.hasAttribute("data-soft")),
+  stepDb = Number(music?.dataset.stepDb ?? 0),
+) {
   const stepGain = 10 ** (stepDb / 20);
   const random = rng(713),
     hz = ctx.sampleRate,
@@ -237,13 +242,17 @@ audioButton.onclick = async () => {
   controls();
 };
 function liveAudio(prev) {
+  const remaining =
+    fullPlayer && Number.isFinite(music.duration)
+      ? music.duration - music.currentTime
+      : duration - (music ? music.currentTime : time);
   if (music) {
     const u = music.currentTime;
-    music.volume = (signal ? 0.5 : 0.67) * min(1, u / (signal ? 2.1 : 1.3), clamp((duration - u) / 4.2));
+    music.volume = (signal ? 0.5 : 0.67) * min(1, u / (signal ? 2.1 : 1.3), clamp(remaining / 4.2));
   }
   if (!enabled || !soundtrack) return;
   const t = soundtrack.ctx.currentTime;
-  const end = quiet && !free ? clamp((duration - time) / 3) : 1;
+  const end = quiet && !free ? clamp(remaining / 3) : 1;
   soundtrack.master.gain.setTargetAtTime(playing ? effectsGain * end : 0, t, 0.13);
   if (!playing) return;
   soundtrack.distance(t, clock, x, z, heading);

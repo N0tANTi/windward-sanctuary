@@ -1,5 +1,7 @@
 # 雾谷渡口
 
+[制作思路与源码导读](../tutorials/ink-walks.md) · [当前全曲试玩](#循光全曲试玩与短片) · [越过青丘](greenway.md)
+
 本地 WebGL 2 试玩与跟拍。源文件在 `scene/fogford/`。默认 40 秒版写入 `output/fogford/`，全曲慢行版写入 `output/fogford-bones/`。旧版《越过青丘》可独立运行。新场景借鉴用户视频中的山谷、苔原、溪流和过河路线。人物、地形和环境音由脚本生成，运行时无需视频或联网。
 
 ## 重新构建
@@ -57,6 +59,31 @@ python scene/fogford/score.py --signal "$song"
 
 轻脚步版使用同一前奏和画面。先按上方 Node 命令重新生成 `stage.html`，保留 `picture.mp4`，执行 `python scene/fogford/score.py --signal --intro --soft-steps "$song"`。结果为 `soft/signal-soft.mp4` 和 `soft/signal-soft.html`。按每只靴子的位置估算水深、草地与岸边碎石的比例。第 12 秒检查碎石声，第 13–20 秒检查抬脚和落水声，第 34 秒后不再触发脚步。
 
-当前使用接近静音的脚步。在轻脚步命令中增加 `--step-db -30`，输出至 `soft-30/`。该增益只影响脚步和脚部引起的水声。可用 `filmSound(true, true, -30)` 检查单独的脚步。
+在轻脚步命令中增加 `--step-db -30`，可再降低脚步与脚部引起的水声 30 dB，输出至 `soft-30/`。可用 `filmSound(true, true, -30)` 检查单独的脚步。要保留当前的全曲 HTML，请同时添加下节的 `--full-player`。
 
 验收时可在录制页面分别调用 `filmSound(false, true)` 和 `filmSound(true, true)`，取出前后两版的纯脚步声。返回格式为 Base64 编码的 48 kHz 立体声 16 位 PCM。全长均方根电平应下降约 7.5 dB。独立试听截取 9.25–23.25 秒并增加 23 dB，该增益不用于成片或试玩。
+
+## 循光全曲试玩与短片
+
+当前推荐配置。按[青丘的说明](greenway.md)检出固定版本的 Ink Studio。安装 Python 的 Playwright 包，准备桌面 Edge。仅生成全曲 HTML 时无需 FFmpeg、录制中间片或 H.264 编码器。以下命令从仓库根目录运行，输入第二份《Bones》MP3 的完整路径，不带引号。
+
+```powershell
+$ink = (Resolve-Path .local/ink-greenway).Path
+if ((git -C $ink rev-parse HEAD) -ne '8e4b878322fce7d377a208d7ca31574eac72cea9') { throw '检查 Ink Studio 版本' }
+$song = (Resolve-Path -LiteralPath (Read-Host '本机 MP3 路径')).Path
+New-Item -ItemType Directory -Force output/fogford-signal | Out-Null
+node --permission "--allow-fs-read=$ink" "--allow-fs-read=$PWD/scene/fogford" "--allow-fs-write=$PWD/output/fogford-signal" scene/fogford/build.cjs "$ink" --signal
+if ($LASTEXITCODE) { throw '构建失败' }
+python scene/fogford/score.py --signal --intro --soft-steps --step-db -30 --full-player --player-only "$song"
+```
+
+打开 `output/fogford-signal/soft-30/signal-soft-30.html`，单击画面或按空格开始、暂停、继续。脚边的提示会淡出，按问号查看全部操作。前 38 秒跟拍，之后人物驻足，环境保持动态。曲终自动暂停。随时按 WASD 接管，音乐接着播，自由行走时循环。R 从头重播，M 切换声音，切到后台自动暂停。完整 MP3 以原始字节内嵌在 HTML 中，分享这个文件也会分享音乐。
+
+若需同时重生成同名 38 秒 MP4，先备份现有成品，再执行以下两行。已有同版本 `picture.mp4` 时可省略第一行。
+
+```powershell
+python scene/fogford/record.py --signal --movie
+python scene/fogford/score.py --signal --intro --soft-steps --step-db -30 --full-player "$song"
+```
+
+验收时检查第 38 秒后的音乐、摄像机环视和接管行走，中途暂停再继续，并检查曲终。当前原始 MP3 约 177.43 秒。短片只取前 38 秒并淡出。去掉 `--full-player` 可恢复带底栏的选段试玩，会覆盖同名 HTML。本次更新前的文件另存为 `signal-soft-30-clip.html`。

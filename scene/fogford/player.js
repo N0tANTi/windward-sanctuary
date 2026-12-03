@@ -115,11 +115,16 @@ function draw(dt) {
   if (playing) {
     clock += dt;
     if (!free) time = min(duration, time + dt);
-    if (music && !free) clock = time = music.ended ? duration : min(duration, music.currentTime);
+    if (music && !free) {
+      // End the walk at the last pose. Water, weather and idle animation
+      // continue on the music clock until the full track finishes.
+      time = music.ended ? duration : min(duration, music.currentTime);
+      clock = fullPlayer ? music.currentTime : time;
+    }
   }
   if (!free) {
     automatic(time);
-    if (playing && time >= duration) {
+    if (playing && (fullPlayer ? music.ended : time >= duration)) {
       playing = false;
       controls();
     }
@@ -144,10 +149,13 @@ function draw(dt) {
     }
   }
   pose();
-  render(...camera());
+  const view = camera();
+  render(...view);
+  if (fullPlayer) updateHints(...view);
   liveAudio(prev);
 }
 function controls() {
+  if (fullPlayer) return;
   pause.textContent = playing ? "暂停" : "播放";
   if (music && !playing && !free && !time) pause.textContent = "播放 · Bones";
   walk.textContent = free ? "回到跟拍" : "自由行走";
@@ -156,6 +164,7 @@ function controls() {
   if (playing) timer = setTimeout(() => ui.classList.add("hide"), 3600);
 }
 function restart() {
+  if (fullPlayer) keyGuide.hidden = true;
   time = clock = 0;
   free = orbit = false;
   automatic(0);
@@ -172,7 +181,7 @@ function explore() {
 walk.onclick = () => (free ? restart() : explore());
 document.getElementById("again").onclick = restart;
 pause.onclick = () => {
-  if (!free && time >= duration) return restart();
+  if (!free && (fullPlayer ? music.ended : time >= duration)) return restart();
   playing = !playing;
   syncMusic();
   controls();
@@ -180,6 +189,14 @@ pause.onclick = () => {
 onkeydown = (e) => {
   const k = e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (fullPlayer && !e.repeat) {
+    if (k === "?" || k === "/") keyGuide.hidden = !keyGuide.hidden;
+    if (k === "escape" || k === "h") keyGuide.hidden = true;
+    if (k === "m") {
+      audioButton.click();
+      showMuteHint();
+    }
+  }
   if (k === " " && e.target.tagName !== "BUTTON") {
     e.preventDefault();
     if (!e.repeat) pause.click();
@@ -210,14 +227,33 @@ if (music) {
     if (e.detail) e.target.blur();
   });
 }
-screenCanvas.onpointerdown = (e) => screenCanvas.setPointerCapture(e.pointerId);
+if (fullPlayer) initHints();
+let pointer;
+screenCanvas.onpointerdown = (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false };
+  screenCanvas.setPointerCapture(e.pointerId);
+};
 screenCanvas.onpointermove = (e) => {
-  controls();
-  if (screenCanvas.hasPointerCapture(e.pointerId)) {
-    orbit = true;
-    heading -= e.movementX * 0.005;
-    tilt = clamp(tilt + e.movementY * 0.003, -0.1, 1.08);
+  if (!fullPlayer) controls();
+  if (pointer?.id !== e.pointerId || !screenCanvas.hasPointerCapture(e.pointerId)) return;
+  const dx = e.clientX - pointer.x,
+    dy = e.clientY - pointer.y;
+  if (!pointer.drag && hypot(dx, dy) < 5) return;
+  pointer.drag = orbit = true;
+  heading -= dx * 0.005;
+  tilt = clamp(tilt + dy * 0.003, -0.1, 1.08);
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+};
+screenCanvas.onpointerup = (e) => {
+  if (fullPlayer && pointer?.id === e.pointerId && !pointer.drag) {
+    if (!keyGuide.hidden) keyGuide.hidden = true;
+    else pause.click();
   }
+};
+screenCanvas.onlostpointercapture = () => {
+  pointer = null;
 };
 screenCanvas.onwheel = (e) => {
   e.preventDefault();

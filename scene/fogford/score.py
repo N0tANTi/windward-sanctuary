@@ -14,12 +14,16 @@ parser.add_argument("--intro", action="store_true",
                     help="Use the first 38 seconds for a separate guided version.")
 parser.add_argument("--soft-steps", action="store_true",
                     help="Render softer material-specific footsteps in a separate intro mix.")
+parser.add_argument("--step-db", type=int, default=0,
+                    help="Additional footstep gain in dB (-40 to 0). Leaves wind and stream unchanged.")
 parser.add_argument("--player-only", action="store_true")
 args=parser.parse_args()
 if args.intro and not args.signal:
     parser.error("--intro requires --signal")
 if args.soft_steps and not args.intro:
     parser.error("--soft-steps requires --signal --intro")
+if not -40 <= args.step_db <= 0 or (args.step_db and not args.soft_steps):
+    parser.error("--step-db requires --soft-steps and a gain from -40 to 0 dB")
 duration = 38 if args.signal else 176
 basename = "signal" if args.signal else "solitude"
 stage=Path(__file__).resolve().parents[2]/"output"/("fogford-signal" if args.signal else "fogford-bones")
@@ -27,6 +31,9 @@ out=stage
 src=(stage/"stage.html").read_text(encoding="utf8")
 if args.intro:
     edition = "soft" if args.soft_steps else "intro"
+    if args.step_db:
+        assert "music?.dataset.stepDb" in src, "Rebuild stage.html before changing step gain"
+        edition += str(args.step_db)
     out=stage/edition
     out.mkdir(exist_ok=True)
     basename += "-" + edition
@@ -43,7 +50,7 @@ if args.signal:
     src=src.replace("WASD 行走 · R 重播", "WASD 行走 · G 路线 · R 重播")
 track=base64.b64encode(song.read_bytes()).decode("ascii")
 src=src.replace("<title>雾谷渡口", "<title>雾谷渡口 · "+("循光" if args.signal else "独行"))
-mix_attr="data-soft" if args.soft_steps else ""
+mix_attr=f'data-soft data-step-db="{args.step_db}"' if args.soft_steps else ""
 src=src.replace("<script>",f'<audio id="score" {mix_attr} preload="auto" src="data:{mime};base64,{track}"></audio><script>',1)
 src=src.replace("</style>","@media(max-width:540px){footer{gap:0;padding:4px}button{font-size:12px;padding:7px 4px}}</style>")
 tmp=out/"testing.html"
@@ -59,6 +66,7 @@ with sync_playwright() as pw:
     assert page.evaluate("duration")==duration
     if args.soft_steps:
         assert page.evaluate("music.hasAttribute('data-soft') && typeof bootEvents==='function'")
+        assert page.evaluate("Number(music.dataset.stepDb)")==args.step_db
     page.locator("#pause").click()
     page.wait_for_function("music.currentTime>.36 && time>.31 && soundtrack.ctx.state==='running'")
     page.locator("#pause").click()
@@ -117,7 +125,8 @@ with sync_playwright() as pw:
                    for k in ("entry","lift","land"))
         assert contacts[0]["gravel"]==contacts[-1]["gravel"]==0
     if not args.player_only:
-        pcm=base64.b64decode(page.evaluate("soft=>filmSound(soft)",args.soft_steps))
+        pcm=base64.b64decode(page.evaluate("([soft,db])=>filmSound(soft,false,db)",
+                                           [args.soft_steps,args.step_db]))
         assert len(pcm)==duration*48000*4
         with wave.open(str(out/"valley.wav"),"wb") as wav:
             wav.setparams((2,2,48000,0,"NONE","not compressed"))

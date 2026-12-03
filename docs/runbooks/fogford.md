@@ -55,6 +55,8 @@ python scene/fogford/score.py --signal "$song"
 
 用户选用的前奏版改取同一音源的 0:00–0:38。保留 `stage.html` 和 `picture.mp4` 后执行 `python scene/fogford/score.py --signal --intro "$song"`。结果写入独立的 `intro/` 子目录，文件名为 `signal-intro.mp4` 和 `signal-intro.html`。无需重录画面。核对开头几秒的轻声、片尾淡出及两版视频流一致。
 
-当前轻脚步版使用同一前奏和画面。先按上方 Node 命令重新生成 `stage.html`，保留 `picture.mp4`，执行 `python scene/fogford/score.py --signal --intro --soft-steps "$song"`。结果为 `soft/signal-soft.mp4` 和 `soft/signal-soft.html`。按每只靴子的位置估算水深、草地与岸边碎石的比例。第 12 秒检查碎石声，第 13–20 秒检查抬脚和落水声，第 34 秒后不再触发脚步。
+轻脚步版使用同一前奏和画面。先按上方 Node 命令重新生成 `stage.html`，保留 `picture.mp4`，执行 `python scene/fogford/score.py --signal --intro --soft-steps "$song"`。结果为 `soft/signal-soft.mp4` 和 `soft/signal-soft.html`。按每只靴子的位置估算水深、草地与岸边碎石的比例。第 12 秒检查碎石声，第 13–20 秒检查抬脚和落水声，第 34 秒后不再触发脚步。
+
+当前使用接近静音的脚步。在轻脚步命令中增加 `--step-db -30`，输出至 `soft-30/`。该增益只影响脚步和脚部引起的水声。可用 `filmSound(true, true, -30)` 检查单独的脚步。
 
 验收时可在录制页面分别调用 `filmSound(false, true)` 和 `filmSound(true, true)`，取出前后两版的纯脚步声。返回格式为 Base64 编码的 48 kHz 立体声 16 位 PCM。全长均方根电平应下降约 7.5 dB。独立试听截取 9.25–23.25 秒并增加 23 dB，该增益不用于成片或试玩。

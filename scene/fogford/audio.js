@@ -25,7 +25,8 @@ function bootEvents(previous, emit) {
     }
   }
 }
-function soundscape(ctx, soft = Boolean(music?.hasAttribute("data-soft"))) {
+function soundscape(ctx, soft = Boolean(music?.hasAttribute("data-soft")), stepDb = Number(music?.dataset.stepDb ?? 0)) {
+  const stepGain = 10 ** (stepDb / 20);
   const random = rng(713),
     hz = ctx.sampleRate,
     len = hz * 7;
@@ -137,7 +138,7 @@ function soundscape(ctx, soft = Boolean(music?.hasAttribute("data-soft"))) {
     const stereo = ctx.createStereoPanner();
     stereo.pan.value = side * 0.13 * cos(face - heading);
     stereo.connect(master);
-    const out = gain(stereo, 0.26 * stride * (0.91 + random() * 0.18));
+    const out = gain(stereo, stepGain * 0.26 * stride * (0.91 + random() * 0.18));
     const tone = 0.88 + random() * 0.24;
     if (kind === "land") {
       // Sole compresses, then rolls forward. Submerged contacts are muffled.
@@ -249,10 +250,10 @@ function liveAudio(prev) {
   soundtrack.steps(t, prev);
 }
 // This offline path advances the same automatic route without drawing frames.
-async function filmSound(soft = false, stepsOnly = false) {
+async function filmSound(soft = false, stepsOnly = false, stepDb = 0) {
   const rate = 48000,
     context = new OfflineAudioContext(2, rate * duration, rate);
-  const score = soundscape(context, soft);
+  const score = soundscape(context, soft, stepDb);
   let previous = 0;
   for (let i = 0; i < duration * 60; i++) {
     const t = i / 60;
@@ -273,7 +274,8 @@ async function filmSound(soft = false, stepsOnly = false) {
       stereo[2 * i + c] = Math.round(32767 * clamp(data[i], -1, 1));
     }
   }
-  if (peak > 1 || peak < 0.01) throw Error("Unexpected mix level " + peak);
+  const minPeak = 0.01 * (stepsOnly && soft ? 10 ** (stepDb / 20) : 1);
+  if (peak > 1 || peak < minPeak) throw Error("Unexpected mix level " + peak);
   const bytes = new Uint8Array(stereo.buffer),
     chunks = [];
   for (let i = 0; i < bytes.length; i += 8192)

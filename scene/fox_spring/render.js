@@ -88,18 +88,22 @@ function resize(){
  view=target(Math.round(w*s),Math.round(h*s),true)
 }
 function dim(s){return ease(.13,1.28,s)*(1-ease(2.46,4.45,s))}
+// How far the spring's wave has travelled: one third per water ring the fox clears.
+function seasonAt(s){
+ return STORY.hits.reduce((v,h)=>v+ease(h,h+1.5,s),0)/3
+}
 function render({t,s,state,angle,pitch,span,focus,act}){
  resize()
  const eye=polar(cos(pitch),angle,sin(pitch)),right=rot(X,angle),up=cross(eye,right)
  const w=canvas.width,h=canvas.height,width=span*max(.61,w/h*9/16)
- uniforms={cutAxis:[sin(angle+.09),cos(angle+.09)],eye,right,up,focus,clock:t,omen:s,shade:dim(s),wake:ease(STORY.bloom,STORY.bloom+2.6,s),scale:[2/width,2/width*w/h],px:[1/view.w,1/view.h]}
+ uniforms={cutAxis:[sin(angle+.09),cos(angle+.09)],eye,right,up,focus,clock:t,omen:s,shade:dim(s),wake:ease(STORY.bloom,STORY.bloom+2.6,s),season:seasonAt(s),vanish:ease(STORY.vanish,STORY.vanish+2,s),splash:s-STORY.dive,scale:[2/width,2/width*w/h],px:[1/view.w,1/view.h]}
  const rise=ease(.98,3.67,s)
  const center=[0,waterY-2.02+rise*(3.43+.12*sin(s*2.73)),0]
  const turn=atan2(state.x,state.z)+.085*sin(s*1.72)
  count=0
- fox(state.x,state.z,state.dir,state.distance,state.walk,t,act)
+ if(!act.hidden)fox(state.x,state.z,state.dir,state.distance,state.walk,t,act)
  effects(t,s,center)
- story(t,s,center,turn)
+ story(t,s,center,turn,state,act)
  gl.bindBuffer(gl.ARRAY_BUFFER,active.buf)
  gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,count),gl.STREAM_DRAW)
  active.len=count/12

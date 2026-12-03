@@ -25,7 +25,7 @@ with sync_playwright() as pw:
           return shot.toDataURL('image/jpeg',.97).split(',')[1]
         }""", t))
 
-    for i in (0,4,9,13.5,17.5,21,26,29.5):
+    for i in (0,4,9,13,17,20,22,27,31,33,35):
         (out/f"frame-{i}.jpg").write_bytes(frame(i))
     # Side view of the pool with the fixed camera hook, for the silhouette check.
     page.evaluate("window.FIX={angle:2.3,tilt:.52,span:12.6,focus:[0,1.4,0]}")
@@ -36,7 +36,7 @@ with sync_playwright() as pw:
             "-i","pipe:0","-vf","scale=out_color_matrix=bt709,format=yuv420p",
             "-c:v","libx264","-crf","15","-colorspace","bt709","-preset","fast",
             "-movflags","+faststart",str(out/"spring.mp4")],stdin=subprocess.PIPE) as proc:
-            for i in range(900):
+            for i in range(1095):
                 proc.stdin.write(frame(i/30))
             proc.stdin.close()
             assert proc.wait() == 0

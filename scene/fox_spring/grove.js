@@ -3,10 +3,26 @@ const lamps=[polar(2.98,-1.02,.78), polar(2.98,2.12,.78)]
 const posts=[-2.17,3.05,1.04].map(a=>polar(2.92,a,.78))
 const stone=[0xcbb477,0xd7bc77,0xb49c63,0xbfa469,0xd2b779]
 const old=[0x898758,0xa39b69,0x8b8867,0x88865c,0xaca16c,0x99956b]
-const greens=[0x589340,0x6b9b40,0x447e3e,0x94ae42,0xb5bf43,0x467d47]
-const forest=[0x39684a,0x337148,0x40814b,0x538740,0x6d993a]
-const maple=[0xc8553a,0xd9773f,0xe0a040,0xb8472f]
-const blooms=[0xff7fa8,0xff9ab8,0xff6a98,0xffb8cc]
+// Autumn palette; the shader turns it to spring as the wave from the spring passes.
+const greens=[0xb89a3a,0xa88a34,0xc9a84a,0x9a8a3a,0xb0a040,0x8f7a30]
+const forest=[0xc8553a,0xd9773f,0xe0a040,0xb8472f,0xd4a23a,0xa8642f,0x8a9a3a]
+const litter=[0xc8553a,0xd9773f,0xe0a040,0xb8472f,0xd4a23a,0x9a5a2a]
+const petals=[[0xfff1f5,0xf48fb0],[0xffd3e0,0xee6f9c],[0xffffff,0xf7a8c2],[0xffb7cd,0xe85f92]]
+// A five-petal flower facing along n: rounded, notched petals that cup upward and a gold heart.
+// The shader hides it until the spring wave arrives.
+function flower(p,n,size,pal){
+ kind=BLOSSOM
+ const u=unit(cross(n,abs(n[1])<.9?Y:X)),v=cross(n,u),mid=lerp(color(pal[1]),color(pal[0]),.55)
+ for(let j=0;j<5;j++){
+   const a=j*TAU/5+.5*rand(),d=add(mul(u,cos(a)),mul(v,sin(a))),w=cross(n,d)
+   const at=(along,across,lift)=>add(p,add(add(mul(d,size*along),mul(w,size*across)),mul(n,size*lift)))
+   const m1=at(.52,.37,.1),m2=at(.52,-.37,.1),t1=at(.95,.2,.3),t2=at(.95,-.2,.3),notch=at(.8,0,.27)
+   tri(p,m1,m2,pal[1],mid,mid);tri(m1,t1,notch,mid,pal[0],pal[0]);tri(m1,notch,m2,mid,pal[0],pal[0]);tri(m2,notch,t2,mid,pal[0],pal[0])
+ }
+ const c=add(p,mul(n,size*.14))
+ tri(c,add(c,mul(u,size*.17)),add(c,mul(v,size*.17)),0xffd86b,0xfff0a8,0xfff0a8)
+ tri(c,add(c,mul(v,-size*.17)),add(c,mul(u,-size*.17)),0xffd86b,0xfff0a8,0xfff0a8)
+}
 function floorY(x,z){
  const r=hypot(x,z),p=rot([x,0,z],-pathAngle)
  if(abs(p[0])<.87 && p[2]>3.14)
@@ -58,7 +74,7 @@ function ivy(p,a,len){
  kind=STONE
 }
 function architecture(){
- kind=EARTH;cap(ring([0,0,0],X,Z,32,32,40),0x647447)
+ kind=EARTH;cap(ring([0,0,0],X,Z,32,32,40),0x7d6a44)
  kind=STONE
  for(const [inner,outer,y,n,pal] of [[2.50,2.7,.79,23,stone],[2.7,3.4,.78,19,stone],[3.4,4.2,.48,23,old],[4.2,5.15,.22,26,stone]]){
    const knots=seq(n,(_,t)=>TAU*(t+rr(-.18,.18)/n))
@@ -123,13 +139,25 @@ function onPath(p,w){
  const v=rot(p,-pathAngle)
  return abs(v[0])<w && v[2]>3
 }
-function crown(p,s,pal){
+function crown(p,s,pal,n=0){
  kind=PLANT
  const c=pick(pal)
  ball(p,s*.86,s*.58,s*.84,c,rr(0,6),7,4)
  for(let j=0;j<46;j++){
    const a=rr(0,TAU),f=rr(-.52,1.53),q=add(p,polar(s*.72*cos(f),a,s*.53*sin(f)))
    leaf(q,add(q,polar(s*rr(.25,.61),a+rr(-1,1),s*rr(-.24,.33))),s*rr(.1,.23),rand()<.62?c:pick(pal),.09)
+ }
+ // Blossom clusters sit on the sunlit top and sides of the crown.
+ if(n){
+   const pal2=pick(petals)
+   for(let j=0;j<n;j++){
+     const a=rr(0,TAU),f=rr(.05,1.5),d=polar(cos(f),a,sin(f))
+     const q=add(p,[d[0]*s*.8,d[1]*s*.56,d[2]*s*.8])
+     for(let k=0;k<2;k++){
+       const o=add(q,[rr(-1,1)*s*.16,rr(-.4,1)*s*.1,rr(-1,1)*s*.16])
+       flower(o,unit(add(d,[rr(-.5,.5),rr(0,.5),rr(-.5,.5)])),s*rr(.14,.25),rand()<.7?pal2:pick(petals))
+     }
+   }
  }
 }
 function forestMesh(){
@@ -147,14 +175,14 @@ function forestMesh(){
      sweep([lerp(p,q,.44),add(p,polar(w*1.23,d,.31)),add(p,polar(w*2.9,d))],[.29,.42,.04],0x603f32,6)
      const b=add(q,polar(rr(1.5,3.5),d,rr(1.5,3.5)))
      rod(q,b,.28,.08,0x49342b)
-     crown(b,rr(1,1.93),i%6===2?maple:forest);kind=BARK
+     crown(b,rr(1,1.93),forest,9);kind=BARK
    }
  }
  screenRoot=null
  for(let i=0;i<460;i++){
    const p=polar(rr(6.36,17.8),rr(0,TAU)),s=rr(.36,1.03)
    if(onPath(p,1.35))continue
-   crown(shift(p,0,s*rr(.45,1.12),0),s,i%17===4?blooms:forest)
+   crown(shift(p,0,s*rr(.45,1.12),0),s,forest,4)
  }
  // Fern pinnae and ground rosettes break up the shrub silhouettes.
  for(let i=0;i<156;i++){
@@ -178,16 +206,23 @@ function forestMesh(){
    const h=rr(.14,.51),c=pick(greens)
    for(let j=0;j<9;j++){
      const a=rr(0,TAU),q=add(p,polar(rr(0,.2),a)),w=polar(rr(.023,.045),a+1.5)
-     tri(sub(q,w),add(q,w),add(q,polar(.075,a,h*rr(.51,1.2))),0x304f35,0x3f6334,c)
+     tri(sub(q,w),add(q,w),add(q,polar(.075,a,h*rr(.51,1.2))),0x5a4626,0x6e5630,c)
    }
  }
- // Wildflowers dot the grass so the green has somewhere to go.
- kind=PLANT
+ // Fallen leaves lie on the grass, the path and the terraces.
+ kind=LEAF
+ for(let i=0;i<620;i++){
+   const p=polar(rr(2.8,12),rr(0,TAU))
+   if(hypot(p[0],p[2])<2.8)continue
+   p[1]=floorY(p[0],p[2])+.012
+   const a=rr(0,TAU),s=rr(.07,.13)
+   leaf(p,add(p,polar(s*1.7,a,.004)),s*.62,pick(litter),.02)
+ }
+ // Wildflowers open with the spring.
  for(let i=0;i<340;i++){
    const p=polar(rr(5.25,12),rr(0,TAU),.03)
    if(onPath(p,.95))continue
-   const s=rr(.05,.1),c=pick([0xffffff,0xffe27a,0xffa6c9,0xc9a6ff,0xff8fb4])
-   for(let j=0;j<4;j++)leaf(p,add(p,polar(s*1.5,j*TAU/4+i,s*.5)),s*.7,c,.1)
-   ball(add(p,[0,s*.25,0]),s*.3,s*.2,s*.3,0xffc94d,0,5,3)
+   const s=rr(.07,.13),pal=pick([[0xffffff,0xffd86b],[0xffe27a,0xff9a3c],[0xffa6c9,0xffe27a],[0xc9a6ff,0xfff0a8],[0xff8fb4,0xfff0a8]])
+   for(let j=0;j<3;j++)flower(add(p,polar(s*.6,j*2.1+i,.02)),unit([rr(-.3,.3),1,rr(-.3,.3)]),s,pal)
  }
 }

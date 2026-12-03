@@ -3,7 +3,7 @@ precision highp float;
 precision highp sampler2D;
 uniform vec3 eye,up,right,focus,offset;
 uniform vec2 scale,px;
-uniform float clock,omen,shade,turn;
+uniform float clock,omen,shade,turn,season,vanish,splash;
 const vec3 light=vec3(-.366,.904,-.222);
 vec3 sun(vec3 p){
  vec3 x=normalize(cross(vec3(0,0,1),light));
@@ -44,7 +44,7 @@ flat in int id;
 out vec4 frag;
 `
 const depthFS=header+`
-void main(){if(id==9 || id==4 || (id==6 && P.y<.72)) discard;frag=vec4(1);}
+void main(){if(id==9 || id==4 || (id==6 && (P.y<.72 || (vanish>.6 && length(P.xz)<1.9))) || (id==11 && season*26.-length(P.xz)<1.5) || ((id==7||id==8) && length(P.xz)<1.9 && P.y>7.5*vanish-1.1)) discard;frag=vec4(1);}
 `
 const noiseGL=`
 uniform sampler2D noiseTex;
@@ -100,13 +100,30 @@ vec3 pool(vec2 p){
  // The awakening: luminous water and golden rings spreading from the heart of the spring.
  w=mix(w,w*vec3(1.08,1.22,1.18)+vec3(.03,.09,.08),wake);
  w+=vec3(.95,.82,.45)*wake*(1.-wake*.55)*step(.9,fract(r*.55-wake*1.6+k*.07))*smoothstep(.2,.9,r)*.5;
+ // The fox dives in: foam, rings spreading from the entry point, and its spirit light circling under the surface.
+ if(splash>0.){
+  vec2 e=p-vec2(.213,.452);
+  float sd=length(e),fade=exp(-splash*.8);
+  w=mix(w,vec3(.92,1.,1.),exp(-dot(e,e)*4.)*exp(-splash*2.2));
+  w+=vec3(.75,.95,1.)*(1.-smoothstep(.0,.08,abs(fract(sd*1.05-splash*1.5)-.5)))*exp(-sd*.75)*fade*smoothstep(0.,.12,splash);
+  vec2 l=1.25*vec2(sin(splash*.9+.44),cos(splash*.9+.44));
+  w+=vec3(.45,1.,.88)*exp(-dot(p-l,p-l)*2.2)*smoothstep(.5,1.4,splash)*.6;
+ }
  return w;
 }
 void main(){
  float r=length(P.xz);
-
+ // The forest turns from autumn to spring as the wave from the spring passes.
+ float sp=smoothstep(0.,3.2,season*26.-r+2.4*(n(P.xz*2.3)-.5));
+ // The guardian and its crown crumble away from the top down, with a bright edge where they are dissolving.
+ float vedge=0.;
+ if(vanish>0. && r<1.9 && (id==6||id==7||id==8)){
+   float dn=brush(P.xy*1.1+P.z*.7)*.5+(P.y-1.)/6.,th=vanish*1.25-.1;
+   if(dn<th)discard;
+   vedge=smoothstep(.1,0.,dn-th);
+ }
  if(id==6||id==9){
-   frag=vec4(id==6?C*vec3(.93,.79,.91)+vec3(.00,.08,.02)*sin(clock*4.+2.*P.x):C,id==6?.59:1.);return;
+   frag=vec4((id==6?C*vec3(.93,.79,.91)+vec3(.00,.08,.02)*sin(clock*4.+2.*P.x):C)+vec3(.6,1.,.9)*vedge*1.5,id==6?.59:1.);return;
  }
  vec3 norm=dot(N,eye)>0.?N:-N;
  float d=dot(norm,light);
@@ -123,6 +140,18 @@ void main(){
  vec3 baseColor=C;
  float grit=0.;
  vec3 extra=vec3(0);
+ if(id==1||id==12){
+   // Foliage greens up in spring; fallen leaves sink into the new grass.
+   float h=fract(sin(dot(floor(L*.45),vec3(12.9898,78.233,37.719)))*43758.5453);
+   vec3 fresh=mix(vec3(.30,.60,.24),vec3(.52,.76,.30),fract(h*7.3))+.12*(brush(L.xz*2.+L.y)-.5);
+   baseColor=mix(baseColor,id==12?vec3(.36,.58,.26):fresh,sp);
+ }else if(id==2){
+   baseColor=mix(baseColor,vec3(.40,.69,.27)+.14*(brush(L.xz*3.)-.5),sp);
+ }else if(id==10){
+   baseColor=mix(baseColor,vec3(.37,.56,.27),sp);
+ }
+ // Flowers open one by one as the wave reaches them.
+ if(id==11&&sp<.12+.7*n(P.xz*7.+P.y*5.))discard;
  if(id==0||id==8||id==10||id==3){
    vec3 p=L;
    vec2 uv=abs(norm.y)>.65?p.xz:abs(norm.x)>.69?p.zy:p.xy;
@@ -130,7 +159,7 @@ void main(){
    float v=brush(uv*vec2(4.3,7.5)),w=brush(uv*1.85+.78*(v-.5));
    grit=(bands(v,7.)-.427)*.203+(bands(w,6.)-.413)*.235;
    if(id!=3){
-     float moss=v*.45+w*.55+.053*norm.y+.044*edge;
+     float moss=v*.45+w*.55+.053*norm.y+.044*edge+.07*sp;
      baseColor=mix(C,vec3(.49,.56,.24),smoothstep(.618,.643,moss)*.72);
      baseColor=mix(baseColor,vec3(.71,.72,.39),smoothstep(.706,.739,moss)*.61);
      // Sparse branched fissures following the rock face.
@@ -147,13 +176,15 @@ void main(){
      grit-=.16*gl;
      extra+=vec3(.30,.95,.78)*(gl*1.5+(1.-smoothstep(.0,.04,abs(r-3.375)))*.8)*lit*(.75+.25*sin(clock*3.+ci*1.7));
    }
- }else if(id==1||id==2){
+ }else if(id==1||id==2||id==11||id==12){
    grit=(bands(brush(L.xz*6.1+L.y),6.)-.42)*.197;
    d=.31+abs(d)*.61;
  }
- vec3 ambient=mix(vec3(.51,.57,.606),vec3(.30,.38,.44),edge);
+ vec3 ambient=mix(mix(vec3(.57,.50,.50),vec3(.34,.33,.40),edge),mix(vec3(.55,.60,.58),vec3(.33,.42,.42),edge),season);
  ambient+=.099*norm.y;
- vec3 sunColor=vec3(.94,.82,.51);
+ // Petals keep their own warm light so the pinks and whites stay clean in the shade.
+ if(id==11)ambient=mix(ambient,vec3(.90,.82,.86),.8);
+ vec3 sunColor=mix(vec3(1.,.76,.44),vec3(.94,.82,.51),season);
  float diffuse=.19+.81*max(0.,bands(d+.06,5.));
  vec3 result=(baseColor+grit)*(ambient+illum*sunColor*diffuse);
  result+=vec3(.012,.046,.086)*(1.-illum*.86);
@@ -170,17 +201,19 @@ void main(){
  }
  if(id==8)result+=C*vec3(.10,.207,.25)+vec3(.013,.054,.07)*(1.-norm.y);
  if(id==7)result+=.154*C;
- if(id==1 || id==2 || id==0)result+=scatter*vec3(.54,.50,.20)*(id==0?.57:1.07)*(.54+.46*max(0.,norm.y))*(1.-shade*.64);
+ if(id==1 || id==2 || id==0 || id==11)result+=scatter*vec3(.54,.50,.20)*(id==0?.57:1.07)*(.54+.46*max(0.,norm.y))*(1.-shade*.64);
  if(id==2)result+=vec3(.32,.35,.038)*P.y*2.45;
- if(id==1)result+=vec3(.023,.036,.005);
- result+=extra;
+ if(id==1||id==12)result+=vec3(.023,.036,.005);
+ result+=extra+vec3(.55,1.,.85)*vedge*1.6;
+ if(id==11)result+=vec3(1.,.86,.92)*(sp*(1.-sp)*1.4+.05);
+ if(id==0||id==1||id==2||id==10||id==12)result+=vec3(.50,.72,.26)*sp*(1.-sp)*1.5;
  // Warm light from the awakened spring, and distance haze that separates the forest layers.
  result+=vec3(.34,.29,.11)*wake*exp(-r*r*.045)*(.5+.5*norm.y);
  result=mix(result,vec3(.60,.73,.66),smoothstep(7.5,20.,r)*.4*(1.-.45*shade));
  float fl=distance(P,vec3(-2.54,1.73,1.56));
  fl=min(fl,distance(P,vec3(2.54,1.73,-1.56)));
  result+=vec3(.53,.188,.03)*exp(-fl*fl*2.)*(1.-shade)*(.94+.065*sin(clock*16.));
- frag=vec4(result,id==5?.31:(id==1||id==2)?.13:0.);
+ frag=vec4(result,id==5?.31:id==11?.2:(id==1||id==2||id==12)?.13:0.);
 }
 `
 const quadVS=base+`

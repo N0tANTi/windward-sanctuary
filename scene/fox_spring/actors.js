@@ -58,7 +58,7 @@ function effects(t,s,center){
  }
  if(s>1.5){
    // The crown closes around the offering, then opens wider than before.
-   const open=s<STORY.give-1.1?ease(2.42,3.53,s):s<STORY.bloom?mix(1,.1,ease(STORY.give-1.1,STORY.give-.1,s)):mix(.1,1.28,ease(STORY.bloom,STORY.bloom+2.3,s))
+   const open=s<STORY.give-1?ease(2.42,3.53,s):s<STORY.bloom?mix(1,.1,ease(STORY.give-1,STORY.give-.1,s)):mix(.1,1.28,ease(STORY.bloom,STORY.bloom+1.6,s))
    // Thin curling filaments grow out of the glowing crown.
    kind=GLOW
    if(open>.02)for(let j=0;j<9;j++){
@@ -66,7 +66,7 @@ function effects(t,s,center){
      const pts=seq(8,(_,u)=>add(center,polar(.41+.17*sin(a+u*7.1),a+u*.87,1.12+u*h)))
      sweep(pts,seq(8,(_,u)=>(1-u)*.042*open),j%3===0?0x88febd:j%3===1?0xff71bc:0xffdb82,4)
    }
-   lotus(shift(center,0,-1.02*(1-open),0),t,open)
+   lotus(shift(center,0,-.3*(1-open),0),t,open)
  }
  kind=FLAME
  for(let i=0;i<105;i++){

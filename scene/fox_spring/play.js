@@ -2,19 +2,35 @@ const overlay=document.querySelector('#dialogue'),g=overlay.getContext("2d")
 const hud=document.querySelector('footer'),pauseButton=document.querySelector('#pause')
 const talk=document.querySelector('#call'),keyset=new Set()
 let time,omen,free,state,yaw,pitch,zoom,paused,hidden,focus,span,angle,tilt,started
-const S=STORY
+const S=STORY,RING=3.85
 // [start, end, speaker (0 guardian, 1 fox), text] in seconds after the awakening.
 const LINES=[
  [S.ask,7.2,0,'小狐狸，你愿以什么作赌注？'],
- [8.3,10.9,1,'我只有这条尾巴……'],
- [11.5,14.1,1,'就拿它作赌注吧！'],
- [15.7,19.0,0,'好。灵泉会记得你的真心。'],
- [20.5,24.6,0,'带着这簇泉火，去看看更大的林子吧。'],
+ [S.trial+.3,15.0,0,'穿过三道水环，泉火就是你的。'],
+ [S.gift+.5,S.vanish+1.4,0,'灵泉收下了。'],
 ]
+// The fox's whole route: up the steps, one lap of the stone ring through the water rings, then away.
 function script(t){
+ const s=t-4.21
  const u=.23*ease(-.3,1,t)+.45*ease(1.38,2.92,t)+.32*ease(2.85,4.15,t)
- const [x,,z]=polar(mix(5.8,endR,u),pathAngle)
- return {x,z,dir:PI+pathAngle,distance:(5.8-endR)*u,walk:clamp(1-ease(.73,1,t)+ease(1.31,1.65,t)-ease(3.81,4.18,t))}
+ let r=mix(5.8,endR,u),a=pathAngle,dir=PI+pathAngle,dist=(5.8-endR)*u
+ let walk=clamp(1-ease(.73,1,t)+ease(1.31,1.65,t)-ease(3.81,4.18,t))
+ if(s>=S.go){
+   const k=lapU(s),inside=ease(0,.07,k)*ease(1,.93,k)
+   r=mix(endR,RING,inside);a=pathAngle+TAU*k
+   dist+=(TAU*RING)*k
+   dir=k<.5?mix(PI+pathAngle,pathAngle+PI/2+TAU*k,ease(0,.05,k)):mix(pathAngle+PI/2+TAU*(k-1),PI+pathAngle,ease(.95,1,k))
+   walk=clamp(ease(0,.04,k)*ease(1,.96,k)*1.5)
+   if(s>=S.crouch){
+     // A short run-up to the rim, then the leap into the spring.
+     const runup=ease(S.crouch+.35,S.jump,s),k=clamp((s-S.jump)/(S.dive-S.jump))
+     r=mix(mix(endR,2.95,runup),.5,k)
+     dist+=(endR-2.95)*runup+2.45*k
+     walk=runup<1?sin(PI*runup):0
+   }
+ }
+ const [x,,z]=polar(r,a)
+ return {x,z,dir,distance:dist,walk}
 }
 function reset(){
  time=0;omen=-1;started=false;free=false;state=script(0);yaw=0;pitch=.599;zoom=1;paused=false;hidden=false
@@ -65,31 +81,44 @@ const key=(s,k)=>{
 function acting(s){
  const e=(a,b)=>ease(a,b,s)
  const calm=free?1-clamp(state.walk*1.4):1
- const bow=e(S.bow,S.bow+.9)*(1-e(S.give-.4,S.give+.6))*calm
- // The fox looks back at its tail before the offering, and back at the viewer once the gift is lit.
- const back=e(S.look,S.look+.9)*(1-e(10.4,11.1,s))*calm+e(S.sit+1.5,S.sit+2.4)
+ const bow=e(S.bow,S.bow+.8)*(1-e(S.offer+.5,S.offer+1.3))
+ const back=e(S.look,S.look+.8)*(1-e(9.0,9.7,s))*calm
+ const run=free?0:e(S.go,S.go+.3,s)*(1-e(S.go+S.lap-.3,S.go+S.lap+.2,s))+e(S.crouch+.35,S.crouch+.6,s)*(1-e(S.jump,S.jump+.1,s))
+ // Before the last leap the fox gathers itself, then leaves the ground in an arc that ends under the water.
+ const dive=clamp((s-S.jump)/(S.dive-S.jump)),crouch=e(S.crouch,S.crouch+.5)*(1-e(S.jump-.15,S.jump+.1))
+ let lk=.5,on=0,squash=0
+ for(const h of STORY.hits){
+   const k=clamp((s-h+.3)/.6)
+   if(k>0&&k<1){lk=k;on=1}
+   squash=max(squash,sin(PI*clamp((s-h-.3)/.3)))
+ }
+ if(dive>0&&dive<1){on=1;lk=dive}
  return {
-  calm,bow,back,
-  sit:e(S.sit,S.sit+1.2)*calm,
-  look:e(.98,3.67,s)*(1-.75*clamp(back))*(1-.6*bow),
-  ember:e(S.ember,S.ember+1)*(1-e(S.offer,S.offer+.6)),
-  tailUp:e(S.bow-.4,S.bow+.9)*(1-e(S.give,S.give+1))*calm,
+  calm,back,run,leapOn:on,leapK:lk,squash:squash*run,dive,
+  bow:max(bow,crouch)*calm,
+  look:e(.98,3.67,s)*(1-.75*clamp(back))*(1-.6*max(bow,crouch))*(1-.6*run),
+  ember:e(S.ember,S.ember+.9)*(1-e(S.offer,S.offer+.5)),
+  tailUp:(e(S.bow-.3,S.bow+.8)*(1-e(S.offer+.8,S.offer+1.8))+crouch)*calm+.3*run,
   gift:e(S.gift,S.gift+1),
-  happy:e(S.gift+.5,S.gift+1.5),
-  hop:.12*sin(PI*clamp((s-S.gift-.25)/.45))*calm,
+  happy:e(S.gift+.3,S.gift+1.2),
+  hop:(.62*on*sin(PI*lk)*run+.1*sin(PI*clamp((s-S.gift-.3)/.45)))*calm,
+  lift:dive>0?5.8*dive*(1-dive)-1.7*dive*dive:0,
+  hidden:s>=S.dive+.05,
  }
 }
-// Automatic camera: wide for the awakening, close on the fox for the decision, wide for the answer, close for the gift.
+// Automatic camera: wide for the awakening, close for the decision, a raised three-quarter view for the
+// trial, close again for the gift, then back to the opening wide shot as the fox leaves.
 function camera(s,dt){
  if(window.FIX){angle=FIX.angle;tilt=FIX.tilt;span=FIX.span;focus=FIX.focus;return}
  const pull=ease(-.64,1.49,s)
- const base=lerp([state.x,.87,max(0,state.z-1.8)],[0,1.88,0],pull)
+ const mid=key(s,[[S.offer+1,0],[S.go+.2,1],[S.bloom+.6,1],[S.gift+.3,0]])
+ const base=lerp(lerp([state.x,.87,max(0,state.z-1.8)],[0,1.88,0],pull),[0,1.15,0],mid)
  if(!free){
-   const near=key(s,[[S.look-.2,0],[10.1,1],[S.give-.3,.85],[S.bloom+1.8,0],[S.petal+.4,0],[S.sit+1.4,1]])
-   angle=.21*pull+key(s,[[S.look-.2,0],[10.1,-1.0],[S.give-.3,-1.0],[S.bloom+1.8,-.3],[S.petal+.4,-.3],[S.sit+1.4,-.95]])
-   tilt=key(s,[[S.look-.2,.599],[10.1,.36],[S.give-.3,.43],[S.bloom+1.8,.56],[S.petal+.4,.56],[S.sit+1.4,.36]])
-   span=key(s,[[-.64,15.62],[1.49,24.3],[S.look-.2,24.3],[10.1,10.5],[S.give-.3,14.5],[S.bloom+1.8,24.3],[S.petal+.4,24.3],[S.sit+1.4,11.5]])
-   focus=lerp(base,lerp([state.x,1.3,state.z],[0,1.5,0],near>0?.3:.2),near)
+   const near=key(s,[[S.look-.2,0],[9.2,1],[S.offer+1,.85],[S.go+.2,0],[S.bloom+.3,0],[S.gift+.3,1],[S.vanish,1],[S.vanish+1.2,.35],[S.crouch+.6,.35],[S.jump,1],[S.dive+.2,1],[S.end,0]])
+   angle=.21*pull+key(s,[[S.look-.2,0],[9.2,-1.0],[S.offer+1,-1.0],[S.go+.2,-1.1],[S.go+S.lap,-.55],[S.bloom+.6,-.3],[S.gift+.3,-.95],[S.vanish,-.95],[S.vanish+1.2,-.45],[S.crouch+.6,-.45],[S.jump,-1.0],[S.dive+.2,-1.0],[S.end,0]])
+   tilt=key(s,[[S.look-.2,.599],[9.2,.36],[S.offer+1,.42],[S.go+.2,.68],[S.go+S.lap,.68],[S.bloom+.6,.5],[S.gift+.3,.36],[S.vanish,.36],[S.vanish+1.2,.52],[S.crouch+.6,.52],[S.jump,.4],[S.dive+.2,.4],[S.end,.6]])
+   span=key(s,[[-.64,15.62],[1.49,24.3],[S.look-.2,24.3],[9.2,10.5],[S.offer+1,13],[S.go+.2,13.5],[S.go+S.lap,13.5],[S.bloom+.6,13.5],[S.gift+.3,11.5],[S.vanish,11.5],[S.vanish+1.2,15],[S.crouch+.6,15],[S.jump,11],[S.dive+.2,11],[S.end,24.3]])
+   focus=lerp(base,lerp([state.x,1.3,state.z],[0,1.5,0],.3),near)
  }else{
    const k=1-exp(-dt*6),goal=mix(15.62,24.3,pull)*zoom
    focus=lerp(focus??base,lerp([state.x*.51,1.08,state.z*.53],[0,1.88,0],pull),k)

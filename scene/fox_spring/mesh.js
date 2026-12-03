@@ -17,10 +17,15 @@ function color(c){
  if(!colorCache.has(c))colorCache.set(c,[(c>>16&255)/255,(c>>8&255)/255,(c&255)/255])
  return colorCache.get(c)
 }
-// Story beats in seconds after the awakening (omen): question, decision, offering, answer, gift.
-const STORY={ask:4.48,look:7.5,ember:8.7,bow:11.3,offer:12.5,give:14.5,bloom:15.1,petal:18.2,gift:19.8,sit:20.6,title:23.3,end:25.79}
+// Story beats in seconds after the awakening (omen): question, decision, offering, trial, answer, gift, departure.
+const STORY={ask:4.48,look:7.4,ember:8.4,bow:9.8,offer:10.6,give:12.0,trial:12.4,go:14.0,lap:5.4,bloom:19.9,petal:20.9,gift:22.3,vanish:24.4,crouch:26.3,jump:27.3,dive:28.3,title:29.8,end:32.3}
+// Progress of the fox's lap of the stone ring, and the moments it clears each water ring.
+const lapU=s=>{const u=clamp((s-STORY.go)/STORY.lap);return mix(u,ease(0,1,u),.3)}
+// Rings sit a quarter, a little over half and nearly all the way round, so no leap hides behind the guardian.
+STORY.rings=[.25,.58,.92]
+STORY.hits=STORY.rings.map(k=>{let s=STORY.go;while(lapU(s)<k&&s<STORY.go+STORY.lap)s+=.01;return s})
 // Interleaved triangle soup. Material IDs are shared with paint.js.
-const STONE=0,PLANT=1,GRASS=2,BARK=3,WATER=4,FUR=5,GLOW=6,BRASS=7,JADE=8,FLAME=9,EARTH=10
+const STONE=0,PLANT=1,GRASS=2,BARK=3,WATER=4,FUR=5,GLOW=6,BRASS=7,JADE=8,FLAME=9,EARTH=10,BLOSSOM=11,LEAF=12
 let screenRoot=null
 let kind=STONE, data=new Float32Array(200000), count=0
 function vert(p,c,n){

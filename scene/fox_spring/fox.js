@@ -2,35 +2,42 @@
 let tailTip=[0,1,0],headTop=[0,1,0]
 function fox(x,z,dir,dist,moving,t,a){
  kind=FUR
- const K=1.25,stride=.83*K
+ const K=1.25,run=a.run||0,stride=K*mix(.83,1.45,run)
+ const on=a.leapOn||0,lk=a.leapK??.5,leap=on*sin(PI*lk),arc=on*cos(PI*lk),gallop=run*moving
+ const phase=TAU*dist/stride
+ // Body pitch: nose up on take-off, nose down on landing, rocking in the gallop, a dip after landing.
+ const pitch=(.3+1.9*(a.dive||0))*arc+.05*gallop*sin(phase+2.2)-.05*(a.squash||0)
+ const flex=.04*gallop*sin(phase+.4)
  const fur=0xfff6dc,cream=0xfffae9,inky=0x403345
  const P=(s,h,f)=>add([x,h,z],rot([s*K,0,f*K],dir))
  const sw=(pts,r,c,n,ax,col)=>sweep(pts,r.map(q=>Array.isArray(q)?q.map(v=>v*K):q*K),c,n,ax,col)
  const bl=(p,w,h,l,c,an,n,m,tilt)=>ball(p,w*K,h*K,l*K,c,an,n,m,tilt)
- const ground=f=>{const q=P(0,0,f);return floorY(q[0],q[2])}
+ const ground=f=>{const q=P(0,0,f);return floorY(q[0],q[2])+(a.lift||0)}
  const grade=f=>(ground(f-.17)+ground(f)+ground(f+.17))/3
- const sit=a.sit,bow=a.bow
- const fore=grade(.42)-.2*bow+.03*sit,hind=grade(-.42)-.42*sit+.04*bow
- const phase=TAU*dist/stride
- const bounce=(.03*moving*sin(phase*2)+.009*sin(t*3))*(1-sit)+a.hop
+ const sit=a.sit||0,bow=a.bow||0
+ const fore=grade(.42)-.2*bow+.03*sit+.2*pitch,hind=grade(-.42)-.42*sit+.04*bow-.2*pitch
+ const bounce=(moving*mix(.03*sin(phase*2),.075*sin(phase+1.1),run)+.009*sin(t*3))*(1-sit)+a.hop-.05*(a.squash||0)
  const Q=(s,h,f)=>P(s,h+bounce+mix(hind,fore,clamp(.5+f)),f)
  const axis=rot(X,dir)
- // Lean ribcage, tucked waist, haunches, mane.
- sw([Q(0,.75,-.58),Q(0,.74,-.38),Q(0,.73,-.15),Q(0,.71,.2),Q(0,.78,.41),Q(0,.97,.5)],
+ // Lean ribcage, tucked waist, haunches, mane; the back arches and hollows with the gallop.
+ sw([Q(0,.75,-.58),Q(0,.74,-.38),Q(0,.73+flex,-.15),Q(0,.71-flex,.2),Q(0,.78,.41),Q(0,.97,.5)],
  [[.08,.12],[.215,.265],[.158,.18],[.2,.235],[.22,.3],[.19,.19]],fur,12,axis)
  for(const s of [-.11,0,.11])sw([Q(s,.93,.48),Q(s*1.4,.8,.6),Q(s*1.6,.67,.58),Q(s*1.6,.57,.52)],[[.09,.08],[.085,.07],[.065,.055],[.03]],fur,7,axis)
  for(const s of [-1,1]){
    sw([Q(.18*s,.7,-.3),Q(.27*s,.6,-.44),Q(.3*s,.47,-.55),Q(.29*s,.38,-.6)],[[.1,.09],[.09,.075],[.06,.05],[.016]],fur,7,axis)
    for(const front of [false,true]){
    const lat=front?.114*s:.142*s,ff=front?.394:-.412
-   const u=(dist/stride+(s<0?.5:0)+(front?0:.62))%1,stance=.63
+   // Walk: four even beats. Gallop: the fore pair and the hind pair move almost together with a long float.
+   const u=(dist/stride+(s<0?mix(.5,.12,run):0)+(front?0:mix(.62,.5,run)))%1,stance=mix(.63,.45,run)
    // During stance df/dd = -1, so a planted paw stays put as the torso advances.
    const swing=clamp((u-stance)/(1-stance))
    const off=moving*stride*(stance*.5-u+ease(0,1,swing))
    // Resting poses: sitting tucks the hind feet under the belly, bowing reaches the forepaws ahead.
-   const pf=ff+off+.045*s*(1-moving)+(front?.14*bow:.32*sit)
+   // In the air the legs stretch out on take-off, fold under the body at the top and reach for the ground.
+   const dv=a.dive||0
+   const pf=ff+off+.045*s*(1-moving)+(front?.14*bow:.32*sit)+(front?(.28+.2*dv)*max(0,arc)+(.2+.25*dv)*max(0,-arc):-(.32+.2*dv)*max(0,arc)+.06*max(0,-arc))
    const foot=P(lat+(front?0:s*.05*sit),0,pf)
-   foot[1]=floorY(foot[0],foot[2])+.061+moving*.157*sin(PI*swing)
+   foot[1]=floorY(foot[0],foot[2])+.061+moving*.157*sin(PI*swing)+a.hop*.85+(a.lift||0)+leap*(front?.2:.28)
    const hip=Q(lat,.73,ff), hock=add(lerp(foot,hip,.28),polar(front?-.016:-.123,dir))
    const delta=sub(hock,hip), reach=hypot(...delta)
    const bend=mul(unit(cross(delta,axis)), (front?-1:1)*sqrt(max(.003,(front?.057:.089)-reach*reach*.25)))
@@ -43,7 +50,7 @@ function fox(x,z,dir,dist,moving,t,a){
  // Neck frame and head frame turn separately so the fox can look back over its shoulder.
  const nb=Q(0,.97,.5)
  const na=dir+.06*sin(t*1.82)+a.back*.55
- const nodN=a.look*.2-.2*bow-.1*sit+.02*cos(t*2.4)
+ const nodN=a.look*.2-.2*bow-.1*sit+.02*cos(t*2.4)-.1*run-.6*pitch
  const N=(s,h,f)=>add(nb,rot([s*K,(h*cos(nodN)+f*sin(nodN))*K,(f*cos(nodN)-h*sin(nodN))*K],na))
  const hc=N(0,.18,.2),HK=1.22
  const nodH=a.look*.12-.16*bow+.03*cos(t*2.4)-.22*a.back
@@ -62,7 +69,7 @@ function fox(x,z,dir,dist,moving,t,a){
    sw([H(.15*s,-.09,.08),H(.24*s,-.15,.04),H(.28*s,-.21,0),H(.29*s,-.25,-.03)],[[.08,.06],[.065,.05],[.04,.03],[.01]],fur,6,hax)
    // Ears: dark tips, pink inside, a nervous flick.
    const flick=.019*sin(4*t+s)+.03*a.back*sin(t*7)
-   const ear=H(.255*s,.47-.06*a.back+flick,-.1-.05*a.back)
+   const ear=H(.255*s,.47-.06*a.back-.05*run+flick,-.1-.05*a.back-.06*run)
    sw([H(.135*s,.12,-.05),H(.215*s,.29,-.07),ear],[[.13,.07],[.1,.045],[.008]],cream,7,hax,[cream,fur,inky])
    tri(H(.1*s,.18,.014),H(.24*s,.185,-.01),shift(ear,0,-.05,0),0xb66465,0xe79388,0x713f56)
    // Eyes: amber iris, dark pupil, highlight, lids.
@@ -82,7 +89,7 @@ function fox(x,z,dir,dist,moving,t,a){
  for(let j=1;j<=19;j++){
    const u=j/19
    const bend=1.03*sin(t*3.94-u*2.95+2.57)+.27*sin(t*1.75)+.55*sit*u+.4*a.happy*sin(t*10-u*2.2)
-   const lift=.55*cos(TAU*u-t*2.63)+.25-.78*sin(PI*u)+.84*u*u*u+a.tailUp*(1.3*u-.25)-.32*sit*(1-u)
+   const lift=.55*cos(TAU*u-t*2.63)+.25-.78*sin(PI*u)+.84*u*u*u+a.tailUp*(1.3*u-.25)-.32*sit*(1-u)-.14*run+leap*.3*u
    const p=add(pts.at(-1),polar(.093*K*cos(lift),dir+PI+bend,.093*K*sin(lift)))
    p[1]=max(floorY(p[0],p[2])+.216,p[1])
    pts.push(p);sizes.push((.012+.215*Math.pow(sin(PI*u),.7))*K)

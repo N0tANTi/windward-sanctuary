@@ -10,21 +10,29 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser()
 parser.add_argument("mp3", type=Path)
 parser.add_argument("--signal", action="store_true")
+parser.add_argument("--intro", action="store_true",
+                    help="Use the first 38 seconds for a separate guided version.")
 parser.add_argument("--player-only", action="store_true")
 args=parser.parse_args()
+if args.intro and not args.signal:
+    parser.error("--intro requires --signal")
 duration = 38 if args.signal else 176
 basename = "signal" if args.signal else "solitude"
-out=Path(__file__).resolve().parents[2]/"output"/("fogford-signal" if args.signal else "fogford-bones")
-src=(out/"stage.html").read_text(encoding="utf8")
+stage=Path(__file__).resolve().parents[2]/"output"/("fogford-signal" if args.signal else "fogford-bones")
+out=stage/"intro" if args.intro else stage
+src=(stage/"stage.html").read_text(encoding="utf8")
+if args.intro:
+    out.mkdir(exist_ok=True)
+    basename += "-intro"
 assert "const quiet=true;" in src
 assert ("const signal=true;" in src)==args.signal
 song, mime = args.mp3, "audio/mpeg"
 if args.signal:
-    # Cut by decoded samples, preserving the original pitch and natural outro.
+    # Cut by decoded samples without changing speed or pitch.
     # Only this excerpt is embedded in the short player.
     song, mime = out/"excerpt.flac", "audio/flac"
     subprocess.run(["ffmpeg","-v","error","-xerror","-y","-i",str(args.mp3),
-                    "-ss","136","-t",str(duration),"-map","0:a:0","-map_metadata","-1",
+                    "-ss","0" if args.intro else "136","-t",str(duration),"-map","0:a:0","-map_metadata","-1",
                     "-ar","48000","-c:a","flac","-sample_fmt","s32",str(song)],check=True)
     src=src.replace("WASD 行走 · R 重播", "WASD 行走 · G 路线 · R 重播")
 track=base64.b64encode(song.read_bytes()).decode("ascii")
@@ -81,7 +89,7 @@ with sync_playwright() as pw:
     page.wait_for_function("!music.loop && !free && time<1 && music.currentTime<1 && !orbit")
     assert not errors,errors
     print("Music and player controls OK",flush=True)
-    page.goto((out/"stage.html").as_uri()+"#capture")
+    page.goto((stage/"stage.html").as_uri()+"#capture")
     if not args.player_only:
         pcm=base64.b64decode(page.evaluate("filmSound()"))
         assert len(pcm)==duration*48000*4
@@ -93,7 +101,7 @@ tmp.replace(out/f"{basename}.html")
 if not args.player_only:
     movie=out/"mixing.mp4"
     subprocess.run(["ffmpeg","-v","error","-xerror","-y",
-        "-i",str(out/"picture.mp4"),"-i",str(song),"-i",str(out/"valley.wav"),
+        "-i",str(stage/"picture.mp4"),"-i",str(song),"-i",str(out/"valley.wav"),
         "-filter_complex",
         f"[1:a]aresample=48000,asetpts=N/SR/TB,volume={.5 if args.signal else .67},"
         f"afade=t=in:d={2.1 if args.signal else 1.3},afade=t=out:st={duration-4.2}:d=4.2[m];"

@@ -52,3 +52,5 @@ python scene/fogford/score.py --signal "$song"
 ```
 
 在 `signal.html` 中点击播放。G 切换虚线、光标、两岸标记和 C5 距离，H 切换全部界面。路线固定在地形和水面上，自由行走偏离时距离为估算值。片尾在到达 C5 前停步。验收 `signal.mp4` 的 38 秒、2280 帧及双声道音轨。重点检查 10 秒路线和曲名、17 秒涉溪、35 秒提示消失后的远景。
+
+用户选用的前奏版改取同一音源的 0:00–0:38。保留 `stage.html` 和 `picture.mp4` 后执行 `python scene/fogford/score.py --signal --intro "$song"`。结果写入独立的 `intro/` 子目录，文件名为 `signal-intro.mp4` 和 `signal-intro.html`。无需重录画面。核对开头几秒的轻声、片尾淡出及两版视频流一致。

@@ -1,0 +1,192 @@
+const base=`#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform vec3 eye,up,right,focus,offset;
+uniform vec2 scale,px;
+uniform float clock,omen,shade,turn;
+const vec3 light=vec3(-.366,.904,-.222);
+vec3 sun(vec3 p){
+ vec3 x=normalize(cross(vec3(0,0,1),light));
+ return vec3(dot(p,x)/15.,dot(p,cross(x,light))/15.,dot(p,-light)/25.);
+}
+`
+const vs=base+`
+layout(location=0)in vec3 pos;
+layout(location=1)in vec3 norm;
+layout(location=2)in vec3 rgb;
+layout(location=3)in float mat;
+layout(location=4)in vec2 root;
+uniform vec2 cutAxis;
+uniform float shadow;
+out vec3 P,N,C,L;
+flat out int id;
+void main(){
+ mat2 R=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
+ P=pos;P.xz=R*P.xz;P+=offset; N=norm; N.xz=R*N.xz;
+ id=int(mat);C=rgb;L=pos;
+ if(id==1||id==2){
+   float f=sin(clock*2.3+P.z*2.+P.x*.37)*.046+sin(clock+P.x)*.035;
+   P.x+=f*min(P.y,1.);P.z+=f*.34*min(P.y,1.);
+ }
+ // Move foreground walls and trees as whole objects, never slice across the view.
+ if(shadow<.5 && length(root)>.1){
+   float hide=smoothstep(.50,.66,dot(normalize(root),cutAxis));
+   P.y-=hide*(length(root)>9.?17.:7.);
+ }
+ vec3 d=P-focus;
+ gl_Position=vec4(shadow>.5?sun(P):vec3(vec2(dot(d,right),dot(d,up))*scale,dot(d,-eye)/30.),1);
+}
+`
+const header=base+`
+in vec3 P,N,C,L;
+flat in int id;
+
+out vec4 frag;
+`
+const depthFS=header+`
+void main(){if(id==9 || id==4 || (id==6 && P.y<.72)) discard;frag=vec4(1);}
+`
+const noiseGL=`
+uniform sampler2D noiseTex;
+float n(vec2 p){return texture(noiseTex,p/256.).r;}
+float bands(float x,float k){return floor(x*k)/k;}
+float brush(vec2 p){
+ p+=.34*vec2(n(p*2.),n(7.-p*3.));
+ return n(p)*.55+n(p*2.71)*.28+n(p*7.9)*.12+n(p*18.)*.05;
+}
+`
+const fs=header+noiseGL+`
+uniform sampler2D trees,actors;
+float shadowAt(vec3 p){
+ vec3 uv=sun(p)*.5+.5;
+ if(max(abs(uv.x-.5),abs(uv.y-.5))>=.49)return 1.;
+ float lightSum=0.;
+ for(int i=0;i<4;i++){
+   vec2 at=uv.xy+(vec2(i%2,i/2)-.5)*.00052;
+   lightSum+=float(min(texture(trees,at).r,texture(actors,at).r) > uv.z-.00029);
+ }
+ return lightSum*.25;
+}
+vec3 pool(vec2 p){
+ float r=length(p),a=atan(p.y,p.x)+r*.85-clock*.44;
+ vec2 q=r*vec2(cos(a),sin(a));
+ float f=brush(q*1.37+clock*.136+vec2(73.,.91)),k=brush(q*2.2);
+ vec3 w=mix(vec3(.24,.377,.598),vec3(.29,.656,.746),bands(f,8.));
+ w+=vec3(.035,.095,.028)*smoothstep(.48,.56,brush(q*vec2(2.47,1.46)+.33*k));
+ w+=vec3(.198,.20,.077)*smoothstep(.51,.58,f);
+ w+=vec3(.063,.085,.036)*smoothstep(.61,.655,f);
+ float line=abs(r-2.441-.08*(k-.5));
+ w=mix(w,vec3(.87,.99,.91),1.-smoothstep(.035,.076,line));
+ float ring=fract(r*1.33-clock*.7+k*.084);
+ w+=vec3(.38,.42,.37)*step(1.-.065,ring)*step(.51,k)*smoothstep(1.74,2.2,r);
+ float wake=smoothstep(1.,1.9,omen)*(1.-smoothstep(3.08,4.33,omen));
+ w+=vec3(.41,.71,.68)*wake*smoothstep(.72,.9,fract(r*.92-omen*1.27+.16*k));
+ w+=.28*smoothstep(.70,.78,k)*smoothstep(.48,.69,f);
+ return w;
+}
+void main(){
+ float r=length(P.xz);
+
+ if(id==6||id==9){
+   frag=vec4(id==6?C*vec3(.93,.79,.91)+vec3(.00,.08,.02)*sin(clock*4.+2.*P.x):C,id==6?.59:1.);return;
+ }
+ vec3 norm=dot(N,eye)>0.?N:-N;
+ float d=dot(norm,light);
+ float direct=shadowAt(P+norm*.015);
+ if(id==4){frag=vec4(pool(P.xz)*mix(.70,1.,direct),.04);return;}
+ vec2 plane=P.xz-P.y*light.xz/light.y;
+ float dap=brush(plane*1.63+vec2(.19*sin(clock*.87),.15*cos(clock*.94)));
+ float gap=brush(plane*.38+.054*sin(clock*.64));
+ float edge=smoothstep(3.,9.,length(plane+vec2(.4,1.7)));
+ float canopy=dap*.58+gap*.42+.074-edge*.165;
+ float beam=smoothstep(.435,.482,canopy)*.73+smoothstep(.52,.59,canopy)*.27;
+ float scatter=smoothstep(.532,.625,.56*dap+.44*gap)*smoothstep(4.6,6.,r)*(1.-smoothstep(7.7,9.6,r));
+ float illum=beam*direct*(1.-shade*.96);
+ vec3 baseColor=C;
+ float grit=0.;
+ if(id==0||id==8||id==10||id==3){
+   vec3 p=L;
+   vec2 uv=abs(norm.y)>.65?p.xz:abs(norm.x)>.69?p.zy:p.xy;
+   if(id==3)uv*=vec2(2.41,.25);
+   float v=brush(uv*vec2(4.3,7.5)),w=brush(uv*1.85+.78*(v-.5));
+   grit=(bands(v,7.)-.427)*.203+(bands(w,6.)-.413)*.235;
+   if(id!=3){
+     float moss=v*.45+w*.55+.053*norm.y+.044*edge;
+     baseColor=mix(C,vec3(.49,.56,.24),smoothstep(.618,.643,moss)*.72);
+     baseColor=mix(baseColor,vec3(.71,.72,.39),smoothstep(.706,.739,moss)*.61);
+     // Sparse branched fissures following the rock face.
+     grit-=.21*float(abs(n(uv*1.61+.128*v)-.52)<.014 && w<.44);
+     grit+=.24*smoothstep(.69,.778,v);
+   }
+ }else if(id==1||id==2){
+   grit=(bands(brush(L.xz*6.1+L.y),6.)-.42)*.197;
+   d=.31+abs(d)*.61;
+ }
+ vec3 ambient=mix(vec3(.51,.57,.606),vec3(.30,.38,.44),edge);
+ ambient+=.099*norm.y;
+ vec3 sunColor=vec3(.94,.82,.51);
+ float diffuse=.19+.81*max(0.,bands(d+.06,5.));
+ vec3 result=(baseColor+grit)*(ambient+illum*sunColor*diffuse);
+ result+=vec3(.012,.046,.086)*(1.-illum*.86);
+ result*=1.-.20*shade;
+ if(id==5){
+   result=C*(.86+.086*smoothstep(-.25,.35,d)+.101*direct+.056*beam);
+   result-=vec3(.094,.101,.036)*(1.-smoothstep(-.53,-.41,d));
+   result=mix(result,result*vec3(.36,.42,.54),shade);
+ }
+ if(id==8)result+=C*vec3(.10,.207,.25)+vec3(.013,.054,.07)*(1.-norm.y);
+ if(id==7)result+=.154*C;
+ if(id==1 || id==2 || id==0)result+=scatter*vec3(.54,.50,.20)*(id==0?.57:1.07)*(.54+.46*max(0.,norm.y))*(1.-shade*.64);
+ if(id==2)result+=vec3(.32,.35,.038)*P.y*2.45;
+ if(id==1)result+=vec3(.023,.036,.005);
+ float fl=distance(P,vec3(-2.54,1.73,1.56));
+ fl=min(fl,distance(P,vec3(2.54,1.73,-1.56)));
+ result+=vec3(.53,.188,.03)*exp(-fl*fl*2.)*(1.-shade)*(.94+.065*sin(clock*16.));
+ frag=vec4(result,id==5?.31:(id==1||id==2)?.13:0.);
+}
+`
+const quadVS=base+`
+out vec2 uv;void main(){
+ uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+ gl_Position=vec4(2.*uv-1.,0,1);
+}
+`
+const finish=base+noiseGL+`
+in vec2 uv;
+out vec4 frag;
+uniform sampler2D raw,zbuf;
+float z(vec2 p){return texture(zbuf,p).r*60.;}
+void main(){
+ float size=max(1.,1./px.y/730.);
+ vec2 v=uv+px*size*vec2(n(gl_FragCoord.xy*.234)-.5,n(gl_FragCoord.yx*.27)-.5)*1.05;
+ vec4 c=texture(raw,v);
+ float mid=z(v),line=0.,ao=0.,grain=n(gl_FragCoord.xy*.62);
+ vec2 stepUV=px*size*(.72+.64*grain);
+ float threshold=px.y*size*2./scale.y;
+ for(int i=0;i<4;i++){
+   vec2 h=normalize(i==0?vec2(0,1):vec2(1,i-2))*stepUV;
+   float x=z(v+h),y=z(v-h);
+   float jump=abs(2.*mid-x-y)/threshold;
+   line=max(line,smoothstep(2.05,5.3,jump));
+   for(int j=0;j<2;j++){
+     vec2 ofs=h*(j==0?3.51:8.76);
+     float a=mid-z(v+ofs),b=mid-z(v-ofs);
+     ao+=clamp((a+b)*6.,0.,1.)*(1.-smoothstep(.22,.78,max(a,b)));
+   }
+ }
+ vec3 col=c.rgb*(1.-(c.a>.10?.032:.06)*ao);
+ float ink=c.a>.5?.05:c.a>.22?.51:c.a>.085?.153:.637;
+ col=mix(col,vec3(.084,.092,.116),line*ink*(.82+.21*grain));
+ vec3 halo=vec3(0);
+ for(int i=0;i<18;i++){
+   float a=float(i)*2.4+4.*grain;
+   vec4 l=texture(raw,v+vec2(cos(a),sin(a))*px*size*(2.+float(i)*1.45));
+   halo+=l.rgb*max(0.,l.a-.38)*.073;
+ }
+ col+=halo;
+ col+=vec3(.054,.05,.038)*smoothstep(.61,.91,col.r);
+ col*=1.-.23*smoothstep(.38,.74,length(uv-.5));
+ col+=.035*(grain-.5)+.025*(n(gl_FragCoord.xy*.155)-.5);
+ frag=vec4(col,1);
+}
+`

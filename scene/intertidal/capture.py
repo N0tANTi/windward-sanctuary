@@ -1,17 +1,25 @@
 """Render deterministic frames in desktop Edge. All media stays in output/."""
-import argparse,base64,subprocess,time
+import argparse,base64,json,subprocess,time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root=Path(__file__).resolve().parents[2]/'output/intertidal'
+variants=json.loads(Path(__file__).with_name('variants.json').read_text('utf-8'))
+
+def options(cli):
+    group=cli.add_mutually_exclusive_group()
+    for name,(folder,_) in variants.items():
+        group.add_argument('--'+name,action='store_const',const=root.with_name(folder),dest='dest')
+    cli.set_defaults(dest=root)
+
 def main():
     cli=argparse.ArgumentParser()
     cli.add_argument('--film',action='store_true')
     cli.add_argument('--audio',type=Path)
     cli.add_argument('frames',type=int,nargs='*')
-    cli.add_argument('--hermit',action='store_true')
+    options(cli)
     args=cli.parse_args()
-    dest=root.with_name('chaosheng') if args.hermit else root
+    dest=args.dest
     with sync_playwright() as p:
         browser=p.chromium.launch(channel='msedge',args=['--enable-gpu','--use-angle=d3d11'])
         page=browser.new_page(viewport={'width':1440,'height':900},offline=True)

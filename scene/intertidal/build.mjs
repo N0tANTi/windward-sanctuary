@@ -6,12 +6,14 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 const deps = path.resolve(root, '../moonmere_three')
 const require = createRequire(path.join(deps, 'package.json'))
 const args = process.argv.slice(2)
-const hermit = args.includes('--hermit')
+const options = JSON.parse(await readFile(path.join(root, 'variants.json'), 'utf8'))
+const flags = args.filter((a) => a.startsWith('--')).map((a) => a.slice(2))
+if (flags.length > 1 || flags.some((k) => !Object.hasOwn(options, k))) throw Error('Choose one scene')
+const mode = flags[0] || ''
 const audio = args.find((a) => !a.startsWith('--'))
-if (args.some((a) => a.startsWith('--') && a !== '--hermit')) throw Error('Unknown build option')
-const variant = hermit ? 'chaosheng' : 'intertidal'
+const [variant, title] = options[mode] || ['intertidal', 'Intertidal · 岩岸潮池']
 const compiled = await require('esbuild').build({
-  define: { __HERMIT__: String(hermit) },
+  define: { __MODE__: JSON.stringify(mode) },
   entryPoints: [path.join(root, 'scene.js')],
   nodePaths: [path.join(deps, 'node_modules')],
   bundle: true,
@@ -25,7 +27,7 @@ const folder = path.resolve(root, '../../output', variant)
 await mkdir(folder, { recursive: true })
 const sound = audio ? 'data:audio/mp4;base64,' + (await readFile(audio)).toString('base64') : ''
 const html = (await readFile(path.join(root, 'page.html'), 'utf8'))
-  .replace('Intertidal · 岩岸潮池', hermit ? '潮生 · 寄居蟹' : 'Intertidal · 岩岸潮池')
+  .replace('Intertidal · 岩岸潮池', title)
   .replace('AUDIO_URI', sound)
   .replace(
     '/*SCRIPT*/',

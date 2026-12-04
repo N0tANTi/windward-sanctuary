@@ -50,7 +50,13 @@ void main(){
    vec3 solar=normalize(mix(vec3(.515,.316,-.87),vec3(.84,.27,-.48),day));
    float spark=pow(max(dot(reflected,solar),0.),3200.);
    float deep=exp(-dot(pow(abs(at.xz-vec2(-.64,-.58)),vec2(2)),vec2(.54,1.9)))*(1.-smoothstep(.19,.48,at.y));
+   #ifdef CREEK
+   under+=depth*vec3(.0,.034,-.004);
+   #elif defined(PEARL)
+   under+=depth*vec3(.005,.059,.046);
+   #else
    under=mix(under,vec3(.017,.072,.136),.58*deep);
+   #endif
    vec3 wet=mix(under,env,fres)+spark*warm()*(1.-day*.55);
    float bankGlow=band(.835-at.y,.012,.135);
    float chink=smoothstep(.70,.96,n(where.xz*18.));

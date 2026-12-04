@@ -1,17 +1,23 @@
 """Exercise the offline viewer, then benchmark a full warmed-up 21 s cycle."""
-from capture import root, sync_playwright
+from capture import argparse, options, sync_playwright, variants
 from statistics import median
 import sys
 
 def verify():
+    cli=argparse.ArgumentParser()
+    options(cli)
+    cli.add_argument('--bench',action='store_true')
+    args=cli.parse_args()
     with sync_playwright() as p:
         browser=p.chromium.launch(channel='msedge',args=['--enable-gpu','--use-angle=d3d11'])
         page=browser.new_page(viewport={'width':1440,'height':900},offline=True)
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
-        dest=root.with_name('chaosheng') if '--hermit' in sys.argv else root
+        dest=args.dest
         page.goto((dest/(dest.name+'.html')).as_uri())
+        for folder,title in variants.values():
+            if dest.name==folder: assert page.title()==title
         print(page.evaluate('pool.device'),flush=True)
         def seek(f):
             page.locator('input').evaluate("(e,f)=>{e.value=f;e.dispatchEvent(new Event('input'))}",f)
@@ -46,29 +52,30 @@ def verify():
             assert page.evaluate("document.querySelector('audio').paused")
         seek(450)
         assert page.evaluate('()=>{let a=pool.frame(300);pool.draw(16);return a===pool.frame(300)}')
-        if '--hermit' in sys.argv:
-            assert page.title()=='潮生 · 寄居蟹'
-            # Count exposed red shellfish pixels in the macro shot before and
+        if dest.name in ('chaosheng','beiguang','bitan'):
+            # Count red crustacean or luminous pearl pixels in the macro before and
             # after a click. Sample at the same film time to isolate the hit.
-            sample="""()=>{
+            sample="""(pearl)=>{
                 pool.draw(15)
                 const gl=document.querySelector('canvas').getContext('webgl2')
-                const rgb=new Uint8Array(520*330*4)
-                gl.readPixels(530,165,520,330,gl.RGBA,gl.UNSIGNED_BYTE,rgb)
+                const [x,y,w,h]=pearl?[692,268,135,122]:[530,165,520,330]
+                const rgb=new Uint8Array(w*h*4)
+                gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rgb)
                 let n=0
                 for(let i=0;i<rgb.length;i+=4){
-                    if(rgb[i]>90 && rgb[i]>rgb[i+1]*1.84 && rgb[i]>rgb[i+2]*1.8)n++
+                    const r=rgb[i],g=rgb[i+1],b=rgb[i+2]
+                    if(pearl?(r>176 && g>176 && b>200):(r>90 && r>g*1.84 && r>b*1.8))n++
                 }
                 return n
             }"""
-            exposed=page.evaluate(sample)
+            exposed=page.evaluate(sample,dest.name=='beiguang')
             seek(438)
             page.mouse.click(737,422)
-            hidden=page.evaluate(sample)
+            hidden=page.evaluate(sample,dest.name=='beiguang')
             assert exposed>5000 and hidden<exposed*.48,(exposed,hidden)
             seek(450)
-            assert page.evaluate(sample)==exposed
-            print('PASS hermit withdrawal and reset',exposed,hidden,flush=True)
+            assert page.evaluate(sample,dest.name=='beiguang')==exposed
+            print('PASS',dest.name,'click response and reset',exposed,hidden,flush=True)
         print('PASS offline controls, repeat rendering and playback',flush=True)
         if '--bench' in sys.argv:
             page.keyboard.press('r')

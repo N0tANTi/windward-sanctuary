@@ -46,6 +46,38 @@ python scene/intertidal/capture.py --hermit --film --audio output/intertidal/ref
 
 新布局、海星和扇贝见 `chaosheng.js`，螺壳、关节和动作见 `hermit.js`，表面材质见 `marine.js`。鱼群见 `silversides.js`，海藻和贻贝见 `wrack.js`。原版构建和对照命令无需修改。
 
+## 贝光与碧潭
+
+用 `--pearl` 生成《贝光 · 珍珠湾》，用 `--creek` 生成《碧潭 · 溪石》。输出目录分别为 `output/beiguang/`、`output/bitan/`，离线 HTML 和 MP4 的文件名与目录名相同。重建某一版会覆盖该版本的 HTML、指定静帧和成片。先保留需要的旧文件。
+
+```powershell
+foreach ($mode in '--pearl','--creek') {
+    node scene/intertidal/build.mjs $mode output/intertidal/reference.m4a
+    if ($LASTEXITCODE) { throw "构建失败" }
+    python scene/intertidal/verify.py $mode
+    if ($LASTEXITCODE) { throw "离线验证失败" }
+    python scene/intertidal/capture.py $mode --film --audio output/intertidal/reference.m4a 0 60 300 390 410 450 540 575 629
+    if ($LASTEXITCODE) { throw "录制失败" }
+}
+```
+
+无音轨时按照《潮生》的方法省略音频参数。检查中文题字、低机位水面和第 390 到 450 帧的动作。《贝光》的扇贝应当开壳露珠，《碧潭》的溪虾应当走出岩檐。点击附近水面可让扇贝合壳或溪虾后退，约 1.5 秒后恢复。验证脚本在特写区比较点击前后的亮珠或红色虾身像素，并检查拖动时间条能否恢复画面。
+
+四版共用镜头和光照时间轴。两版新地形和点击响应见 `waterscapes.js`，背景和动物见 `corals.js`、`pearl.js`、`autumn.js`、`shrimp.js` 和 `reef-fish.js`。珠光、避障、步足接触和浮叶漂移为近似动画。场景名及输出目录见 `variants.json`。
+
+如需重建本地四格同步片，先生成四支 630 帧成片。以下命令适用于 PowerShell 7，使用《岩岸潮池》的音轨，上排是《岩岸潮池》和《潮生》，下排是《贝光》和《碧潭》。
+
+```powershell
+$d="output/tide-scenes"
+New-Item -ItemType Directory -Force $d | Out-Null
+$filters="[0:v]scale=960:600:flags=lanczos[a];[1:v]scale=960:600:flags=lanczos[b];[2:v]scale=960:600:flags=lanczos[c];[3:v]scale=960:600:flags=lanczos[d];[a][b][c][d]xstack=inputs=4:layout=0_0|960_0|0_600|960_600:shortest=1[v]"
+ffmpeg -y -loglevel error -i output/intertidal/intertidal.mp4 -i output/chaosheng/chaosheng.mp4 `
+  -i output/beiguang/beiguang.mp4 -i output/bitan/bitan.mp4 -filter_complex $filters -map "[v]" -map "0:a:0?" -c:a copy `
+  -c:v libx264 -threads 12 -preset fast -crf 17 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart "$d/working.mp4" &&
+  ffmpeg -v error -xerror -i "$d/working.mp4" -f null - &&
+  Move-Item -Force -LiteralPath "$d/working.mp4" -Destination "$d/four.mp4"
+```
+
 ## 操作与验收
 
 - 双击 `intertidal.html`，移动鼠标显示时间条。空格暂停，左右方向键逐帧查看，R 重播，M 切换声音。默认静音。

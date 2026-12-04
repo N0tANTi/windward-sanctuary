@@ -8,14 +8,14 @@ import { swimmers } from './silversides.js'
 
 const { sin, cos, abs, PI, hypot, exp, max } = Math
 const mix = (a, b, w) => a + (b - a) * w
-export function title(ctx) {
+export function title(ctx, main = '潮生', sub = '岩岸潮池 · 寄居蟹') {
   ctx.fillStyle = '#fcf5e6'
   ctx.font = 'bold 26px "STKaiti", "KaiTi", "SimSun", serif'
   ctx.letterSpacing = '5px'
-  ctx.fillText('潮生', 26, 39)
+  ctx.fillText(main, 26, 39)
   ctx.font = '14px "Microsoft YaHei", sans-serif'
   ctx.letterSpacing = '2.55px'
-  ctx.fillText('岩岸潮池 · 寄居蟹', 27, 63)
+  ctx.fillText(sub, 27, 63)
   ctx.fillStyle = '#b44f37'
   ctx.fillRect(88, 21, 16, 17)
   ctx.shadowBlur = 0

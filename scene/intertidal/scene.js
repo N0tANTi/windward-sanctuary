@@ -10,6 +10,16 @@ import { controls } from './viewer.js'
 
 import { shore, decorate, title } from './chaosheng.js'
 
+import { bay, stream } from './waterscapes.js'
+const custom =
+  __MODE__ === 'pearl'
+    ? bay
+    : __MODE__ === 'creek'
+      ? stream
+      : __MODE__ === 'hermit'
+        ? { shore, decorate }
+        : null
+const shaderFlag = custom ? '\n#define STATIC_BED\n#define ' + __MODE__.toUpperCase() + '\n' : ''
 // Non-uniform cubic Hermite interpolation for the rapid orbit at frames 480–510.
 export function pose(t) {
   const f = Math.min(629, t * 30)
@@ -45,7 +55,7 @@ function start() {
   const lamp = new T.OrthographicCamera(-5, 5, 5, -5, 0.05, 20)
   const color = new T.WebGLRenderTarget(1, 1, { samples: 4, depthTexture: new T.DepthTexture(1, 1) })
   const composed = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
-  const land = terrain(__HERMIT__ ? shore : undefined),
+  const land = terrain(custom?.shore),
     random = rng(417)
   const noise = new T.DataTexture(
     Uint8Array.from({ length: 256 ** 2 * 4 }, () => random() * 256),
@@ -63,7 +73,7 @@ function start() {
   ctx.shadowColor = '#000b'
   ctx.shadowBlur = 6
   ctx.fillStyle = '#eef4f5'
-  if (__HERMIT__) title(ctx)
+  if (custom) title(ctx, custom.main, custom.sub)
   else {
     ctx.font = 'bold 14px Arial'
     ctx.letterSpacing = '2.3px'
@@ -110,15 +120,12 @@ function start() {
   }
   const terrainMesh = new T.Mesh(
     new T.PlaneGeometry(14, 10, 466, 333),
-    mat(
-      (__HERMIT__ ? '\n#define HERMIT\n' : '') + groundV,
-      (__HERMIT__ ? '\n#define HERMIT\n' : '') + groundF
-    )
+    mat(shaderFlag + groundV, shaderFlag + groundF)
   )
   terrainMesh.frustumCulled = false
   world.add(terrainMesh)
-  const plants = __HERMIT__ ? decorate(world, mat, land, hits) : populate(world, mat, land),
-    fish = __HERMIT__ ? null : details(world, mat, land),
+  const plants = custom ? custom.decorate(world, mat, land, hits) : populate(world, mat, land),
+    fish = custom ? null : details(world, mat, land),
     events = splash(world, mat)
   const casters = []
   world.traverse((mesh) => {
@@ -136,7 +143,7 @@ function start() {
   lightMesh.material.blending = T.AdditiveBlending
   lightMesh.material.depthTest = false
   const screen = new T.PlaneGeometry(2, 2)
-  const surface = new T.Mesh(screen, mat(quad, water)),
+  const surface = new T.Mesh(screen, mat(quad, shaderFlag + water)),
     out = new T.Mesh(screen, mat(quad, finish))
   function draw(t, free = null) {
     const [x, z, d, az, el] = free || pose(t)
@@ -155,7 +162,7 @@ function start() {
     U.t.value = t
     U.macro.value = macro
     U.low.value = low
-    U.focus.value = d - 0.22 * macro - (__HERMIT__ ? 2.63 : 2.13) * low
+    U.focus.value = d - 0.22 * macro - (custom ? 2.63 : 2.13) * low
     U.day.value = ease(17.1, 17.62, t) * (1 - ease(18.42, 18.73, t))
     U.dusk.value = ease(18.37, 18.83, t)
     U.line.value = free ? 0 : 1 - ease(0.61, 1.55, t)

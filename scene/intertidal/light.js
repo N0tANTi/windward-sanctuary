@@ -74,7 +74,7 @@ export const vertex = common.slice(0, common.indexOf('float grid'))
 export const groundV = `
 varying vec3 P,N;varying vec4 field;
 float level(vec2 p,vec4 b){
- #ifdef HERMIT
+ #ifdef STATIC_BED
  return b.x;
  #else
  vec2 z=p-vec2(.70,.91);
@@ -102,7 +102,7 @@ void main(){
  N=normalize(vec3(level(p-x,bed(p-x))-level(p+x,bed(p+x)),.05,level(p-z,bed(p-z))-level(p+z,bed(p+z))));
  P=vec3(p.x,level(p,field),p.y);
  if(line>0.){
-   #ifdef HERMIT
+   #ifdef STATIC_BED
    field.a=.62*field.a+.092*field.x;
    #else
    vec2 w=p+.073*(vec2(n(2.*p),n(2.*p-17.))-.5);
@@ -140,7 +140,7 @@ void main(){
  float above=smoothstep(.77,.91,P.y);
  float dark=mix(.36,1.,smoothstep(-.63,.07,P.y));
  vec3 caustic=glow(P)*(.32+.68*sh);
- #ifndef HERMIT
+ #ifndef STATIC_BED
  vec2 cp=P.xz-vec2(1.13,1.5);
  float rim=length(cp*vec2(1,1.08))+.033*sin(9.*cp.x+t*4.);
  float rimLight=band(rim-.442,.00,.121)*smoothstep(8.,8.7,t)*(1.-smoothstep(10.2,10.83,t));
@@ -188,6 +188,18 @@ void main(){
  stone*=1.-.54*exp(-dot(P.xz-vec2(-1.41,1.89),P.xz-vec2(-1.41,1.89))*4.);
  stone=mix(stone,vec3(.022,.07,.121)+.16*stone,low*(1.-day)*smoothstep(.78,1.25,P.y)*(1.-smoothstep(-1.2,1.5,P.x))*.88);
  vec3 col=mix(stone*dark,sand,s)*ao+cool()*(1.-s*.57);
+ #ifdef CREEK
+ float cover=smoothstep(.28,.58,fb(p*4.)+.096*r+.252*norm.y-.122);
+ float exposed=smoothstep(-.34,.39,P.y);
+ vec3 verdure=mix(vec3(.031,.149,.093),vec3(.53,.647,.181),smoothstep(.25,.86,.58*f+.45*r+.19*fine));
+ verdure*=.29+.89*light+.32*day+.48*caustic;
+ col=mix(col,verdure*ao+cool()*.38,cover*(.197+.8*exposed)*(1.-s));
+ #endif
+ #ifdef PEARL
+ col+=s*vec3(.037,.061,.073)*grain;
+ float crust=smoothstep(.56,.74,fb(p*17.)+.052*r);
+ col+=crust*vec3(.181,.024,.06)*(1.-s)*smoothstep(-.5,.27,P.y)*(1.-above)*ao;
+ #endif
  if(line>0.){
   float b=field.a;
   float contour=grid(b*20.,.91);

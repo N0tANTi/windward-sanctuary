@@ -1,4 +1,4 @@
-"""Exercise the offline viewer, then benchmark a full warmed-up 21 s cycle."""
+"""Exercise the offline viewer and optionally benchmark a full cycle."""
 from capture import argparse, options, sync_playwright, variants
 from statistics import median
 import sys
@@ -16,8 +16,13 @@ def verify():
         page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
         dest=args.dest
         page.goto((dest/(dest.name+'.html')).as_uri())
-        for folder,title in variants.values():
-            if dest.name==folder: assert page.title()==title
+        seconds=21
+        for folder,title,*extra in variants.values():
+            if dest.name==folder:
+                assert page.title()==title
+                seconds=extra[0] if extra else 21
+        last=seconds*30-1
+        assert page.evaluate("Number(document.querySelector('input').max)")==last
         print(page.evaluate('pool.device'),flush=True)
         def seek(f):
             page.locator('input').evaluate("(e,f)=>{e.value=f;e.dispatchEvent(new Event('input'))}",f)
@@ -44,15 +49,26 @@ def verify():
         if not page.locator('#audioBtn').evaluate('e=>e.hidden'):
             page.keyboard.press('m')
             page.wait_for_function("!document.querySelector('audio').paused")
-            seek(610)
+            assert abs(page.evaluate("document.querySelector('audio').duration")-seconds)<0.1
+            seek(last-19)
             page.keyboard.press('Space')
             page.wait_for_timeout(1400)
             assert int(page.locator('input').input_value())<100
             page.keyboard.press('m')
             assert page.evaluate("document.querySelector('audio').paused")
+        seek(last)
+        page.keyboard.press('ArrowRight')
+        assert int(page.locator('input').input_value())==last
+        if seconds==30:
+            assert page.evaluate("""()=>{
+                const p=pool.pose
+                return p(19)[2]<.7*p(15)[2] && p(23)[4]<.29 && p(29.9)[4]>.7 &&
+                    pool.frame(630)!==pool.frame(899)
+            }""")
         seek(450)
         assert page.evaluate('()=>{let a=pool.frame(300);pool.draw(16);return a===pool.frame(300)}')
-        if dest.name in ('chaosheng','beiguang','bitan'):
+        if dest.name in ('chaosheng','beiguang','beiguang30','bitan'):
+            pearl=dest.name in ('beiguang','beiguang30')
             # Count red crustacean or luminous pearl pixels in the macro before and
             # after a click. Sample at the same film time to isolate the hit.
             sample="""(pearl)=>{
@@ -68,13 +84,13 @@ def verify():
                 }
                 return n
             }"""
-            exposed=page.evaluate(sample,dest.name=='beiguang')
+            exposed=page.evaluate(sample,pearl)
             seek(438)
             page.mouse.click(737,422)
-            hidden=page.evaluate(sample,dest.name=='beiguang')
+            hidden=page.evaluate(sample,pearl)
             assert exposed>5000 and hidden<exposed*.48,(exposed,hidden)
             seek(450)
-            assert page.evaluate(sample,dest.name=='beiguang')==exposed
+            assert page.evaluate(sample,pearl)==exposed
             print('PASS',dest.name,'click response and reset',exposed,hidden,flush=True)
         print('PASS offline controls, repeat rendering and playback',flush=True)
         if '--bench' in sys.argv:
@@ -83,7 +99,7 @@ def verify():
               let ticks=[];
               function step(now){
                 ticks.push(now);
-                if(now-ticks[0]>=21000)resolve(ticks);
+                if(now-ticks[0]>=(pool.seconds??21)*1000)resolve(ticks);
                 else requestAnimationFrame(step);
               }
               requestAnimationFrame(step);
@@ -95,7 +111,7 @@ def verify():
             elapsed=page.evaluate("""()=>{
               const gl=document.querySelector('canvas').getContext('webgl2'),p=new Uint8Array(4)
               const dt=[]
-              for(let i=-15;i<210;i++){
+              for(let i=-15;i<(pool.seconds??21)*10;i++){
                 let a=performance.now()
                 pool.draw(Math.abs(i)/10)
                 gl.readPixels(640,400,1,1,gl.RGBA,gl.UNSIGNED_BYTE,p)

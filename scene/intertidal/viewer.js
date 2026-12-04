@@ -5,6 +5,8 @@ export function controls(draw, resize, pose, height, hit) {
     seek = el('input'),
     audio = el('audio')
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+  const last = __SECONDS__ * 30 - 1
+  seek.max = last
   let t = 0,
     playing = true,
     sound = false,
@@ -86,7 +88,7 @@ export function controls(draw, resize, pose, height, hit) {
       el(id).click()
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      seek.value = clamp(Math.round(t * 30) + (e.key === 'ArrowLeft' ? -1 : 1), 0, 629)
+      seek.value = clamp(Math.round(t * 30) + (e.key === 'ArrowLeft' ? -1 : 1), 0, last)
       seek.oninput()
     }
   }
@@ -146,7 +148,7 @@ export function controls(draw, resize, pose, height, hit) {
     if (previous && playing) {
       if (sound && !audio.paused) t = audio.currentTime
       else t += Math.min(0.1, (now - previous) * 0.001)
-      if (t >= 21 || (sound && audio.ended)) {
+      if (t >= __SECONDS__ || (sound && audio.ended)) {
         hit()
         t = 0
         sync()
@@ -156,8 +158,8 @@ export function controls(draw, resize, pose, height, hit) {
     if (dirty || playing) {
       draw(t, free)
       dirty = false
-      seek.value = Math.min(629, Math.round(t * 30))
-      el('time').textContent = t.toFixed(2) + ' / 21'
+      seek.value = Math.min(last, Math.round(t * 30))
+      el('time').textContent = t.toFixed(2) + ' / ' + __SECONDS__
     }
     requestAnimationFrame(tick)
   }

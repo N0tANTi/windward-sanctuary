@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { track, focal } from './staging.js'
+import { track as original, focal } from './staging.js'
+import { extendedBay, bayTrack, bayLighting } from './bay-cut.js'
 import { terrain, rng, ease } from './land.js'
 import { common, vertex, photonV, photonF, groundV, groundF } from './light.js'
 import { populate } from './life.js'
@@ -20,9 +21,10 @@ const custom =
         ? { shore, decorate }
         : null
 const shaderFlag = custom ? '\n#define STATIC_BED\n#define ' + __MODE__.toUpperCase() + '\n' : ''
-// Non-uniform cubic Hermite interpolation for the rapid orbit at frames 480–510.
+const track = extendedBay ? bayTrack(original) : original
+// Interpolate timed camera marks with non-uniform cubic Hermite splines.
 export function pose(t) {
-  const f = Math.min(629, t * 30)
+  const f = Math.min(track[track.length - 1][0], t * 30)
   let j = 1
   while (track[j][0] < f) j++
   const a = track[j - 1],
@@ -163,8 +165,11 @@ function start() {
     U.macro.value = macro
     U.low.value = low
     U.focus.value = d - 0.22 * macro - (custom ? 2.63 : 2.13) * low
-    U.day.value = ease(17.1, 17.62, t) * (1 - ease(18.42, 18.73, t))
-    U.dusk.value = ease(18.37, 18.83, t)
+    if (extendedBay) bayLighting(t, U)
+    else {
+      U.day.value = ease(17.1, 17.62, t) * (1 - ease(18.42, 18.73, t))
+      U.dusk.value = ease(18.37, 18.83, t)
+    }
     U.line.value = free ? 0 : 1 - ease(0.61, 1.55, t)
     plants(t, U.line.value, hits[5])
     fish?.(t)
@@ -205,6 +210,7 @@ function start() {
     draw,
     resize,
     pose,
+    seconds: __SECONDS__,
     device: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'WebGL 2',
     frame(i) {
       draw(i / 30)

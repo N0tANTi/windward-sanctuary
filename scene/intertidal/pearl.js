@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { patch, marineV } from './marine.js'
 import { ease, rng } from './land.js'
+import { extendedBay } from './bay-cut.js'
 const { cos, sin, PI } = Math
 
 const surface = `
@@ -55,6 +56,16 @@ void main(){
     }
     color+=.43*gloss+.13*grazing;
  }
+ #ifdef PEARL_CLOSEUP
+ // A single crest of light travels across both the nacre and the pearl.
+ if(layer==0. || layer==2.){
+   float x=P.x+.903-.36*(P.z-1.234)-.23*P.y;
+   float crest=x+.063*sin(P.z*9.+2.1*t)+.014*cloud-(t-18.45)*.481;
+   float edge=exp(-pow(abs(crest)*32.,2.));
+   float scatter=exp(-abs(crest)*12.);
+   color+=openAngle*vec3(1.,.848,.513)*(.117*edge+.06*scatter)*(.53+.52*fill+.42*gloss);
+ }
+ #endif
  gl_FragColor=vec4(mix(color,ink(st),line),1);
 }`
 
@@ -80,8 +91,9 @@ export function pearl(world, mat) {
   world.add(root)
   root.add(lid, bottom)
   const openAngle = { value: 0 }
+  const shader = extendedBay ? '\n#define PEARL_CLOSEUP\n' + surface : surface
   const paints = Array.from({ length: 5 }, (_, k) =>
-    mat(marineV, surface, { layer: { value: k }, openAngle })
+    mat(marineV, shader, { layer: { value: k }, openAngle })
   )
   const pieces = [
     [patch(240, 46, (a, b) => shape(a, b, 1)), 1],
@@ -113,7 +125,8 @@ export function pearl(world, mat) {
   })
   return (t, duck) => {
     const small = 0.077 + 0.037 * sin(t * 1.76)
-    const full = ease(12.78, 14.72, t) * (1 - ease(19.46, 20.92, t))
+    const close = extendedBay ? ease(27.4, 29.42, t) : ease(19.46, 20.92, t)
+    const full = ease(12.78, 14.72, t) * (1 - close)
     const gap = small * (1 - ease(6.34, 7.08, t)) + (1 - 0.028 * cos(t * 3.39)) * full
     const opening = gap * (1 - duck)
     lid.rotation.x = -1.346 * opening

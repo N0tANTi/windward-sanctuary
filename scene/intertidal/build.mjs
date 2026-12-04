@@ -11,9 +11,9 @@ const flags = args.filter((a) => a.startsWith('--')).map((a) => a.slice(2))
 if (flags.length > 1 || flags.some((k) => !Object.hasOwn(options, k))) throw Error('Choose one scene')
 const mode = flags[0] || ''
 const audio = args.find((a) => !a.startsWith('--'))
-const [variant, title] = options[mode] || ['intertidal', 'Intertidal · 岩岸潮池']
+const [variant, title, seconds = 21, scene = mode] = options[mode] || ['intertidal', 'Intertidal · 岩岸潮池']
 const compiled = await require('esbuild').build({
-  define: { __MODE__: JSON.stringify(mode) },
+  define: { __MODE__: JSON.stringify(scene), __SECONDS__: String(seconds) },
   entryPoints: [path.join(root, 'scene.js')],
   nodePaths: [path.join(deps, 'node_modules')],
   bundle: true,

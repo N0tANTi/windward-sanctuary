@@ -25,9 +25,9 @@ def verify(path,w,h):
     return hashlib.sha256(packet).hexdigest()
 
 
-def sound():
-    rate,a=wavfile.read(SCORE)
-    b=sp.check_output(FF+['-i',MASTER,'-vn','-f','f32le','-'])
+def sound(dest):
+    rate,a=wavfile.read(dest/SCORE.name)
+    b=sp.check_output(FF+['-i',dest/MASTER.name,'-vn','-f','f32le','-'])
     raw=a.astype(float).mean(axis=1)
     dec=np.frombuffer(b,'<f4').reshape(-1,2).mean(axis=1)
     assert len(a)==rate*N//FPS
@@ -41,32 +41,41 @@ def sound():
         assert abs(lag)<=4 and rho>.98
 
 
-def proof():
-    buf=sp.check_output(FF+['-i',PREVIEW,'-an','-vf','scale=128:128',
+def proof(dest,folio=False):
+    cuts=CUTS
+    picks=[31,217,63,245,399,190,311,345,358]
+    if folio:
+        from folio import CUTS as cuts
+        assert [i for i in cuts if 202<=i<=304]==list(range(202,305,3))
+        picks=[26,207,339,202,404,275,90,357,262]
+    buf=sp.check_output(FF+['-i',dest/PREVIEW.name,'-an','-vf','scale=128:128',
                             '-f','rawvideo','-pix_fmt','rgb24','-'])
     frames=np.frombuffer(buf,'u1').reshape(N,128,128,3).astype('i2')
     changes=np.abs(np.diff(frames,axis=0)).mean((1,2,3))
-    print('minimum visual cut difference',min(changes[i-1] for i in CUTS[1:]))
-    assert all(changes[i-1]>6 for i in CUTS[1:])
+    print('minimum visual cut difference',min(changes[i-1] for i in cuts[1:]))
+    assert all(changes[i-1]>6 for i in cuts[1:])
     for a,b in ((24,29),(63,75),(330,344),(355,374),(383,388)):
         assert np.abs(frames[b]-frames[a]).mean()>2
-    picks=[31,217,63,245,399,190,311,345,358]
     select='+'.join(f'eq(n\\,{i})' for i in picks)
-    buf=sp.check_output(FF+['-i',MASTER,'-an','-vf',f'select={select},scale=540:540',
+    buf=sp.check_output(FF+['-i',dest/MASTER.name,'-an','-vf',f'select={select},scale=540:540',
                             '-fps_mode','passthrough','-f','rawvideo','-pix_fmt','rgb24','-'])
     shots=np.frombuffer(buf,'u1').reshape(9,540,540,3)
     out=Image.new('RGB',(1620,1620))
     for i,idx in enumerate(picks):
         out.paste(Image.fromarray(shots[sorted(picks).index(idx)]),(540*(i%3),540*(i//3)))
-    out.save(OUT/'poster.jpg',quality=94)
+    out.save(dest/'poster.jpg',quality=94)
 
 
 if __name__=='__main__':
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--compare',action='store_true')
+    ap.add_argument('--folio',action='store_true')
+    ap.add_argument('--editions',action='store_true')
     args=ap.parse_args()
-    digests=[verify(MASTER,2160,2160),verify(PREVIEW,1080,1080)]
-    if args.compare:digests.append(verify(OUT/'compare.mp4',1728,864))
+    dest=OUT/'folio' if args.folio else OUT
+    digests=[verify(dest/MASTER.name,2160,2160),verify(dest/PREVIEW.name,1080,1080)]
+    if args.compare:digests.append(verify(dest/'compare.mp4',1728,864))
+    if args.editions:digests.append(verify(dest/'editions.mp4',1728,864))
     assert len(set(digests))==1
-    sound()
-    proof()
+    sound(dest)
+    proof(dest,args.folio)

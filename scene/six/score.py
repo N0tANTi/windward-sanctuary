@@ -22,7 +22,7 @@ def ramp(x):
     return t*t*(3-2*t)
 
 
-def compose(path):
+def compose(path,cuts=CUTS):
     rng=np.random.default_rng(85)
     frames=SR*N//FPS
     dry=np.zeros((2,frames))
@@ -97,12 +97,14 @@ def compose(path):
     brush(69,108,.82,.031)
     key(102,69,.108,.37,True,.28,True)
     # Each cut has a short page scrape, creak and plucked attack.
-    for i,at in enumerate(CUTS[1:]):
+    for i,at in enumerate(cuts[1:]):
         if at>=304:break
         t=clock(.178)
         z=noise(t,1500,10700)*np.exp(-t*62)+.54*noise(t,550,2770)*np.exp(-t*32)
         z+=.72*np.sin(TAU*t*(1220+270*math.sin(i)))*np.exp(-t*98)
-        add(at,z*ramp(t/.0009),.047 if i<9 else .031,.45*math.sin(i*2.7),.11)
+        quick=cuts[i+1]-cuts[i]<=3
+        volume=(.019 if i%2 else .028) if quick else .047 if i<9 else .031
+        add(at,z*ramp(t/.0009),volume,.45*math.sin(i*2.7),.11)
         if at<134:brush(at-2.4,at+6,.25,.019)
     for at,n,vol in [(102,35,.49),(166,31,.36),(214,38,.37),(256,33,.38),
                      (304,35,.56),(384,38,.62),(444,33,.31)]:
@@ -112,7 +114,10 @@ def compose(path):
         strings(a,b,ch,.019 if a<200 else .023,.8,.22 if a==245 else .78)
     tune=[59,66,69,74,76,78,83,78, 67,71,74,78,81,78,76,
           74,66,69,73,76,78,81, 76,69,74,76,81,85,88,85,81,88]
-    for i,at in enumerate(f for f in CUTS if 102<=f<304):
+    # Retain the melodic rhythm at the faster page rate. The extra cuts
+    # get quiet scrapes between notes instead of doubling the melody.
+    for i,beat in enumerate(f for f in CUTS if 102<=f<304):
+        at=min(cuts,key=lambda f:abs(f-beat))
         note=tune[i%len(tune)]
         key(at,note,.094 if i%3 else .14,.27,i%4==1,.44*math.sin(i*1.2))
         key(at+.48,note-12,.066,.29,False,-.36*math.sin(i*1.2))

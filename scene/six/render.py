@@ -51,6 +51,13 @@ def grain():
 
 
 class Renderer:
+    shots=SHOTS
+    cuts=CUTS
+    camera=staticmethod(camera)
+    animate=staticmethod(animate)
+    finish_shader='finish.frag'
+    labels=dict(garden='stems',leaves='stems',bloom='stems',flight='')
+
     def __init__(self,size):
         self.ctx=g=gl.create_standalone_context()
         print(g.info['GL_RENDERER'],flush=True)
@@ -58,7 +65,7 @@ class Renderer:
         self.page=g.program(vertex_shader=FULL,fragment_shader=read('page.frag'))
         self.obj=g.program(vertex_shader=read('object.vert'),fragment_shader=OBJ)
         self.add=g.program(vertex_shader=FULL,fragment_shader=ADD)
-        self.finish=g.program(vertex_shader=FULL,fragment_shader=read('finish.frag'))
+        self.finish=g.program(vertex_shader=FULL,fragment_shader=read(self.finish_shader))
         self.full={p:g.vertex_array(p,[]) for p in [self.page,self.add,self.finish]}
         self.mesh=[self.grid(1),self.grid(24),self.grid(12)]
         self.page['field']=1
@@ -114,7 +121,7 @@ class Renderer:
         self.mesh[kind].render()
 
     def layer(self,shot,j):
-        loc,z,a=camera(shot,j)
+        loc,z,a=self.camera(shot,j)
         self.cx,self.cy=loc
         self.rad=710/z
         for p in [self.page,self.obj]:
@@ -122,8 +129,8 @@ class Renderer:
             p['zoom']=z
             p['theta']=a
         item=shot[2]
-        label='stems' if item in ['garden','leaves','bloom'] else item
-        plate=label not in ['', 'flight']
+        label=self.labels.get(item,item)
+        plate=bool(label)
         if plate:self.art(label)
         self.page['printed']=plate
         self.page['style']=shot[1]
@@ -132,10 +139,10 @@ class Renderer:
         self.full[self.page].render(vertices=3)
         self.ctx.enable(gl.BLEND)
         self.ctx.blend_func=gl.ONE,gl.ONE_MINUS_SRC_ALPHA
-        animate(self.draw,shot,j)
+        self.animate(self.draw,shot,j)
 
     def frame(self,i,proof=False):
-        shot=SHOTS[bisect_right(CUTS,i)-1]
+        shot=self.shots[bisect_right(self.cuts,i)-1]
         single,acc,dest=self.targets
         # Sample the shutter only within a shot. The previous page never ghosts.
         n=1 if proof else (10 if 370<=i<401 or i<16 or i>=486 else
@@ -152,9 +159,9 @@ class Renderer:
             self.full[self.add].render(vertices=3)
         dest.use()
         self.ctx.disable(gl.BLEND)
-        self.finish['zoom']=camera(shot,i)[1]
+        self.finish['zoom']=self.camera(shot,i)[1]
         self.finish['soft']=.007*smooth((i-377)/6)*(1-smooth((i-384)/7))
-        self.finish['cover']=float(shot[1]==3)
+        self.finish['cover']=float(shot[2]=='title')
         self.finish['idx']=i
         acc.color_attachments[0].use(0)
         self.full[self.finish].render(vertices=3)

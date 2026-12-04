@@ -15,17 +15,20 @@ ENC=['-pix_fmt','yuv420p','-c:v','libx264','-preset','medium','-threads','10',
      '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709']
 
 
-def render(size,still):
+def render(size,still,dest=OUT,folio=False):
     from render import Renderer
-    g=Renderer(size)
+    if folio:
+        from folio import Folio
+        g=Folio(size)
+    else:g=Renderer(size)
     if still:
         for i in still:
             if not 0<=i<N:raise ValueError(i)
-            Image.frombytes('RGB',(size,size),g.frame(i)).save(OUT/f'frame{i:03d}.png')
+            Image.frombytes('RGB',(size,size),g.frame(i)).save(dest/f'frame{i:03d}.png')
         return
     cmd=FF+['-f','rawvideo','-pixel_format','rgb24','-video_size',f'{size}x{size}',
             '-framerate',str(FPS),'-i','pipe:0','-vf','scale=out_color_matrix=bt709',
-            *ENC,'-crf','15',str(RAW)]
+            *ENC,'-crf','15',str(dest/RAW.name)]
     with sp.Popen(cmd,stdin=sp.PIPE) as proc:
         for i in range(N):
             proc.stdin.write(g.frame(i))
@@ -34,22 +37,29 @@ def render(size,still):
         if proc.wait():raise RuntimeError('Video encoding failed')
 
 
-def mux():
+def mux(dest=OUT,folio=False):
     from score import compose
-    compose(SCORE)
-    sp.run(FF+['-i',RAW,'-i',SCORE,'-c:v','copy','-c:a','aac','-b:a','320k',
-               '-movflags','faststart',MASTER],check=True)
-    sp.run(FF+['-i',MASTER,'-vf','scale=1080:1080:flags=lanczos',*ENC,'-crf','21',
+    music=dest/SCORE.name
+    movie=dest/MASTER.name
+    if folio:
+        from folio import CUTS
+        compose(music,CUTS)
+    else:compose(music)
+    sp.run(FF+['-i',dest/RAW.name,'-i',music,'-c:v','copy','-c:a','aac','-b:a','320k',
+               '-movflags','faststart',movie],check=True)
+    sp.run(FF+['-i',movie,'-vf','scale=1080:1080:flags=lanczos',*ENC,'-crf','21',
                '-maxrate','7M','-bufsize','10M',
-               '-c:a','copy','-movflags','faststart',PREVIEW],check=True)
+               '-c:a','copy','-movflags','faststart',dest/PREVIEW.name],check=True)
 
 
-def compare(ref):
+def compare(ref,dest=OUT,left_v1=False):
     # The source is two frames shorter. Keep the first frame aligned.
-    graph=('[0:v]scale=864:864:flags=lanczos,setsar=1,tpad=stop_mode=clone:stop=2[l];'
+    pad=0 if left_v1 else 2
+    name='editions.mp4' if left_v1 else 'compare.mp4'
+    graph=(f'[0:v]scale=864:864:flags=lanczos,setsar=1,tpad=stop_mode=clone:stop={pad}[l];'
            '[1:v]scale=864:864:flags=lanczos,setsar=1[r];[l][r]hstack[v]')
-    sp.run(FF+['-i',ref,'-i',MASTER,'-filter_complex',graph,'-map','[v]','-map','1:a',
-               *ENC,'-crf','21','-c:a','copy','-movflags','faststart',OUT/'compare.mp4'],check=True)
+    sp.run(FF+['-i',ref,'-i',dest/MASTER.name,'-filter_complex',graph,'-map','[v]','-map','1:a',
+               *ENC,'-crf','21','-c:a','copy','-movflags','faststart',dest/name],check=True)
 
 
 if __name__=='__main__':
@@ -59,11 +69,17 @@ if __name__=='__main__':
     choices.add_argument('--mux',action='store_true')
     choices.add_argument('--still',type=int,nargs='+')
     choices.add_argument('--compare',type=Path)
+    choices.add_argument('--editions',action='store_true',help='Compare v1 against --folio')
+    ap.add_argument('--folio',action='store_true',help='Second cut, in a separate directory')
     ap.add_argument('--size',type=int,default=2160)
     args=ap.parse_args()
-    OUT.mkdir(parents=True,exist_ok=True)
+    dest=OUT/'folio' if args.folio else OUT
+    dest.mkdir(parents=True,exist_ok=True)
     if args.compare:
-        compare(args.compare)
+        compare(args.compare,dest)
+    elif args.editions:
+        if not args.folio:ap.error('--editions requires --folio')
+        compare(MASTER,dest,True)
     else:
-        if not args.mux:render(args.size,args.still)
-        if not (args.picture or args.still):mux()
+        if not args.mux:render(args.size,args.still,dest,args.folio)
+        if not (args.picture or args.still):mux(dest,args.folio)

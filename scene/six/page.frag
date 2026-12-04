@@ -97,6 +97,7 @@ vec3 page(vec2 p){
     float f=fb(p/87.);
     vec2 du=texture(field,p*.001).rg;
     float d=du.x;
+    if(style==19)return vec3(.806,.409,.31)+.036*f;
     if(style==1)return atlas(p,d,f);
     if(style==2)return vec3(.083,.28,.52)+.11*f+.04*noise(p/4.);
     if(style==3)return vec3(.112,.295,.65)+.024*f; // cloth cover

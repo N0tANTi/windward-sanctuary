@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《留灯》使用 `scene/light/`，与《CHANGE》共用画笔、后期着色器和播放器。按 `docs/runbooks/light.md` 验证本地成片，改共用代码时复验《CHANGE》。产物只保存在 `output/light/`。
+
 - 《CHANGE》使用 `scene/change/`，按 `docs/runbooks/change.md` 验证离线 Edge 与成片。原片、音轨、含音轨的 HTML、抽帧、成片与对照仅存本机，不提交或部署。
 
 - 《岩岸潮池》使用 `scene/intertidal/`，按 `docs/runbooks/intertidal.md` 验证离线 Edge 与成片。参考原片、音轨、抽帧、含音轨的 HTML、成片和同步对照仅存本机，不提交或部署。

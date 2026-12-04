@@ -1,4 +1,4 @@
-const W=640,H=480,N=489,FPS=24000/1001,TAU=Math.PI*2
+const W=640,H=480,N=window.story?.count ?? 489,FPS=24000/1001,TAU=Math.PI*2
 const paper='#ececeb',dark='#141314',black='#201617',red='#dc1819',white='#fff6ed'
 const screenCanvas=document.querySelector('#screen'), art=document.createElement('canvas')
 const ctx=art.getContext('2d',{alpha:false}),icons=makeIcons()

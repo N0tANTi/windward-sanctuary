@@ -19,7 +19,7 @@ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
 for(let k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE)
 const uniforms=['frame','focus','edge','rough'].map(n=>gl.getUniformLocation(program,n))
-const cuts=[
+const cuts=window.story?.cuts ?? [
  [0,opening],[48,change],[93,profile],[152,ring],[200,camera],
  [220,ring],[237,book],[253,ring],[265,music],[285,ring],[302,scatter],
  [332,hand],[382,love],[414,finale]
@@ -50,11 +50,12 @@ window.film={size,frame(i){
 if(location.hash!=='#export'){
  const q=id=>document.getElementById(id)
  const sound=q('audio'),play=q('play'),seek=q('seek')
+ seek.max=N-1
  const hasAudio=sound.hasAttribute('src')
  let playing=false,base=0
  q('mute').hidden=!hasAudio
  function display(i){
-  paint(i);seek.value=f;q('counter').textContent=String(f+1).padStart(3,'0')+' / 489'
+  paint(i);seek.value=f;q('counter').textContent=String(f+1).padStart(3,'0')+' / '+N
  }
  function jump(i){
   display(i);base=performance.now()-f*1000/FPS

@@ -28,8 +28,13 @@ void main(){
  float cloud=noise(p*.012)+.38*noise(p*.032)+.19*noise(p*.14);
  float grain=(hash(floor(p*4.5)+off)-.5)*.84+fibre*.81;
  p+=vec2(fibre,noise(p*.71+off))*rough*2.;
+#ifdef LIGHT
+ bool face=(frame>=93.&&frame<152.&&p.x>288.)||(frame>=410.&&frame<463.&&p.x<355.);
+ bool wrist=frame>=339.&&frame<396.&&p.y>206.;
+#else
  bool face=frame>=93.&&frame<152.&&p.x>293.;
  bool wrist=frame>=332.&&frame<382.&&p.x>223.&&p.x<417.;
+#endif
  if(face||wrist){
    vec2 q=p*.07+vec2(frame*.13,0.);
    float hair=face ? 1.-smoothstep(131.,205.,p.y) : 0.;
@@ -45,12 +50,14 @@ void main(){
    c+=hot*(noise(q)+noise(q*2.3)*.34)*vec3(.036,.054,.034);
  }
  // Violet-to-yellow false colour as the wrist turns into the light.
+#ifndef LIGHT
  if(frame>=332.&&frame<382.){
     float heat=smoothstep(332.,342.,frame),cold=smoothstep(370.,382.,frame);
     vec3 dawn=vec3(c.g*.9,c.b*.18,.31-c.g*.19);
     c=mix(c,dawn,hot*(1.-heat));
     c=mix(c,vec3(.59,.49,.44)+c.g*.15,hot*cold*.82);
  }
+#endif
  float l=dot(c,vec3(.3,.6,.1));
  float v=smoothstep(.21,.8,length(uv-vec2(.53,.42)));
  c*=1.-edge*v;

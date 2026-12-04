@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《wildtype》使用 `scene/wildtype/`，按 `docs/runbooks/wildtype.md` 验证花冠运动、配乐和成片。图像只作风格参考，不用 ImageGen 或图片裁片。媒体和生成数据仅存本机 `output/wildtype/`。
+
 - 《echo》使用 `scene/echo/`，按 `docs/runbooks/echo.md` 验证离线播放器、换场点与成片。参考视频、Koloto《Cedar Shed》、剪接音轨、音乐特征数据、播放器和所有渲染产物仅存本机。
 
 - 《BLINK》使用 `scene/cedar/`，按 `docs/runbooks/blink.md` 验证踩点、离线 Edge 和成片。用户提供的 Koloto《Cedar Shed》音源、选段、特征数据、含音乐的 HTML、截图与成片仅留本机，不提交或部署。

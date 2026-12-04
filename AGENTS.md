@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《THRESHOLD》使用 `scene/threshold/`。按 `docs/runbooks/threshold.md` 重建原创立体声配乐、英文动效和离线播放器。产物仅留在本机 `output/threshold/`。
+
 - 《共振》使用 `scene/resonance/`，按 `docs/runbooks/resonance.md` 验证离线 Edge、成片与踩点。参考片、音轨、音量数据、播放器、截图、成片与同步对照只存本机，不提交或部署。
 
 - 《留灯》使用 `scene/light/`，与《CHANGE》共用画笔、后期着色器和播放器。按 `docs/runbooks/light.md` 验证本地成片，改共用代码时复验《CHANGE》。产物只保存在 `output/light/`。

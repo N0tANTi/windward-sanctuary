@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《echo》使用 `scene/echo/`，按 `docs/runbooks/echo.md` 验证离线播放器、换场点与成片。参考视频、Koloto《Cedar Shed》、剪接音轨、音乐特征数据、播放器和所有渲染产物仅存本机。
+
 - 《BLINK》使用 `scene/cedar/`，按 `docs/runbooks/blink.md` 验证踩点、离线 Edge 和成片。用户提供的 Koloto《Cedar Shed》音源、选段、特征数据、含音乐的 HTML、截图与成片仅留本机，不提交或部署。
 
 - 《THRESHOLD》使用 `scene/threshold/`。按 `docs/runbooks/threshold.md` 重建原创立体声配乐、英文动效和离线播放器。产物仅留在本机 `output/threshold/`。

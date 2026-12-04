@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- GPT-6 非官方概念片使用 `scene/six/`，按 `docs/runbooks/six.md` 重建和验收。画面只用代码绘制，不使用 ImageGen 或参考片裁片。参考片只参与本机对照，音轨与渲染结果只留在 `output/six/`。
+
 - 《wildtype》使用 `scene/wildtype/`，按 `docs/runbooks/wildtype.md` 验证花冠运动、配乐和成片。图像只作风格参考，不用 ImageGen 或图片裁片。媒体和生成数据仅存本机 `output/wildtype/`。
 
 - 《echo》使用 `scene/echo/`，按 `docs/runbooks/echo.md` 验证离线播放器、换场点与成片。参考视频、Koloto《Cedar Shed》、剪接音轨、音乐特征数据、播放器和所有渲染产物仅存本机。

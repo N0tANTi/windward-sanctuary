@@ -5,7 +5,8 @@ uniform sampler2D field, artwork;
 uniform vec2 center;
 uniform float zoom, theta, t;
 uniform int style;
-uniform bool printed;
+uniform bool printed, blueCover;
+const vec3 bookBlue=vec3(.112,.295,.65);
 const vec3 paper=vec3(.953,.899,.804);
 const vec3 ink=vec3(.16,.139,.111);
 const vec3 indigo=vec3(.095,.227,.41);
@@ -97,10 +98,10 @@ vec3 page(vec2 p){
     float f=fb(p/87.);
     vec2 du=texture(field,p*.001).rg;
     float d=du.x;
-    if(style==19)return vec3(.806,.409,.31)+.036*f;
+    if(style==19)return (blueCover ? bookBlue : vec3(.806,.409,.31))+.036*f;
     if(style==1)return atlas(p,d,f);
     if(style==2)return vec3(.083,.28,.52)+.11*f+.04*noise(p/4.);
-    if(style==3)return vec3(.112,.295,.65)+.024*f; // cloth cover
+    if(style==3)return bookBlue+.024*f; // cloth cover
     if(style==4)return vec3(.968,.966,.932)-grid(p-500.,71.,.8)*.058;
     if(style==5)return vec3(.99,.755,.294);
     if(style==6)return circuit(p,d);

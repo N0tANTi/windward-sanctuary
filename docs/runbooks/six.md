@@ -43,7 +43,14 @@ python scene/six/verify.py --compare
 
 ## 老图鉴版
 
-使用相同依赖，每条命令都加 `--folio`，只写入 `output/six/folio/`。省略该选项会选择首版目录。两版规格、时长、片名出现时刻及非官方标注一致。仅重建新版不需要参考片或首版。
+当前选用蓝底片名版。使用下列命令重建，写入 `output/six/folio-blue/`。第 384–443 帧使用首版的蓝色，保留老图鉴版的布纹、飞蝶和白字。验证脚本额外检查第 430 帧片名底色。
+
+```powershell
+python scene/six/build.py --folio blue
+python scene/six/verify.py --folio blue
+```
+
+蓝底与陶红版的依赖、时序和声音相同。主片构建无需参考片或首版。下列命令保留原有行为，单独使用 `--folio` 选择陶红版 `output/six/folio/`，省略该选项则选择首版目录。
 
 ```powershell
 python scene/six/build.py --folio

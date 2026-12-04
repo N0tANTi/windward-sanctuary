@@ -15,11 +15,21 @@ ENC=['-pix_fmt','yuv420p','-c:v','libx264','-preset','medium','-threads','10',
      '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709']
 
 
+def edition_option(ap):
+    ap.add_argument('--folio',nargs='?',choices=('red','blue'),const='red',
+                    help='Atlas cut with a red (default) or blue title background')
+
+
+def destination(folio):
+    return OUT/{None:'', 'red':'folio', 'blue':'folio-blue'}[folio]
+
+
 def render(size,still,dest=OUT,folio=False):
     from render import Renderer
     if folio:
         from folio import Folio
         g=Folio(size)
+        g.page['blueCover']=folio=='blue'
     else:g=Renderer(size)
     if still:
         for i in still:
@@ -70,10 +80,10 @@ if __name__=='__main__':
     choices.add_argument('--still',type=int,nargs='+')
     choices.add_argument('--compare',type=Path)
     choices.add_argument('--editions',action='store_true',help='Compare v1 against --folio')
-    ap.add_argument('--folio',action='store_true',help='Second cut, in a separate directory')
+    edition_option(ap)
     ap.add_argument('--size',type=int,default=2160)
     args=ap.parse_args()
-    dest=OUT/'folio' if args.folio else OUT
+    dest=destination(args.folio)
     dest.mkdir(parents=True,exist_ok=True)
     if args.compare:
         compare(args.compare,dest)

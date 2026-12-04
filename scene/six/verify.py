@@ -7,7 +7,7 @@ import numpy as np
 from scipy.io import wavfile
 from scipy.signal import correlate
 from PIL import Image
-from build import OUT,MASTER,SCORE,PREVIEW,N,FPS,FF
+from build import MASTER,SCORE,PREVIEW,N,FPS,FF,edition_option,destination
 from motion import CUTS
 
 
@@ -51,6 +51,10 @@ def proof(dest,folio=False):
     buf=sp.check_output(FF+['-i',dest/PREVIEW.name,'-an','-vf','scale=128:128',
                             '-f','rawvideo','-pix_fmt','rgb24','-'])
     frames=np.frombuffer(buf,'u1').reshape(N,128,128,3).astype('i2')
+    # Sample the clear cloth above the title after the butterflies have left.
+    red,green,blue=frames[430,18:38,24:104].mean((0,1))
+    if folio=='red':assert red>blue+80
+    else:assert blue>red+105 and blue>green+60
     changes=np.abs(np.diff(frames,axis=0)).mean((1,2,3))
     print('minimum visual cut difference',min(changes[i-1] for i in cuts[1:]))
     assert all(changes[i-1]>6 for i in cuts[1:])
@@ -69,10 +73,10 @@ def proof(dest,folio=False):
 if __name__=='__main__':
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--compare',action='store_true')
-    ap.add_argument('--folio',action='store_true')
+    edition_option(ap)
     ap.add_argument('--editions',action='store_true')
     args=ap.parse_args()
-    dest=OUT/'folio' if args.folio else OUT
+    dest=destination(args.folio)
     digests=[verify(dest/MASTER.name,2160,2160),verify(dest/PREVIEW.name,1080,1080)]
     if args.compare:digests.append(verify(dest/'compare.mp4',1728,864))
     if args.editions:digests.append(verify(dest/'editions.mp4',1728,864))

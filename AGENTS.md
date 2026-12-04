@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《CHANGE》使用 `scene/change/`，按 `docs/runbooks/change.md` 验证离线 Edge 与成片。原片、音轨、含音轨的 HTML、抽帧、成片与对照仅存本机，不提交或部署。
+
 - 《岩岸潮池》使用 `scene/intertidal/`，按 `docs/runbooks/intertidal.md` 验证离线 Edge 与成片。参考原片、音轨、抽帧、含音轨的 HTML、成片和同步对照仅存本机，不提交或部署。
 
 - 本项目是 Blender 程序化场景，与其他项目的运行数据无关。

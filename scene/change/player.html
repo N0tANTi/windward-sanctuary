@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHANGE · 逐帧动画</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111012;color:#eae6df;height:100dvh;display:grid;place-items:center;font:14px system-ui}
+main{width:min(100vw,calc((100dvh - 52px) * 4 / 3))}
+canvas{width:100%;aspect-ratio:4/3;display:block;cursor:pointer}
+nav{display:flex;align-items:center;height:52px;gap:12px;padding:0 10px}
+input{flex:1;min-width:40px;accent-color:#ed3b35;cursor:pointer}
+button{color:inherit;background:none;border:0;cursor:pointer;padding:8px 2px}
+button:hover{color:#ff6256}
+output{font:12px monospace;color:#bdafa9}
+:fullscreen nav{display:none}
+:fullscreen main{width:min(100vw,133.333dvh)}
+</style>
+<main>
+<canvas id="screen" aria-label="CHANGE 动画，点击播放或暂停"></canvas>
+<nav>
+<button id="play" title="空格">播放</button>
+<input type="range" id="seek" min="0" max="488" value="0" aria-label="帧位置，左右箭头逐帧查看">
+<output id="counter"></output>
+<button id="mute" title="M">静音</button>
+<button id="full" title="F">全屏</button>
+</nav>
+</main>
+<audio id="audio" preload="auto" __AUDIO__></audio>
+<script type="text/plain" id="film">__FILM__</script>
+<script>__CODE__</script>
+</html>

@@ -74,6 +74,9 @@ export const vertex = common.slice(0, common.indexOf('float grid'))
 export const groundV = `
 varying vec3 P,N;varying vec4 field;
 float level(vec2 p,vec4 b){
+ #ifdef HERMIT
+ return b.x;
+ #else
  vec2 z=p-vec2(.70,.91);
  float cycle=smoothstep(5.64,6.91,t)*(1.-smoothstep(11.6,12.,t));
  cycle*=1.-smoothstep(10.2,10.74,t)*(1.-smoothstep(11.71,12.12,t));
@@ -90,6 +93,7 @@ float level(vec2 p,vec4 b){
  vec2 pebble=p-vec2(.00,.58);
  float veil=smoothstep(5.86,6.45,t)*.179*exp(-dot(pebble,pebble)*20.);
  return mix(b.x+b.y*(veil+smallHollow*(1.-cycle)+cycle*mound*(.07+.095*sin(8.*z.y+1.94*sin(4.*z.x)-t))),y,zone*cycle*b.y);
+ #endif
 }
 void main(){
  vec2 p=vec2(position.x,-position.y);
@@ -98,6 +102,9 @@ void main(){
  N=normalize(vec3(level(p-x,bed(p-x))-level(p+x,bed(p+x)),.05,level(p-z,bed(p-z))-level(p+z,bed(p+z))));
  P=vec3(p.x,level(p,field),p.y);
  if(line>0.){
+   #ifdef HERMIT
+   field.a=.62*field.a+.092*field.x;
+   #else
    vec2 w=p+.073*(vec2(n(2.*p),n(2.*p-17.))-.5);
    float a=length((w-vec2(.2,-.07))/vec2(4.85,3.09))-1.;
    float b=(1.-length((w+vec2(.22,2.39))/vec2(1.49,1.38)))*.59;
@@ -106,6 +113,7 @@ void main(){
    float height=-.59+1.426*smoothstep(-.42,.0,h)+1.02*smoothstep(0.,.3,h);
    field.a=h+.11*(field.g-.5)*smoothstep(.9,2.43,p.y)+.019*(n(5.*p)-.5)*smoothstep(.23,2.,abs(p.y));
    P.y=mix(P.y,height,line*.97);
+   #endif
  }
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1);
 }`
@@ -132,10 +140,12 @@ void main(){
  float above=smoothstep(.77,.91,P.y);
  float dark=mix(.36,1.,smoothstep(-.63,.07,P.y));
  vec3 caustic=glow(P)*(.32+.68*sh);
+ #ifndef HERMIT
  vec2 cp=P.xz-vec2(1.13,1.5);
  float rim=length(cp*vec2(1,1.08))+.033*sin(9.*cp.x+t*4.);
  float rimLight=band(rim-.442,.00,.121)*smoothstep(8.,8.7,t)*(1.-smoothstep(10.2,10.83,t));
  caustic=mix(caustic,vec3(1.55,1.06,.38),rimLight*(.36+.35*light));
+ #endif
  float exposure=exp(-dot(pow(abs(P.xz-vec2(.71,1.38)),vec2(2)),vec2(.15,.9)));
  float grain=.30+.67*r+.39*fine+.27*n(137.*p)+.36*(f-.5);
  vec3 sand=vec3(.162,.167,.148)+vec3(.221,.202,.156)*light;

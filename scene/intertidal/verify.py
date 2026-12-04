@@ -10,7 +10,8 @@ def verify():
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
-        page.goto((root/'intertidal.html').as_uri())
+        dest=root.with_name('chaosheng') if '--hermit' in sys.argv else root
+        page.goto((dest/(dest.name+'.html')).as_uri())
         print(page.evaluate('pool.device'),flush=True)
         def seek(f):
             page.locator('input').evaluate("(e,f)=>{e.value=f;e.dispatchEvent(new Event('input'))}",f)
@@ -45,6 +46,29 @@ def verify():
             assert page.evaluate("document.querySelector('audio').paused")
         seek(450)
         assert page.evaluate('()=>{let a=pool.frame(300);pool.draw(16);return a===pool.frame(300)}')
+        if '--hermit' in sys.argv:
+            assert page.title()=='潮生 · 寄居蟹'
+            # Count exposed red shellfish pixels in the macro shot before and
+            # after a click. Sample at the same film time to isolate the hit.
+            sample="""()=>{
+                pool.draw(15)
+                const gl=document.querySelector('canvas').getContext('webgl2')
+                const rgb=new Uint8Array(520*330*4)
+                gl.readPixels(530,165,520,330,gl.RGBA,gl.UNSIGNED_BYTE,rgb)
+                let n=0
+                for(let i=0;i<rgb.length;i+=4){
+                    if(rgb[i]>90 && rgb[i]>rgb[i+1]*1.84 && rgb[i]>rgb[i+2]*1.8)n++
+                }
+                return n
+            }"""
+            exposed=page.evaluate(sample)
+            seek(438)
+            page.mouse.click(737,422)
+            hidden=page.evaluate(sample)
+            assert exposed>5000 and hidden<exposed*.48,(exposed,hidden)
+            seek(450)
+            assert page.evaluate(sample)==exposed
+            print('PASS hermit withdrawal and reset',exposed,hidden,flush=True)
         print('PASS offline controls, repeat rendering and playback',flush=True)
         if '--bench' in sys.argv:
             page.keyboard.press('r')

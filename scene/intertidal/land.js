@@ -13,7 +13,7 @@ export function ease(a, b, x) {
   x = Math.max(0, Math.min(1, (x - a) / (b - a)))
   return x * x * (3 - 2 * x)
 }
-function n(x, z) {
+export function n(x, z) {
   const i = Math.floor(x),
     j = Math.floor(z),
     p = (i + 257 * j) & 65535,
@@ -226,14 +226,14 @@ function profile(x, z) {
   sand *= ease(0.02, -0.08, bank)
   return [h, sand, shade, bank]
 }
-export function terrain() {
+export function terrain(sample = profile) {
   const nx = 512,
     nz = 384,
     dx = 14 / nx,
     dz = 10 / nz
   const field = new Float32Array(nx * nz * 4)
   for (let j = 0; j < nz; j++)
-    for (let i = 0; i < nx; i++) field.set(profile((i + 0.5) * dx - 7, (j + 0.5) * dz - 5), 4 * (j * nx + i))
+    for (let i = 0; i < nx; i++) field.set(sample((i + 0.5) * dx - 7, (j + 0.5) * dz - 5), 4 * (j * nx + i))
   const height = (x, z) =>
     field[
       4 *

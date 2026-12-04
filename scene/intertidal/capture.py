@@ -9,14 +9,16 @@ def main():
     cli.add_argument('--film',action='store_true')
     cli.add_argument('--audio',type=Path)
     cli.add_argument('frames',type=int,nargs='*')
+    cli.add_argument('--hermit',action='store_true')
     args=cli.parse_args()
+    dest=root.with_name('chaosheng') if args.hermit else root
     with sync_playwright() as p:
         browser=p.chromium.launch(channel='msedge',args=['--enable-gpu','--use-angle=d3d11'])
         page=browser.new_page(viewport={'width':1440,'height':900},offline=True)
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
-        page.goto((root/'intertidal.html').as_uri()+'#capture')
+        page.goto((dest/(dest.name+'.html')).as_uri()+'#capture')
         print(page.evaluate('window.pool?.device'),flush=True)
         def frame(i):
             if errors:raise RuntimeError(errors)
@@ -24,9 +26,9 @@ def main():
             if errors:raise RuntimeError(errors)
             return data
         for i in args.frames or [0,60,300,450,540,575,629]:
-            (root/f'shot-{i}.jpg').write_bytes(frame(i))
+            (dest/f'shot-{i}.jpg').write_bytes(frame(i))
         if args.film:
-            path=root/'working.mp4'
+            path=dest/'working.mp4'
             cmd=['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate','30','-i','-']
             if args.audio:cmd+=['-i',str(args.audio),'-map','0:v','-map','1:a:0','-c:a','copy']
             cmd+=['-vf','scale=out_color_matrix=bt709:out_range=tv,format=yuv420p','-c:v','libx264','-threads','8','-preset','medium','-crf','15','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-movflags','+faststart','-t','21',str(path)]
@@ -37,6 +39,6 @@ def main():
                     if i%90==0:print(i,round(time.perf_counter()-start,2),flush=True)
             if proc.returncode:raise RuntimeError('Encoding failed')
             subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(path),'-f','null','-'],check=True)
-            path.replace(root/'intertidal.mp4')
+            path.replace(dest/(dest.name+'.mp4'))
         browser.close()
 if __name__=='__main__':main()

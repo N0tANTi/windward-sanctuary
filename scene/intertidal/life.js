@@ -229,13 +229,13 @@ function pebble(pearl) {
   g.computeVertexNormals()
   return g
 }
-export function populate(world, mat, land) {
+export function populate(world, mat, land, layout = { flowers, shells, chips: 38 }) {
   const bloom = stems(false),
     thorn = stems(true),
     stone = pebble(false),
     pearl = pebble(true),
     spiral = coil()
-  const plants = flowers.map(({ pos, size, type, times, id }, i) => {
+  const plants = layout.flowers.map(({ pos, size, type, times, id }, i) => {
     const opened = { value: 1 }
     const mesh = new T.Mesh(
       type > 2 ? thorn : bloom,
@@ -263,7 +263,7 @@ export function populate(world, mat, land) {
   })
   const chip = new T.DodecahedronGeometry(1, 0),
     random = rng(50)
-  for (let j = 0; j < 38; j++) {
+  for (let j = 0; j < layout.chips; j++) {
     const x = -1.48 + 0.81 * random(),
       z = 1.42 - 0.525 * (x + 0.93) + 0.18 * (random() - 0.5)
     const h = land.height(x, z),
@@ -277,7 +277,7 @@ export function populate(world, mat, land) {
     mesh.rotation.y = random() * 3
     world.add(mesh)
   }
-  for (const { pos, rx, rz, ry, yaw, type, i } of shells) {
+  for (const { pos, rx, rz, ry, yaw, type, i } of layout.shells) {
     const mesh = new T.Mesh(
       i === 28 ? new T.DodecahedronGeometry(1, 1) : type === 1 ? pearl : type === 2 ? spiral : stone,
       mat(shellV, shellF, { kind: { value: type }, phase: { value: i } })

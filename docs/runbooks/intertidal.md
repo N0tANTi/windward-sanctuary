@@ -8,7 +8,7 @@
 
 在仓库根目录运行。需要 Node 24、桌面 Edge、Python 3、Playwright、Pillow 和支持 libx264 的 FFmpeg。依赖复用本仓库月沼白堡锁文件中的 Three.js 0.187.0 和 esbuild 0.28.2。若尚未安装，先运行 `npm ci --prefix scene/moonmere_three` 和 `python -m pip install playwright Pillow`。无需另下 Chromium。浏览器需要 WebGL 2、浮点渲染与浮点纹理线性过滤。
 
-所有产物位于 `output/intertidal/`。运行前备份手改过的同名文件，预留约 1 GB 本机空间。无音轨版可独立重建。
+原版产物位于 `output/intertidal/`。运行前备份手改过的同名文件，预留约 1 GB 本机空间。无音轨版可独立重建。
 
 ```powershell
 node scene/intertidal/build.mjs
@@ -31,6 +31,20 @@ python scene/intertidal/compare.py "$ref"
 ```
 
 成片与并排对照分别通过完整解码后替换原 MP4。失败时可从之前保留的同名成片恢复，或使用已同步的源码重新构建。不要提交或公开参考片、截图、音源、内嵌音轨的 HTML 或视频。
+
+## 潮生 · 寄居蟹
+
+以 `--hermit` 选择中文场景，产物独立写入 `output/chaosheng/`。与原版共用相机轨迹、光照时间轴、焦散和水面渲染。低机位焦点稍微靠前，斜向沙沟的高度固定，便于步足和海星贴地。第 12.8 至 15.3 秒可看到寄居蟹从壳口探出、抬螯、迈步。在蟹附近点击水面可让它短暂回缩。自由观察模式下的鱼群避障和动物接触均为近似动画。
+
+```powershell
+node scene/intertidal/build.mjs --hermit output/intertidal/reference.m4a
+python scene/intertidal/verify.py --hermit --bench
+python scene/intertidal/capture.py --hermit --film --audio output/intertidal/reference.m4a 0 60 245 300 388 410 425 450 465 540 575 629
+```
+
+无声重建时去掉构建命令中的音频路径及录制命令的 `--audio` 和其路径。打开 `chaosheng.html` 或查看 `chaosheng.mp4`。检查左上角中文标题、鱼群穿过沙沟、壳口先遮住再露出眼柄，以及末段的冷暖光变化。验证脚本还会比较点击前后的蟹身可见区域，确认重置有效。
+
+新布局、海星和扇贝见 `chaosheng.js`，螺壳、关节和动作见 `hermit.js`，表面材质见 `marine.js`。鱼群见 `silversides.js`，海藻和贻贝见 `wrack.js`。原版构建和对照命令无需修改。
 
 ## 操作与验收
 

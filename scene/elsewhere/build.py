@@ -20,7 +20,7 @@ from scene.change.build import FF, run, streams, ENCODE
 OUT=ROOT/'output/elsewhere'
 
 
-def package(draft):
+def package(draft,flow=False):
     if not draft or not (OUT/'cues.json').exists() or not (OUT/'score.m4a').exists():
         cues=compose(OUT/'score.wav')
         run('-i',OUT/'score.wav','-c:a','aac','-b:a','320k',OUT/'score.m4a')
@@ -30,9 +30,12 @@ def package(draft):
     js=f'const N={N},FPS={FPS},cues='+read(OUT/'cues.json')+';\n'
     js+='\n'.join(read(p) for p in [SRC.parent/'wildtype/plates.js',SRC/'woodcut.js',SRC/'rail.js',SRC/'engine.js',
                                      SRC.parent/'resonance/play.js'])
+    shaders=sorted(SRC.iterdir())
+    if flow:
+        shaders+=sorted((SRC/'flow').iterdir())
+    shaders.extend(SRC.parent/'wildtype'/f for f in ('rose.vert','petal.frag','color.glsl','panels.glsl'))
     src='\n'.join(f'<script type="text/plain" id="{p.name}">{read(p)}</script>'
-                  for p in [*sorted(SRC.iterdir()),*(SRC.parent/'wildtype'/file for file in
-                         ('rose.vert','petal.frag','color.glsl','panels.glsl'))] if p.suffix in ('.glsl','.vert','.frag'))
+                  for p in shaders if p.suffix in ('.glsl','.vert','.frag'))
     template=read(SRC.parent/'change/player.html')
     template=template.replace('CHANGE','elsewhere').replace('4/3','4/5').replace('4 / 3','4 / 5')
     template=template.replace('133.333dvh','80dvh').replace('#ed3b35','#c28d6d').replace('#ff6256','#c28d6d')
@@ -78,7 +81,8 @@ def render(opts,url):
         if opts.poster:
             page.evaluate('film.size(800)')
             grid=Image.new('RGB',(2400,3000))
-            for i,n in enumerate([24,147,303,400,938,493,588,690,796]):
+            tiles=[24,147,273,376,938,457,585,668,784] if opts.flow else [24,147,303,400,938,493,588,690,796]
+            for i,n in enumerate(tiles):
                 with Image.open(io.BytesIO(frame(n))) as tile:
                     grid.paste(tile,(800*(i%3),1000*(i//3)))
             grid.save(OUT/'poster.jpg',quality=96,subsampling=0)
@@ -108,6 +112,7 @@ def render(opts,url):
 
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
+    cli.add_argument('--flow',action='store_true',help='Continuous edition in its own output folder')
     cli.add_argument('--film',action='store_true')
     cli.add_argument('--poster',action='store_true',help='Create a contact sheet')
     cli.add_argument('--draft',action='store_true',help='Reuse the cached score for visual tests')
@@ -116,5 +121,7 @@ if __name__=='__main__':
     args=cli.parse_args()
     if any(i<0 or i>=N for i in args.frames) or args.draft and args.film:
         cli.error('Use frames 0 to 959. Draft mode does not export MP4.')
+    if args.flow:
+        OUT=OUT/'flow'
     OUT.mkdir(parents=True,exist_ok=True)
-    render(args,package(args.draft))
+    render(args,package(args.draft,args.flow))

@@ -1,4 +1,5 @@
 """Validate the packaged player, the original score and the shared frame cues."""
+import argparse
 import json
 from pathlib import Path
 import re
@@ -45,7 +46,7 @@ def sound():
     print('AAC score aligned with PCM in five windows.')
 
 
-def browser():
+def browser(flow=False):
     html=OUT/'elsewhere.html'
     assert not re.search('[\u3400-\u9fff]',html.read_text('utf-8'))
     assert 'data:image' not in html.read_text('utf-8')
@@ -55,6 +56,7 @@ def browser():
         errors=[]
         page.on('pageerror',lambda err:errors.append(str(err)))
         page.goto(html.as_uri())
+        assert page.evaluate("!!document.getElementById('flow.frag')")==flow
         page.keyboard.press('m')
         assert page.evaluate('audio.muted')
         page.keyboard.press('m')
@@ -83,6 +85,8 @@ def browser():
         assert page.evaluate('gl.getError()===0')
         page.keyboard.press('ArrowLeft')
         page.evaluate('film.size(640)')
+        if flow:
+            check_redraw(page,[375,391,419,420,526,621,647,659,660,694,819])
         check_redraw(page,[0,118,176,244,303,362,400,441,552,681,799,935])
         assert page.evaluate('gl.getError()===0')
         if errors:
@@ -92,5 +96,10 @@ def browser():
 
 
 if __name__=='__main__':
+    cli=argparse.ArgumentParser()
+    cli.add_argument('--flow',action='store_true')
+    args=cli.parse_args()
+    if args.flow:
+        OUT=OUT/'flow'
     sound()
-    browser()
+    browser(args.flow)

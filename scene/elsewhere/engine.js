@@ -25,7 +25,10 @@ void main(){
   gl_Position=vec4(p*2.-1.,0.,1.);
 }`
 const shader=src('color.glsl')+'\n'
-const world=program(plane,shader+['panels.glsl','details.glsl','travel.glsl','page.frag'].map(src).join('\n'))
+const flowing=!!get('flow.frag')
+const sheets=['panels.glsl','details.glsl','travel.glsl','page.frag']
+if(flowing)sheets.push('window.glsl','flow.frag')
+const world=program(plane,shader+(flowing?'#define FLOW\n':'')+sheets.map(src).join('\n'))
 const print=program(plane,shader+src('ink.frag'))
 function sampler(p,name,u){
   const tex=gl.createTexture()
@@ -79,7 +82,8 @@ function paint(frame){
   const b=f/15
   let petal=.84+.122*Math.sin(b*.47)
   if(b>=47&&b<56)petal=Math.min(.97,.24+.135*(b-47))
-  if(b>14&&b<34){
+  if(flowing&&b>=44&&b<=56)petal=Math.min(.97,.26+.116*Math.max(0,b-46))
+  if(flowing?(b>=13&&b<28):(b>14&&b<34)){
     trains(b)
     gl.activeTexture(gl.TEXTURE6)
     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,rail)

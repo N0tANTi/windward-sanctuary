@@ -66,16 +66,17 @@ function carriages(b,away){
       let x=side*1.167
       panel(c,[x,y,z],[x,y+h,z],[x,y+h,z+a],[x,y,z+a])
     }
+    const local=flowing&&reverse
     let front=cab&&!away?2.84:0
     wall('#1d1b23',front,size-front,.16,1.6)
-    wall(away?'#f6bc4c':'#1a3f74',front,size-front,.52,1.92)
-    wall(away?'#cf3926':'#bcbcad',front,size-front,.8,1.55)
+    wall(away||local?'#f6bc4c':'#1a3f74',front,size-front,.52,1.92)
+    wall(away||local?'#cf3926':'#bcbcad',front,size-front,.8,1.55)
     wall(glass,front,size-front,1.24,.067)
     for(let y=front+.27;y<size-.53;y+=.87)
       wall(y%3>2?'#363841':glass,y,.708,1.4,.635)
     panel(away?'#9c8873':'#d3cec1',[side*1.17,front,2.27],[side*1.17,size,2.27],
           [side*.99,size,2.54],[side*.99,front,2.54])
-    top(away?'#80999f':'#f7efd4',-.994,front,1.988,size-front,2.54)
+    top(local?'#b33d2b':away?'#80999f':'#f7efd4',-.994,front,1.988,size-front,2.54)
     top(away?'#516978':'#bab8a4',-.98,front,.102,size-front,2.55)
     top('#977763',.96,front,.038,size-front,2.55)
     for(let j=0;j<2;j++){
@@ -108,7 +109,7 @@ function carriages(b,away){
         panel('#182744',[s*w,u,.39],[s*z,v,.39],[s*z,v,m],[s*w,u,h])
         panel(s<0?'#cbc8b2':'#ebe1bf',[s*w,u,.81],[s*z,v,.81],[s*z,v,m],[s*w,u,h])
       }
-      band(-1,1,'#fcf4da')
+      band(-1,1,local?'#c5442c':'#fcf4da')
       if(i===1){
         band(-.94,.94,glass)
         band(-.02,.04,'#cdbb9c');band(-.72,-.59,'#597384')
@@ -123,7 +124,10 @@ function carriages(b,away){
   }
   const a=[]
   for(let i=0;i<13;i++){
-    if(away)a.push([t*5.97-5+i*14,3.45,i===0,true,i])
+    if(flowing){
+      if(i<4)a.push([27-4.4*t-.35*t*t+i*8.88,1.66,i===0,false,i])
+      if(i<7)a.push([5.7+5.6*t+.36*t*t+i*8.88,-1.66,i===0,true,i])
+    }else if(away)a.push([t*5.97-5+i*14,3.45,i===0,true,i])
     else{
       a.push([26.2-2.74*t-.09*t*t+i*8.88,1.66,i===0,false,i])
       a.push([4.18+4.58*t+i*8.88,-1.66,i===0,true,i])
@@ -135,6 +139,6 @@ function carriages(b,away){
 }
 function trains(b){
   steel.clearRect(0,0,1600,1000)
-  if(b<25)carriages(b,false)
-  if(b>23)carriages(b,true)
+  if(flowing||b<25)carriages(b,false)
+  if(!flowing&&b>23)carriages(b,true)
 }

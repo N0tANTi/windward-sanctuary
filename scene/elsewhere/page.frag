@@ -8,6 +8,9 @@ vec3 watch(vec2 p,float t){
   }
   if(inside(p,leaf)){
     float drift=ramp(6.12,8.,t);
+#ifdef FLOW
+    drift=ramp(6.06,7.32,t);
+#endif
     vec2 anchor=mix(vec2(.484,.391),vec2(.257,.456),drift);
     vec2 loc=(p-anchor)/(.199+.023*sin(t*.41)+.141*drift);
     float lift=blink(t,2.49)*blink(t,6.04);
@@ -94,6 +97,7 @@ vec3 pressed(vec2 p,float t){
   if(p.x>.74&&(p.x<.89||p.y>.192)&&p.y<.368)c=vellum;
   if(inside(p,vec4(.172,.647,w+.17,.961)))c=coal;
   if(p.x>w+.052&&p.y<.171&&p.x<.719)c=coal;
+#ifndef FLOW
   vec4 frame=vec4(.49+.064*sin(.93*t)+.005*snare,.399,.941,.776);
   if(inside(p,frame)){
     vec3 iris=gaze((p-vec2((frame.x+frame.z)*.5,.534))/.242,
@@ -103,6 +107,7 @@ vec3 pressed(vec2 p,float t){
     c=mix(wall,iris,shadow)+lines*.065;
   }
   c=mix(c,vellum,.84*border(p,frame));
+#endif
   if(p.y>1.156)c=notelet(p,vellum,coal,1472.);
   return c;
 }
@@ -129,6 +134,7 @@ vec3 endpaper(vec2 p,float t){
   }
   return mix(c,vellum,.33*border(p,spread));
 }
+#ifndef FLOW
 void main(){
   vec2 p=uv*shape;
   // Stagger a page turn across its columns. At the centre the reveal meets the chord.
@@ -159,3 +165,4 @@ void main(){
   }
   color=vec4(c,1.);
 }
+#endif

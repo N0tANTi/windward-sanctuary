@@ -109,3 +109,13 @@ python scene/raster_relay/cards/restore_typhoon_opening.py
 ```
 
 两份成片位于 `output/raster_relay/flip-side/typhoon/original-opening/`。验收时比较两个输入和成片的 FFmpeg `framemd5`，按 373 帧片头和 1587 帧正片分别核对。时长均为 32.67 秒。
+
+#### 咖啡馆片尾
+
+在同一 Python 环境中使用上述渲染依赖和 PyAV。先生成原片头版的两份母版，再执行：
+
+```powershell
+python scene/raster_relay/cards/build_typhoon_cafe.py "X:/local/电锯人闪卡素材合集.zip" "X:/local/kensuke ushio - eye of the typhoon.ncm"
+```
+
+成片在 `output/raster_relay/flip-side/typhoon/cafe/`。每个版本复制对应母版的完整 AAC 音轨和前 1723 个视频帧，最后 237 帧单独渲染。最后一次双人对视后，约 30.97 秒切到素材包中的咖啡馆插画，约 31.6 秒蕾塞眨眼。眼睑变形取自原画，曲名及作者放在底边。完整解码应为 1960 帧、1080p60、32.67 秒，音频为 48 kHz 双声道。

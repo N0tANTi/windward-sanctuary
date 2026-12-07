@@ -42,3 +42,15 @@ python scene/raster_relay/cards/build_cards.py "X:/local/电锯人闪卡素材�
 ```
 
 验收为 1920×1080、60 fps、993 帧、16.55 秒，双声道 48 kHz。查看约 6 秒的手部构图、7.6 秒和 9 秒的翻面，以及 13.8 秒处鼓声减弱后的人物定格。
+
+### 群像加长版 OVERDRIVE
+
+同一素材包与依赖。独立入口使用 128 拍剪辑和新编曲，写入 `output/raster_relay/flip-side/overdrive/Flip Side - Overdrive.mp4`。
+
+```powershell
+python scene/raster_relay/cards/build_overdrive.py "X:/local/电锯人闪卡素材合集.zip"
+```
+
+第 16–36 拍依次给帕瓦、早川秋、天使恶魔、玛奇玛和波奇塔各留四拍。此后卡列穿场，接回蕾塞和电次的正反翻面。第 71 拍附近抽掉鼓和延迟尾音。第 72、104 拍分别打碎火花与紫色肖像，碎片根据源图坐标取色、旋转并显露背面的油墨。两次低频重音与画面共用 `overdrive_audio.py` 的节拍时钟。第 120 拍回到紫花尾声。
+
+完整解码应为 2648 帧，1920×1080，60 fps，约 44.13 秒，48 kHz 双声道。检查 5.5–12.4 秒群像姓名和人物、24.8 秒停拍后的第一次重击、35.9 秒双人画面，以及片尾回翻。可用 `--width 960 --still 147 215 280 604 868 974` 按每秒 24 个设计帧抽查。

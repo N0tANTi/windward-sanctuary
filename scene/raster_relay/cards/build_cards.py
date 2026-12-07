@@ -131,7 +131,7 @@ def type_layer(name):
 
 
 class Director:
-    def __init__(self,archive,width):
+    def __init__(self,archive,width,catalog=ART):
         self.width=width
         self.height=width*9//16
         gl=self.gl=moderngl.create_standalone_context(require=330)
@@ -147,7 +147,7 @@ class Director:
         self.art={}
         self.aspects={}
         with zipfile.ZipFile(archive) as src:
-            for tag,(group,stem) in ART.items():
+            for tag,(group,stem) in catalog.items():
                 hits=[n for n in src.namelist() if Path(n).parent.name.startswith(group+"-")
                       and Path(n).name==stem+".jpg"]
                 if len(hits)!=1:
@@ -361,29 +361,16 @@ def score(folder):
     return dest
 
 
-def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive",type=Path)
-    parser.add_argument("--width",type=int,default=1920)
-    parser.add_argument("--still",type=int,nargs="+",help="24 fps design frames")
-    args=parser.parse_args()
-    if args.width<=0 or args.width%32:parser.error("Use a width divisible by 32")
-    frames=math.ceil(DURATION*DESIGN_FPS)
-    if args.still and any(not 0<=i<frames for i in args.still):parser.error("Frame outside film")
-    OUT.mkdir(parents=True,exist_ok=True)
-    d=Director(args.archive,args.width)
-    if args.still:
-        for i in args.still:
-            Image.frombytes("RGB",(d.width,d.height),d.frame(i)).save(OUT/f"frame-{i:03}.png")
-        return
-    with tempfile.TemporaryDirectory(dir=OUT) as temp:
+def render_movie(d,dest,duration,make_score):
+    frames=math.ceil(duration*DESIGN_FPS)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
         folder=Path(temp)
-        audio=score(folder)
+        audio=make_score(folder)
         movie=folder/"render.mp4"
         command=["ffmpeg","-v","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{d.width}x{d.height}",
                  "-r",str(DESIGN_FPS),"-i","pipe:0","-i",str(audio),"-map","0:v","-map","1:a",
                  "-vf",f"fps={DELIVERY_FPS}:round=up,scale=out_color_matrix=bt709,format=yuv420p",
-                 "-t",str(DURATION),"-c:v","libx264","-crf","17","-preset","veryfast","-threads","8",
+                 "-t",str(duration),"-c:v","libx264","-crf","17","-preset","veryfast","-threads","8",
                  "-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709",
                  "-c:a","aac","-b:a","256k","-movflags","+faststart",str(movie)]
         with subprocess.Popen(command,stdin=subprocess.PIPE) as proc:
@@ -392,9 +379,31 @@ def main():
             finally:
                 proc.stdin.close()
             if proc.wait():raise RuntimeError("Video encoding failed.")
-        dest=OUT/("Flip Side.mp4" if d.width==1920 else f"Flip Side-{d.width}.mp4")
         movie.replace(dest)
         print(dest)
+
+
+def build_edition(description,director,make_score,folder,title,duration):
+    parser=argparse.ArgumentParser(description=description)
+    parser.add_argument("archive",type=Path)
+    parser.add_argument("--width",type=int,default=1920)
+    parser.add_argument("--still",type=int,nargs="+",help="24 fps design frames")
+    args=parser.parse_args()
+    if args.width<=0 or args.width%32:parser.error("Use a width divisible by 32")
+    frames=math.ceil(duration*DESIGN_FPS)
+    if args.still and any(not 0<=i<frames for i in args.still):parser.error("Frame outside film")
+    folder.mkdir(parents=True,exist_ok=True)
+    d=director(args.archive,args.width)
+    if args.still:
+        for i in args.still:
+            Image.frombytes("RGB",(d.width,d.height),d.frame(i)).save(folder/f"frame-{i:03}.png")
+        return
+    dest=folder/(f"{title}.mp4" if d.width==1920 else f"{title}-{d.width}.mp4")
+    render_movie(d,dest,duration,make_score)
+
+
+def main():
+    build_edition(__doc__,Director,score,OUT,"Flip Side",DURATION)
 
 
 if __name__=="__main__":

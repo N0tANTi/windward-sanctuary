@@ -1,0 +1,31 @@
+# Christmas, With Love
+
+《CHANGE》的独立圣诞贺卡，沿用四比三画幅、手写笔刷、像素相机和离线逐帧播放器。画面和原创配乐共用每拍 12 帧的时间线。成片为 1280 × 960、768 帧，时长 32.032 秒。丝带形态在 `ribbon.js`，分镜在 `card.js`，钢琴旋律与节奏在 `score.py`。
+
+## 换照片
+
+在 Edge 中打开 `output/christmas/Christmas-with-love.html`。底部三个按钮分别替换约第 14、18、22 秒出现的相片，每张独立展示四秒，随后一起入镜。选图后自动跳到该张。横图、竖图和方图整张呈现。点「保存贺卡」可下载带所选照片与音乐的独立 HTML。照片在浏览器本地处理。
+
+## 导出 MP4
+
+在仓库根目录运行。需要 Python 3、NumPy、Pillow、Playwright、桌面 Edge、FFmpeg 和 FFprobe。首次构建会缓存钢琴单音和用到的示范照片，之后可以离线重建。
+
+```powershell
+python scene/christmas/build.py
+python scene/christmas/build.py --card "D:/Cards/my-saved-card.html"
+```
+
+也可以直接传一至三张本机照片，未填的位置使用示范图。
+
+```powershell
+python scene/christmas/build.py --photos "D:/Photos/place.jpg" "D:/Photos/moment.png" "D:/Photos/people.jpg"
+```
+
+`--preview` 只生成独立贺卡和分镜预览。样片文件以 `Christmas-with-love` 命名，自选照片版以 `Christmas-personal` 命名，均保存到 `output/christmas/`。完整渲染检查帧数、尺寸和音画时长，全片解码成功后替换同名结果。保留多个个人版本时请给成片另存文件名。照片、音频、贺卡和渲染文件仅留本机。
+
+## 素材署名
+
+- 钢琴使用 Alexander Holm 录制的 *Salamander Grand Piano*，按本片乐谱移调、调整音长与力度，并混入合成低音、鼓刷与轻铃。采样署名也写入独立贺卡和 MP4 元数据。[Tone.js 分发与采样说明](https://github.com/Tonejs/audio/tree/master/salamander) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- 第一张示范图为 Detroit Publishing Co. 的中央公园滑冰场景，美国国会图书馆 Prints and Photographs Division，Detroit Publishing Company Collection。[馆藏记录](https://www.loc.gov/item/2016803607/)
+- 第二张为 Bain News Service 的纽约圣诞树市场，美国国会图书馆 George Grantham Bain Collection，数字图号 ggbain.10046。[馆藏记录](https://www.loc.gov/item/2014690030/)
+- 第三张为 Griffith & Griffith 的 *Grandpa's Visit Christmas Morning*，美国国会图书馆立体照片藏品。本片取左侧画面。三张示范图均经过裁边和调色。[馆藏记录](https://www.loc.gov/item/90710777/)

@@ -98,3 +98,14 @@ python scene/raster_relay/cards/build_typhoon_eyeline.py "X:/local/电锯人闪�
 - 检查约 1.4 秒的盘孔和最后一秒的金属环。两处以画面宽度 61%、高度 45% 为圆心，均能透见蕾塞的绿眼睛。
 - 6.2 秒起，帕瓦从左、秋从右入画。秋的卡角压在帕瓦上面，翻面经过天使与玛奇玛，波奇塔从镜头前掠过，露出底下的电次。
 - 17.82 秒保留马达与迎面飞出的碎纸。23.45 秒紫色肖像沿眼睛横向开裂，半拍后两片纸分别向左右飞走。混音在裂口前 165 毫秒开始压低音乐，最大衰减 6.5 dB。14.45 秒仍是拉环脱手的金属声。
+
+#### EYELINE 原片头版
+
+先按上文生成 32.67 秒短剪和 EYELINE 的两种混音。用 PyAV 从两份本地母版复制压缩数据，前 373 帧取自短剪，第 374 帧（6.217 秒）起取自 EYELINE。手机扣响与翻页声来自短剪，AAC 音轨在两份录音内容一致的编码窗口后切换。
+
+```powershell
+python -m pip install av
+python scene/raster_relay/cards/restore_typhoon_opening.py
+```
+
+两份成片位于 `output/raster_relay/flip-side/typhoon/original-opening/`。验收时比较两个输入和成片的 FFmpeg `framemd5`，按 373 帧片头和 1587 帧正片分别核对。时长均为 32.67 秒。

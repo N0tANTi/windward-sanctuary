@@ -23,3 +23,16 @@ python scene/ninth_sheep/verify.py
 ```powershell
 python scene/ninth_sheep/verify.py --compare "X:/local/reference.mp4" "output/there_you_are/原来你在这儿.mp4"
 ```
+
+## 独立抽象版《复写》
+
+[抽象版源码](../../scene/ninth_sheep/carbon/)使用相同的 4:3 画幅和低分辨率字模。点阵散成粒子薄层，重复的文字逐行缺字，冲印色块、干涉条纹与余光反复换位。结尾两道光对三个声音作出相同反应。声源停止后，第二道光停留片刻，再自行折返。片名只出现在文件名和媒体元数据里。
+
+```powershell
+python scene/ninth_sheep/carbon/build.py
+python scene/ninth_sheep/carbon/check.py
+```
+
+输出为 `output/ninth_sheep/carbon/复写.mp4` 和 `preview.jpg`。原版与抽象版各自在独立目录内重建。画面由点精灵、反应扩散纹理和光学转录着色器生成。声音是单独编写的立体声玻璃音、磁带底噪及机械触点。参考片只用于本机观察剪辑。
+
+验证脚本完整解码，核对 46 秒画面、音轨和 1104 帧，逐次比对三个起音和两条光迹的亮度变化。第 40 秒撤去声源，脚本在 AAC 编码过渡后检查末段静默，在解码图像中跟踪暖色亮点的反向位移。人工抽查约 4.5–6.5 秒点阵松脱、17.5–23 秒文字重印以及最后的停顿。

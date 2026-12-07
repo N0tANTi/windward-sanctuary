@@ -54,3 +54,25 @@ python scene/raster_relay/cards/build_overdrive.py "X:/local/电锯人闪卡素�
 第 16–36 拍依次给帕瓦、早川秋、天使恶魔、玛奇玛和波奇塔各留四拍。此后卡列穿场，接回蕾塞和电次的正反翻面。第 71 拍附近抽掉鼓和延迟尾音。第 72、104 拍分别打碎火花与紫色肖像，碎片根据源图坐标取色、旋转并显露背面的油墨。两次低频重音与画面共用 `overdrive_audio.py` 的节拍时钟。第 120 拍回到紫花尾声。
 
 完整解码应为 2648 帧，1920×1080，60 fps，约 44.13 秒，48 kHz 双声道。检查 5.5–12.4 秒群像姓名和人物、24.8 秒停拍后的第一次重击、35.9 秒双人画面，以及片尾回翻。可用 `--width 960 --still 147 215 280 604 868 974` 按每秒 24 个设计帧抽查。
+
+### 《FLIP SIDE · TYPHOON》
+
+使用同一闪卡包和牛尾宪辅《eye of the typhoon》的 62.67 秒录音。构建入口为 `scene/raster_relay/cards/build_typhoon.py`。在前述环境安装 OpenCV，并确保系统有 Comic Sans MS Bold 字体。传入 NCM 时还需要同一环境的 `ncmdump` 命令在 PATH 中。也可直接传入同一录音的 MP3、WAV 或 FLAC。
+
+```powershell
+python -m pip install opencv-python-headless ncmdump==0.1.1
+python scene/raster_relay/cards/build_typhoon.py "X:/local/电锯人闪卡素材合集.zip" "X:/local/kensuke ushio - eye of the typhoon.ncm"
+```
+
+输出为 `output/raster_relay/flip-side/typhoon/Flip Side - Typhoon.mp4`。原画来自本机压缩包。OpenCV 根据九张海报的轮廓提取人物，Pillow 绘制旧手机和拉环，GLSL 负责光盘反射、贴纸景深、带背面油墨的卷页和碎片。参考片只供人工分析。中间音轨位于本次渲染的临时目录，随构建结束清理。音乐、素材、预览及成片仅存本机。
+
+时间表以 0.197 秒为首拍，拍长 0.375 秒。人物和转场按拍排布，局部震动取自录音的频谱变化。抽查 4.8 秒手机、6.9 秒光盘、9.2–16.7 秒群像、29–35.8 秒画面收紧及眼神特写、35.8 秒电锯人破页、53.4 秒双人撕页和 61.5 秒曲名。构图预检使用 24 fps 设计帧，成片以 60 fps 封装。
+
+```powershell
+python scene/raster_relay/cards/build_typhoon.py "X:/local/电锯人闪卡素材合集.zip" "X:/local/eye of the typhoon.mp3" --width 960 --still 116 166 244 723 824 872 1292 1477
+$movie = "output/raster_relay/flip-side/typhoon/Flip Side - Typhoon.mp4"
+ffmpeg -v error -xerror -i $movie -map 0:v:0 -map 0:a:0 -f null NUL
+ffprobe -v error -count_frames -show_entries stream=codec_name,width,height,avg_frame_rate,nb_read_frames,duration,sample_rate,channels -of json $movie
+```
+
+预期 H.264、1920×1080、3760 个交付帧、约 62.67 秒，以及 AAC、48 kHz 双声道。复核配乐时可将成片音轨与相同录音解码为相同采样率，分段互相关核对片头、中段和片尾的同步。

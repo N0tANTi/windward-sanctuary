@@ -104,9 +104,10 @@ class SavedPhotos(HTMLParser):
         return photos
 
 
-def package(images, audio):
+def package(images, audio, folded=False):
     def read(p): return p.read_text('utf-8')
-    base=read(CHANGE/'player.html').replace('CHANGE','Christmas, With Love')
+    title='DO NOT FOLD' if folded else 'Christmas, With Love'
+    base=read(CHANGE/'player.html').replace('CHANGE',title)
     extra_style="""main{width:min(100vw,calc((100dvh - 100px)*4/3))}
 aside{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;font:12px system-ui}
 aside button{padding:4px 6px;border-bottom:1px solid #76695b}
@@ -121,13 +122,14 @@ aside span{color:#dbbda4}
     template=base.replace('</style>',extra_style+'</style>').replace('</main>',controls+'</main>')
     template=template.replace('</audio>','</audio>\n<script id="photo-data" type="application/json">'+json.dumps(images)+'</script>')
     template=template.replace('<title>', '<meta name="description" content="'+CREDIT+'">\n<title>',1)
-    script='\n'.join(read(p) for p in (HERE/'card.js',CHANGE/'icons.js',CHANGE/'draw.js',HERE/'ribbon.js',HERE/'ornaments.js',
-                                      CHANGE/'player.js',HERE/'photos.js'))
+    scenes=([HERE/'fold/film.js',CHANGE/'icons.js',CHANGE/'draw.js',HERE/'fold/paper.js',HERE/'fold/deer.js']
+            if folded else [HERE/'card.js',CHANGE/'icons.js',CHANGE/'draw.js',HERE/'ribbon.js',HERE/'ornaments.js'])
+    script='\n'.join(read(p) for p in [*scenes,CHANGE/'player.js',HERE/'photos.js'])
     music=base64.b64encode(audio.read_bytes()).decode()
     return template.replace('__AUDIO__','src="data:audio/mp4;base64,'+music+'"').replace('__FILM__',read(HERE/'print.frag')).replace('__CODE__',script)
 
 
-def render(directory, name, score, preview):
+def render(directory, name, score, preview, frames=FRAMES, samples=SAMPLES, title='Christmas, With Love'):
     html=directory/(name+'.html')
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='msedge',args=['--enable-gpu','--use-angle=d3d11'])
@@ -141,7 +143,7 @@ def render(directory, name, score, preview):
             if errors: raise RuntimeError(errors)
             return base64.b64decode(page.evaluate('i=>film.frame(i)',index))
         sheet=Image.new('RGB',(320*5,240*3))
-        for j,frame_id in enumerate(SAMPLES):
+        for j,frame_id in enumerate(samples):
             with Image.open(io.BytesIO(frame(frame_id))) as im:
                 sheet.paste(im.resize((320,240),Image.Resampling.LANCZOS),(j%5*320,j//5*240))
         sheet.save(directory/(name+'-frames.jpg'),quality=93)
@@ -150,15 +152,15 @@ def render(directory, name, score, preview):
             enc=ENCODE.copy();enc[enc.index('-crf')+1]='18'
             command=[FF,'-v','error','-y','-f','image2pipe','-framerate',RATE,'-i','-','-i',score,
                      '-map','0:v','-map','1:a','-c:a','copy','-vf','scale=in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv',
-                     *enc,'-metadata','title=Christmas, With Love','-metadata','comment='+CREDIT,film]
+                     *enc,'-metadata','title='+title,'-metadata','comment='+CREDIT,film]
             with subprocess.Popen(command,stdin=subprocess.PIPE) as encoder:
-                for i in range(FRAMES):
+                for i in range(frames):
                     encoder.stdin.write(frame(i))
                     if i%128==0:print(i,flush=True)
             if encoder.returncode:raise RuntimeError('Encoder failed')
             video,sound=streams(film)
-            assert (video['width'],video['height'],video['nb_frames'],video['avg_frame_rate'])==(1280,960,str(FRAMES),RATE)
-            assert sound['channels']==2 and abs(float(sound['duration'])-float(FRAMES/Fraction(RATE)))<.025
+            assert (video['width'],video['height'],video['nb_frames'],video['avg_frame_rate'])==(1280,960,str(frames),RATE)
+            assert sound['channels']==2 and abs(float(sound['duration'])-float(frames/Fraction(RATE)))<.025
             run('-xerror','-i',film,'-f','null','-')
         if errors: raise RuntimeError(errors)
         browser.close()
@@ -169,6 +171,7 @@ def main():
     selection=parser.add_mutually_exclusive_group()
     selection.add_argument('--photos',type=Path,nargs='+',default=[],help='One to three photos in screen order')
     selection.add_argument('--card',type=Path,help='Use the images from a saved personalized HTML card')
+    parser.add_argument('--fold',action='store_true',help='Make the DO NOT FOLD origami reindeer edition')
     parser.add_argument('--preview',action='store_true',help='Build the editable card and contact sheet only')
     args=parser.parse_args()
     if len(args.photos)>3:parser.error('The film has three photo positions.')
@@ -179,14 +182,24 @@ def main():
     with ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(fetch,assets))
     images=SavedPhotos().read(args.card) if args.card else prepare_photos(args.photos,cache)
     name='Christmas-personal' if args.card or args.photos else 'Christmas-with-love'
-    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+    compose_score=compose
+    frames,samples,title=FRAMES,SAMPLES,'Christmas, With Love'
+    directory=OUT
+    if args.fold:
+        from fold import music
+        compose_score=music.compose
+        frames,samples,title=music.FRAMES,[12,49,79,111,138,163,204,246,280,315,392,461,538,575,637],'DO NOT FOLD'
+        directory=OUT/'fold'
+        name='DO-NOT-FOLD-personal' if args.card or args.photos else 'DO-NOT-FOLD'
+    directory.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
         stage=Path(tmp)
-        compose(FF,cache,stage/'score.wav')
+        compose_score(FF,cache,stage/'score.wav')
         score=stage/'score.m4a'
         run('-i',stage/'score.wav','-c:a','aac','-b:a','256k',score)
-        (stage/(name+'.html')).write_text(package(images,score),'utf-8')
-        render(stage,name,score,args.preview)
-        for file in stage.glob(name+'*'):file.replace(OUT/file.name)
+        (stage/(name+'.html')).write_text(package(images,score,args.fold),'utf-8')
+        render(stage,name,score,args.preview,frames,samples,title)
+        for file in stage.glob(name+'*'):file.replace(directory/file.name)
 
 
 if __name__=='__main__': main()

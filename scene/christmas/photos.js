@@ -29,7 +29,7 @@ picker.onchange=async()=>{
     photoDataNode.textContent=JSON.stringify(photoData);
     const aud=document.getElementById('audio');
     if(!aud.paused)document.getElementById('play').click();
-    const seek=document.getElementById('seek');seek.value=String((29+8*index)*12);seek.dispatchEvent(new Event('input'));
+    const seek=document.getElementById('seek');seek.value=String(window.story.photoFrames?.[index]??(29+8*index)*12);seek.dispatchEvent(new Event('input'));
     statusText.textContent='照片 '+(index+1)+' 已换好';
   }catch(error){statusText.textContent=error.message}
   finally{URL.revokeObjectURL(url)}
@@ -42,5 +42,5 @@ document.getElementById('save-card').onclick=()=>{
   clone.querySelector('#mute').textContent='静音';
   const blob=new Blob(['<!doctype html>\n',clone.outerHTML],{type:'text/html;charset=utf-8'});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
-  a.href=url;a.download='Christmas-with-love.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  a.href=url;a.download=window.story.saveName??'Christmas-with-love.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 };

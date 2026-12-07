@@ -23,6 +23,12 @@ python scene/christmas/build.py --photos "D:/Photos/place.jpg" "D:/Photos/moment
 
 `--preview` 只生成独立贺卡和分镜预览。样片文件以 `Christmas-with-love` 命名，自选照片版以 `Christmas-personal` 命名，均保存到 `output/christmas/`。完整渲染检查帧数、尺寸和音画时长，全片解码成功后替换同名结果。保留多个个人版本时请给成片另存文件名。照片、音频、贺卡和渲染文件仅留本机。
 
+## DO NOT FOLD 折纸鹿版
+
+运行 `python scene/christmas/build.py --fold`，在 `output/christmas/fold/` 播放 `DO-NOT-FOLD.mp4` 或打开同名 HTML。折纸鹿版 28.028 秒，在第 12、15、18 秒依次进入三张照片。个人图片按原比例呈现。独立贺卡底部可以逐张换照并另存。要把保存的贺卡导出为 MP4，运行 `python scene/christmas/build.py --fold --card "D:/Cards/DO-NOT-FOLD.html"`。也可以使用上文的 `--photos`。
+
+`fold/deer.js` 定义纸面印刷纹理对应的三角面、腿部关节和鹿角。`fold/film.js` 编排翻面、踏字、穿过照片和跳出邮票的动作。`fold/music.py` 写入独立旋律、拨弦低音、纸响、蹄声与盖戳重音，使用下列同一组钢琴单音和档案照片。
+
 ## 素材署名
 
 - 钢琴使用 Alexander Holm 录制的 *Salamander Grand Piano*，按本片乐谱移调、调整音长与力度，并混入合成低音、鼓刷与轻铃。采样署名也写入独立贺卡和 MP4 元数据。[Tone.js 分发与采样说明](https://github.com/Tonejs/audio/tree/master/salamander) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)

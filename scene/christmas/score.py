@@ -10,11 +10,7 @@ KEYS = {45:'A2', 48:'C3', 54:'Fs3', 57:'A3', 60:'C4', 63:'Ds4',
         66:'Fs4', 69:'A4', 72:'C5', 75:'Ds5', 78:'Fs5', 81:'A5'}
 
 
-def compose(ff, source, dest):
-    rng = np.random.default_rng(2512)
-    n = round(64 * BEAT * RATE)
-    dry = np.zeros((n, 2))
-    room = np.zeros_like(dry)
+def piano_bank(ff, source):
     bank = {}
     for key, name in KEYS.items():
         raw = subprocess.check_output([ff, '-v','error','-i',str(source/(name+'.mp3')),
@@ -23,6 +19,15 @@ def compose(ff, source, dest):
         onset = np.flatnonzero(abs(sound) > .004 * abs(sound).max())
         sound = sound[max(0, onset[0]-60):]
         bank[key] = sound / max(.025, np.sqrt((sound[:5500]**2).mean()) * 5)
+    return bank
+
+
+def compose(ff, source, dest):
+    rng = np.random.default_rng(2512)
+    n = round(64 * BEAT * RATE)
+    dry = np.zeros((n, 2))
+    room = np.zeros_like(dry)
+    bank = piano_bank(ff, source)
 
     def put(beat, samples, gain, pan=0, reverb=.11):
         start = round(beat * BEAT * RATE)

@@ -58,31 +58,95 @@ function scriptPoseGround(x,z,dir){
 }
 function toeAnchor(p,leg){
  const [side,front]=pawLayout[leg]
- const stagger=leg%2?.037:-.037
+ const stagger=(leg%2?1:-1)*(front?.073:-.072)
  const foot=add([p.x,0,p.z],rot([side,0,(front?.50:-.53)+stagger],p.dir))
+ // Put the whole pad on one tread. A centre exactly at a riser leaves
+ // the toe inside the next block even when the centre height is correct.
+ const local=rot(foot,-pathAngle),step=Math.floor((local[2]-3.14)/.316)
+ if(abs(local[0])<.81 && step>=0 && step<=8){
+   const edge=3.14+.316*step,along=clamp(local[2],edge+.108,step===8?Infinity:edge+.316-.108)
+   const shift=polar(along-local[2],pathAngle)
+   foot[0]+=shift[0];foot[2]+=shift[2]
+ }
  foot[1]=floorY(foot[0],foot[2])+.043
+ foot.heading=p.dir
  return foot
 }
-function plantAtPhase(leg,target){
- let lo=0,hi=routeSamples.length-1
+function blendPaws(start,end,u){
+ const p=lerp(start,end,u),arc=end.heading-start.heading
+ p.heading=start.heading+atan2(sin(arc),cos(arc))*u
+ return p
+}
+function timeAtPhase(leg,target,last=routeSamples.length-1){
+ let lo=0,hi=last
  while(lo<hi){
    const m=(lo+hi)>>1
    if(routeSamples[m].phases[leg]<target)lo=m+1;else hi=m
  }
  const prev=routeSamples[max(0,lo-1)],next=routeSamples[lo]
  const u=clamp((target-prev.phases[leg])/max(.00001,next.phases[leg]-prev.phases[leg]))
- return toeAnchor(script((max(0,lo-1)+u)/routeHz),leg)
+ return (max(0,lo-1)+u)/routeHz
 }
-function travelPaw(leg,phase,run){
+function plantAtPhase(leg,target){
+ return toeAnchor(script(timeAtPhase(leg,target)),leg)
+}
+const swingClearance=[]
+const swingArch=u=>sin(PI*u)**1.5*(1.17-.37*u)
+function stairSwing(leg,start,end,u,minimum){
+ let cached=swingClearance[leg]
+ if(!cached || start.some((v,i)=>v!==cached.start[i]||end[i]!==cached.end[i])){
+   const risers=[]
+   let height=start[1]-.043
+   // Lift over each individual riser before the toes cross its lip.
+   for(let i=1;i<=48;i++){
+     const k=i/48,p=blendPaws(start,end,ease(.14,.92,k))
+     let tread=-Infinity
+     for(const forward of [-.052,.102])for(const side of [-.045,.045]){
+       const tip=add(p,rot([side,0,forward],p.heading))
+       tread=max(tread,floorY(tip[0],tip[2]))
+     }
+     const rise=tread-height
+     if(abs(rise)>.001){
+       const early=rise>0
+       risers.push({on:early?max(0,k-.25):k,off:early?max(.01,k-1/48):min(1,k+.23),rise})
+       height=tread
+     }
+   }
+   cached=swingClearance[leg]={start,end,risers}
+ }
+ const p=blendPaws(start,end,ease(.14,.92,u))
+ p[1]=start[1]+swingArch(u)*minimum
+ for(const r of cached.risers)p[1]+=r.rise*ease(r.on,r.off,u)
+ return p
+}
+// Finish the last swing of each foot before the long pause at the spring.
+// A foot that has already landed keeps the same position through the dialogue.
+let stairFinish
+function stairPaw(t,leg,cycle){
+ stairFinish??=pawLayout.map((_,j)=>{
+   const stop=4.16,limit=Math.ceil(stop*routeHz),endPhase=sampleRoute(stop).phases[j]
+   const strike=Math.floor(endPhase+.54),releasePhase=strike-1+.64
+   const off=min(3.94,timeAtPhase(j,releasePhase,limit))
+   const on=max(off+.27,min(4.22,timeAtPhase(j,strike,limit)))
+   return {off,on,from:plantAtPhase(j,strike-1+.32),to:toeAnchor(script(stop),j)}
+ })
+ const end=stairFinish[leg]
+ if(t<end.off)return travelPaw(leg,cycle.phases[leg],0,true)
+ if(t>=end.on)return end.to
+ const u=(t-end.off)/(end.on-end.off)
+ const travel=hypot(...sub(end.to,end.from))
+ return stairSwing(leg,end.from,end.to,u,clamp(travel*.22,.065,.155))
+}
+function travelPaw(leg,phase,run,stairs=false){
  const stride=Math.floor(phase),fraction=phase-stride,stance=mix(.64,.43,run)
  const start=plantAtPhase(leg,stride+stance*.5)
  if(fraction<=stance)return start
  const end=plantAtPhase(leg,stride+1+stance*.5)
  const u=(fraction-stance)/(1-stance)
- const p=lerp(start,end,ease(0,1,u))
+ if(stairs)return stairSwing(leg,start,end,u,.15)
+ const p=blendPaws(start,end,ease(0,1,u))
  // Lift early enough to clear the next stair, then reach and roll down onto the pad.
- const lift=sin(PI*u)**1.5*(1.17-.37*u)
- p[1]+=lift*mix(.15,.29,run)
+ p[1]+=swingArch(u)*mix(.15,.29,run)
  return p
 }
 function ringFlight(hit,leg){
@@ -143,18 +207,20 @@ function lapPaw(s,leg){
  if(s>=next.on || i===0)return next.point
  const prev=track[i-1],u=(s-prev.off)/(next.on-prev.off)
  if(!prev.flight){
-   const foot=lerp(prev.point,next.point,ease(0,1,u))
+   const foot=blendPaws(prev.point,next.point,ease(0,1,u))
    const step=hypot(...sub(next.point,prev.point))
    foot[1]+=sin(PI*u)**1.5*clamp(step*.23,.075,.29)*(1.17-.37*u)
    return foot
  }
  const [side,front]=pawLayout[leg],pose=script(s+storyOffset)
- const fold=front?-.39*sin(PI*u)+.20*ease(.54,.89,u):-.30*sin(TAU*u)+.19*sin(PI*u)
+ const tuck=sin(PI*u),lead=(leg%2?1:-1)*(front?1:-1)
+ const fold=(front?-.22*tuck+.32*ease(.43,.89,u):-.34*sin(TAU*u)+.10*tuck)+.145*lead*tuck*tuck
  let air=add([pose.x,0,pose.z],rot([side,0,(front?.50:-.53)+fold],pose.dir))
- air=lerp(prev.point,air,ease(0,.25,u))
- air=lerp(air,next.point,ease(.78,1,u))
+ air.heading=pose.dir
+ air=blendPaws(prev.point,air,ease(0,.25,u))
+ air=blendPaws(air,next.point,ease(.78,1,u))
  air[1]=mix(prev.point[1],next.point[1],ease(0,1,u))+4*u*(1-u)*(front?.78:.84)
-   +sin(PI*u)**2*(front?.23:.32)*(1.18-.38*u)
+   +tuck*tuck*(front?.13:.20)*(1.18-.38*u)-.038*lead*tuck*tuck
  return air
 }
 function lapLegPhase(s,leg){
@@ -168,14 +234,17 @@ function lapLegPhase(s,leg){
 function scriptedPaw(t,leg,act,cycle){
  const s=t-storyOffset,obstacleFoot=lapPaw(s,leg)
  if(obstacleFoot)return obstacleFoot
- let foot=travelPaw(leg,cycle.phases[leg],act.run)
- // Settle into a neutral stance at long pauses without leaving a paw hanging in midair.
- const atRest=ease(3.73,4.33,t)*(1-ease(STORY.go-.69,STORY.go-.08,s))+
-   ease(STORY.go+STORY.lap-.15,STORY.go+STORY.lap+.36,s)*(1-ease(STORY.crouch+.1,STORY.jump,s))
- foot=lerp(foot,toeAnchor(script(t),leg),clamp(atRest))
+ let foot
+ if(s<STORY.go-.69)foot=stairPaw(t,leg,cycle)
+ else{
+   const atRest=ease(STORY.go+STORY.lap-.15,STORY.go+STORY.lap+.36,s)*(1-ease(STORY.crouch+.1,STORY.jump,s))
+   foot=blendPaws(travelPaw(leg,cycle.phases[leg],act.run),toeAnchor(script(t),leg),clamp(atRest))
+ }
  if(leg===1 && s>STORY.look-.18 && s<STORY.bow+.16){
    const reach=ease(STORY.look-.18,STORY.look+.54,s)*(1-ease(STORY.bow-.36,STORY.bow+.16,s))
-   foot=add(foot,rot([.015*reach,.174*reach,.119*reach],script(t).dir))
+   const heading=foot.heading
+   foot=add(foot,rot([.015*reach,.156*reach,-.048*reach],script(t).dir))
+   foot.heading=heading
  }
  return foot
 }

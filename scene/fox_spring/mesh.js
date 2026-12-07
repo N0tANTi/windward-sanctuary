@@ -20,7 +20,7 @@ function color(c){
 // Story beats in seconds after the awakening (omen): question, decision, offering, trial, answer, gift, departure.
 const STORY={ask:4.48,look:7.4,ember:8.4,bow:9.8,offer:10.6,give:12.0,trial:12.4,go:14.0,lap:5.4,bloom:19.9,petal:20.9,gift:22.3,vanish:24.4,crouch:26.3,jump:27.3,dive:28.3,title:29.8,end:32.3}
 // The extended forepaws break the surface before the chest lands.
-STORY.waterTouch=mix(STORY.jump,STORY.dive,.811)
+STORY.waterTouch=mix(STORY.jump,STORY.dive,.786)
 // Progress of the fox's lap of the stone ring, and the moments it clears each water ring.
 function lapU(s){
  const u=clamp((s-STORY.go)/STORY.lap), ramp=.115

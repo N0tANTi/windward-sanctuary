@@ -57,12 +57,16 @@ function story(t,s,center,turn,state,act){
        const rim=seq(14,(_,u)=>at(TAU*(arc/3+u*(.31-.20*e)),R*(1+.78*e)))
        sweep(rim,seq(14,(_,u)=>.047*fade*sin(PI*u)+.002),0xb9e8e3,5)
      }
-     for(let i=0;i<36;i++){
-       const th=i*2.399,sp=.45+(i%7)*.2,petal=burst>.4&&i%2
-       const d=add(mul(fwd,(1.1+(i%5)*.5)*e*1.9),add(mul(side,cos(th)*R*sp*e),[0,sin(th)*R*sp*e-1.5*e*e,0]))
-       const p=add(c,d),w=(.075+.03*(i%3))*fade+.012
-       if(petal)leaf(p,add(p,polar(.2,i+t*3,.06)),.085,i%4?0xffb3d1:0xffe3ec,.04)
-       else ball(p,w,w,w*1.7,i%3?0xbfefff:0xfff0a8,0,4,2)
+     for(let i=0;i<24;i++){
+       const th=i*2.399,sp=.52+(i%7)*.15,petal=burst>.4&&i%2
+       // Break from the former rim and fan sideways, leaving the landing
+       // lane open long enough to see the toes meet the stone.
+       const lateral=cos(th)*R*(.92+sp*e)
+       const drift=(.24+.17*(i%5))*e
+       const p=add(c,add(mul(fwd,drift),add(mul(side,lateral),[0,sin(th)*R*(.94+.34*e)-.86*e*e,0])))
+       const w=(.031+.009*(i%3))*fade+.005
+       if(petal)leaf(p,add(p,polar(.12,i+t*3,.04)),.041,i%4?0xffb3d1:0xffe3ec,.04)
+       else ball(p,w,w*1.5,w*.80,i%3?0xbfefff:0xfff0a8,0,6,4)
      }
      // A crown of spray jumps from the terrace under the hoop.
      for(let i=0;i<18;i++){

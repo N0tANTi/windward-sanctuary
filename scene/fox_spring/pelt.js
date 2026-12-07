@@ -14,7 +14,7 @@ function foxProfile(rows,u){
 const peltMix=(a,b,u)=>lerp(color(a),color(b),clamp(u))
 const dotFox=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
 // Smooth normals follow both the changing cross-section and the flexed spine.
-function foxSkin(rows){
+function foxSkin(rows,omitFace,orientation=0){
  const n=rows[0].length
  for(let i=0;i<rows.length;i++){
    const row=rows[i],center=mul(row.reduce((v,r)=>add(v,r.p),[0,0,0]),1/n)
@@ -22,12 +22,14 @@ function foxSkin(rows){
      const around=sub(row[(j+1)%n].p,row[(j+n-1)%n].p)
      const along=sub(rows[min(i+1,rows.length-1)][j].p,rows[max(0,i-1)][j].p)
      let normal=unit(cross(around,along))
-     if(dotFox(normal,sub(row[j].p,center))<0)normal=mul(normal,-1)
-     row[j].n=normal
+     const facing=orientation||dotFox(normal,sub(row[j].p,center))
+     if(facing<0)normal=mul(normal,-1)
+     row[j].n=row[j].seamNormal??normal
    }
  }
  function emit(v,i,j){vert(v.p,v.c,v.n,1+i/(rows.length-1),j/n)}
  for(let i=1;i<rows.length;i++)for(let j=0;j<n;j++){
+   if(omitFace && omitFace(i-1,j))continue
    const k=(j+1)%n,a=rows[i-1][j],b=rows[i][j],c=rows[i][k],d=rows[i-1][k]
    emit(a,i-1,j);emit(b,i,j);emit(c,i,j+1);emit(a,i-1,j);emit(c,i,j+1);emit(d,i-1,j+1)
  }

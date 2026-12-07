@@ -16,6 +16,22 @@ with sync_playwright() as pw:
     assert not errors, errors
     print(page.evaluate("""() => [fixed.len/3, mask.len/3,active.len/3,
       gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)]"""), flush=True)
+    # The toe can intersect the next riser while the centre of its pad looks planted.
+    penetration = page.evaluate("""() => {
+      let deepest=0
+      for(let frame=0;frame<=252;frame++){
+        const t=frame/60,cycle=sampleRoute(t),act=acting(t-storyOffset)
+        for(let leg=0;leg<4;leg++){
+          const p=scriptedPaw(t,leg,act,cycle)
+          for(const side of [-.045,.045])for(const along of [-.052,.102]){
+            const toe=add(p,rot([side,0,along],p.heading))
+            deepest=max(deepest,floorY(toe[0],toe[2])-(p[1]-.043))
+          }
+        }
+      }
+      return deepest
+    }""")
+    assert penetration is not None and penetration < .015, f"Paw crosses stair: {penetration}"
     page.evaluate("window.shot=document.createElement('canvas'); shot.width=1280;shot.height=720")
 
     def frame(t):

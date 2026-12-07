@@ -124,8 +124,9 @@ vec3 pool(vec2 p){
  w=mix(w,w*vec3(1.08,1.22,1.18)+vec3(.03,.09,.08),wake);
  w+=vec3(.95,.82,.45)*wake*(1.-wake*.55)*step(.9,fract(r*.55-wake*1.6+k*.07))*smoothstep(.2,.9,r)*.5;
  if(toeSplash>0. && toeSplash<.64){
-   float r1=length(p-vec2(.30,.33)),r2=length(p-vec2(.055,.45));
-   float wave=min(abs(r1-toeSplash*1.65),abs(r2-toeSplash*1.62));
+   float r1=length(p-vec2(-.027,.313)),r2=length(p-vec2(.276,.282));
+   float wave=abs(r1-toeSplash*1.65);
+   if(toeSplash>.019)wave=min(wave,abs(r2-(toeSplash-.019)*1.62));
    w+=vec3(.28,.36,.34)*(1.-smoothstep(.012,.045,wave))*smoothstep(0.,.032,toeSplash)*(1.-smoothstep(.25,.64,toeSplash));
  }
  // The fox dives in: foam, rings spreading from the entry point, and its spirit light circling under the surface.

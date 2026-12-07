@@ -10,8 +10,9 @@ import tempfile
 
 import numpy as np
 from PIL import Image
-from edit_rain import FPS,FRAMES,PRINT,STOP,RAIN_MACRO_IN,add_trace_options,media_path,shot,words
+from edit_rain import FPS,FRAMES,PRINT,STOP,RAIN_MACRO_IN,TraceEdit,add_trace_options,media_path,shot,words
 from memories import glimpse,negatives
+from pressed_flower import specimen
 from props import cassette,impression,night
 
 HERE=Path(__file__).resolve().parent
@@ -73,6 +74,17 @@ class RainPrint(Print):
             self.macro=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"water_traces.frag").read_text())
             self.macro["street"]=self.props["street"].value
             self.rain_macro=self.gl.vertex_array(self.macro,[])
+        if traces==TraceEdit.FLOWER_PRINT:
+            self.letter=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"flower_letter.frag").read_text())
+            self.letter_view=self.gl.vertex_array(self.letter,[])
+            petal,imprint=specimen()
+            for unit,(uniform,image) in enumerate([("flower",petal),("imprint",imprint)],7):
+                texture=self.gl.texture(image.size,len(image.getbands()),image.tobytes())
+                texture.repeat_x=texture.repeat_y=False
+                texture.build_mipmaps()
+                texture.use(unit)
+                self.letter[uniform]=unit
+                self.locations.append(texture)
         if self.memories:
             self.flash=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"memories.frag").read_text())
             self.flash_object=self.gl.vertex_array(self.flash,[])
@@ -94,6 +106,12 @@ class RainPrint(Print):
             self.macro["closeUp"]=version
             self.stock.use()
             self.rain_macro.render(vertices=3)
+            return self.develop(f,words(f),0)
+        if name=="letter":
+            self.letter["seconds"]=(f-RAIN_MACRO_IN)/FPS
+            self.letter["take"]=version
+            self.stock.use()
+            self.letter_view.render(vertices=3)
             return self.develop(f,words(f),0)
         insert=glimpse(f) if self.memories else None
         if insert:

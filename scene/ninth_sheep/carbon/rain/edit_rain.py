@@ -13,6 +13,7 @@ class TraceEdit(IntEnum):
     NONE=0
     LONG_TAKE=1
     INTERCUT=2
+    FLOWER_PRINT=3
 
 
 def add_trace_options(parser):
@@ -20,9 +21,13 @@ def add_trace_options(parser):
                         default=TraceEdit.NONE, help="Use the continuous rain-glass exposure from 36 seconds.")
     parser.add_argument("--intercut", dest="traces", action="store_const", const=TraceEdit.INTERCUT,
                         help="Intercut the drops with the still life, the window and an optical afterimage.")
+    parser.add_argument("--flower-print", dest="traces", action="store_const", const=TraceEdit.FLOWER_PRINT,
+                        help="Intercut the drops with a folded letter, a pressed cosmos and its contact stain.")
 
 
 def media_path(out, still_life=False, memories=False, *, traces=False):
+    if traces==TraceEdit.FLOWER_PRINT:
+        return out/"flower-print"/"复写·雨声（花印版）.mp4"
     if traces==TraceEdit.INTERCUT:
         return out/"intercut"/"复写·雨声（交错版）.mp4"
     if traces:
@@ -69,13 +74,27 @@ INTERCUT=[
 ]
 INTERCUT_STARTS=[s for s,_,_ in INTERCUT]
 
+FLOWER_CUTS=[
+    (RAIN_MACRO_IN,"drops",0),
+    (897,"letter",0),
+    (936,"drops",0),
+    (960,"letter",1),
+    (980,"drops",1),
+    (1040,"letter",2),
+    (1093,"drops",0),
+]
+FLOWER_STARTS=[s for s,_,_ in FLOWER_CUTS]
+
 
 def shot(frame, traces=TraceEdit.NONE):
     cuts,starts=CUTS,STARTS
     if traces and RAIN_MACRO_IN<=frame<STOP:
-        if traces!=TraceEdit.INTERCUT:
+        if traces==TraceEdit.FLOWER_PRINT:
+            cuts,starts=FLOWER_CUTS,FLOWER_STARTS
+        elif traces==TraceEdit.INTERCUT:
+            cuts,starts=INTERCUT,INTERCUT_STARTS
+        else:
             return "drops",0,(frame-RAIN_MACRO_IN)/FPS
-        cuts,starts=INTERCUT,INTERCUT_STARTS
     start,name,version=cuts[bisect_right(starts,frame)-1]
     return name,version,(frame-start)/FPS
 

@@ -9,7 +9,7 @@ import tempfile
 
 import numpy as np
 from PIL import Image
-from edit_rain import FPS, FRAMES, INTERCUT_STARTS, RAIN_MACRO_IN, STOP, TraceEdit, add_trace_options, media_path
+from edit_rain import FLOWER_STARTS, FPS, FRAMES, INTERCUT_STARTS, RAIN_MACRO_IN, STOP, TraceEdit, add_trace_options, media_path
 from memories import GLIMPSES
 
 HERE = Path(__file__).resolve().parent
@@ -57,13 +57,13 @@ def memory_stills(film):
     card.save(film.parent / "回忆.jpg", quality=93)
 
 
-def check_intercut(film):
+def check_intercut(film, starts=INTERCUT_STARTS):
     data = decode("-ss", RAIN_MACRO_IN / FPS, "-i", film, "-map", "0:v:0",
                   "-frames:v", STOP - RAIN_MACRO_IN, "-vf", "scale=128:96:flags=area",
                   "-pix_fmt", "gray", "-f", "rawvideo", "-")
     frames = np.frombuffer(data, dtype=np.uint8).reshape(-1, 96, 128).astype(np.int16)
     jumps = np.abs(np.diff(frames, axis=0)).mean(axis=(1, 2))
-    expected = INTERCUT_STARTS[1:]
+    expected = starts[1:]
     strongest = np.sort(np.argsort(jumps)[-len(expected):])
     observed = (RAIN_MACRO_IN + 1 + strongest).tolist()
     assert observed == expected, f"Picture cuts {observed} differ from the edit {expected}"
@@ -87,8 +87,11 @@ def check(reference, still_life=False, memories=False, *, traces=False):
     if traces:
         if traces == TraceEdit.INTERCUT:
             check_intercut(film)
+        elif traces == TraceEdit.FLOWER_PRINT:
+            check_intercut(film, FLOWER_STARTS)
+            still(film, 45.25).save(film.parent / "花印.jpg", quality=94)
         memory_excerpt(film, RAIN_MACRO_IN)
-        if traces != TraceEdit.INTERCUT:
+        if traces == TraceEdit.LONG_TAKE:
             still(film, 41.).save(film.parent / "雨痕.jpg", quality=94)
         return
     if memories:

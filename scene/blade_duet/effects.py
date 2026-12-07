@@ -49,7 +49,8 @@ class Strips:
         for i, (a, b) in enumerate(zip(edge_a, edge_b)):
             for v in (a, (a + b) * 0.5, b):
                 self.coords.extend(v)
-            self.flux.extend((0, intensity, 0))
+            value = intensity(i / (len(edge_a) - 1)) if callable(intensity) else intensity
+            self.flux.extend((0, value, 0))
             if i:
                 n = base + i * 3
                 self.faces.extend([(n - 3, n, n + 1, n - 2), (n - 2, n + 1, n + 2, n - 1)])
@@ -79,20 +80,28 @@ def clamp(x):
     return max(0, min(1, x))
 
 
+def contact_center(index, age):
+    p = V(HITS[index][1])
+    if index == 2:
+        p.x += 0.43 * clamp(age / 5)
+        p.z += 0.12 * clamp(age / 5)
+    return p
+
+
 def rings(s, f):
     for j, (start, center) in enumerate(HITS):
         t = f - start
         active = 0 <= t < 12
-        o = V(center)
+        o = contact_center(j, t)
         o.y -= 0.17
         for k, (factor, thickness, material) in enumerate(
-            [(1, 0.060, 0), (1.28, 0.023, 1), (0.76, 0.018, 2), (1.36, 0.012, 2)]
+            [(1, 0.074, 0), (1.44, 0.035, 1), (0.79, 0.014, 2), (1.50, 0.011, 1)]
         ):
-            radius = (0.14 + 0.155 * max(0, t) ** 0.90) * factor * (1 if active else 0)
+            radius = (0.12 + 0.245 * max(0, t) ** 0.79) * factor * (1 if active else 0)
             pts = []
             for i in range(79):
                 a = TAU * (i / 78 * (0.97 if k < 2 else 0.77)) + 0.32 * k + 0.05 * t
-                w = 1 + 0.042 * math.sin(5 * a + t * 0.12) + 0.021 * math.cos(9 * a - t * 0.16)
+                w = 1 + 0.020 * math.sin(5 * a + t * 0.12) + 0.014 * math.cos(9 * a - t * 0.16)
                 pts.append(
                     o
                     + V(
@@ -107,7 +116,7 @@ def rings(s, f):
                 pts,
                 thickness * (1 - clamp(t / 12)) if active else 0,
                 material,
-                lambda u: min(1, u * 14, (1 - u) * 16),
+                lambda u: min(1, u * 14, (1 - u) * 16) * (0.70 + 0.30 * math.sin(u * TAU * 3 + 0.4 * t) ** 2),
             )
         # The exposed core has a torn, moving surface between the clean rims.
         for k in range(11):
@@ -165,17 +174,46 @@ def trails(s, f, guard):
         else [(5, 17), (21, 30), (31, 42), (49, 62), (64, 72)]
     )
     power = max([min(1, (f - a + 1) / 2, (b - f + 1) / 3) for a, b in intervals if a <= f <= b] or [0])
-    for k in range(4):
+    span = 5.6 if guard else 5.2
+    history = [pose(max(1, f - span * i / 31), guard) for i in range(32)]
+    # A soft sheet fills the swept surface. Narrower striations live at different
+    # radii and end at different ages, leaving torn quill-like outer edges.
+    for k in range(12):
         a, b = [], []
-        for i in range(20):
-            u = i / 19
-            before = max(1, f - u * (3.9 if not guard else 3.3))
-            p = pose(before, guard)
-            outer = (1.25 if not guard else 1.13) - 0.049 * k
-            spread = (0.035 if k else 0.51) * power * (1 - u) ** 0.72
-            a.append(path_point(p, outer - spread))
-            b.append(path_point(p, outer))
-        s.strip(a, b, 4 if k == 0 else (0 if k == 1 else 2), 0.68 if k == 0 else 0.87)
+        for i, p in enumerate(history):
+            u = i / 31
+            if k == 0:
+                outer, inner = 1.30, 0.22 + 0.84 * u**1.55
+            else:
+                outer = 1.30 - 0.057 * (k - 1) + 0.062 * u * math.sin(8 * u + k * 0.78 + f * 0.16)
+                lifetime = 0.60 + 0.40 * math.sin(k * 2.4) ** 2
+                inner = outer - (0.024 if k > 1 else 0.044) * clamp((lifetime - u) * 7) * (1 - 0.72 * u)
+            spread = (outer - inner) * power
+            curve = u * u * (0.10 * math.sin(k * 0.91 + u * 6 + f * 0.20) + 0.058 * math.cos(15 * u + k))
+            sweep = p["blade_side"] * ((0.07 if not guard else -0.085) * outer + curve)
+            a.append(path_point(p, outer - spread) + sweep)
+            b.append(path_point(p, outer) + sweep)
+        strength = 1.17 if k == 0 else (0.89 if k == 1 else 0.22 + 0.14 * math.sin(k * 3.71) ** 2)
+        s.strip(a, b, 4 if k == 0 else (0 if k == 1 else 2), lambda u: strength * (1 - u) ** 1.4)
+    # Short tongues peel off the back of the lacquered blade, even while its
+    # angle is held briefly. Their root and bend both follow the moving prop.
+    now = history[0]
+    for k in range(13):
+        u = k / 12
+        root = path_point(now, 0.26 + 0.98 * u) + now["blade_side"] * (0.026 + 0.037 * u)
+        past = history[3 + k % 6]
+        wake = path_point(past, 0.26 + 0.98 * u) - root
+        side = V((-now["tipdir"].z, 0, now["tipdir"].x))
+        fold = 0.054 + 0.082 * math.sin(3.91 * k + f * 0.31) ** 2
+        tongue = wake * 0.58 + side * fold
+        flare = (0.021 + 0.022 * u) * (power if not guard else 0.8)
+        pts = [
+            root,
+            root + tongue * 0.33,
+            root + tongue * 0.71 + side * 0.019,
+            root + tongue + now["tipdir"] * 0.045,
+        ]
+        s.line(pts, flare, 2 if k % 3 else 1, lambda v: (1 - v) ** 0.8)
     p = pose(f, guard)
     # Animated filaments split and rejoin around the cutting silhouette.
     for k in range(3):
@@ -195,8 +233,8 @@ def trails(s, f, guard):
 def particles(s, f):
     rng = random.Random(7120)
     for start, center in HITS:
-        for j in range(50):
-            delay = rng.uniform(-1.2, 2.5)
+        for j in range(88):
+            delay = rng.uniform(-1.4, 3.1)
             t = f - start - delay
             dur = rng.uniform(5, 17)
             ang = rng.uniform(0, TAU)
@@ -210,7 +248,8 @@ def particles(s, f):
             origin = V(center) + V((rng.uniform(-0.10, 0.10), -0.13, rng.uniform(-0.07, 0.07)))
             live = 0 < t < dur
             loc = origin + vel * max(t, 0) + V((0, 0, -0.0028 * max(t, 0) ** 2))
-            length = rng.uniform(0.28, 0.86) * (1 - clamp(t / dur)) if live else 0
+            streak = rng.uniform(0.40, 1.16)
+            length = streak * (1 - clamp(t / dur)) if live else 0
             tail = vel - V((0, 0, 0.0056 * max(t, 0)))
             width = rng.uniform(0.005, 0.016)
             s.line(
@@ -219,7 +258,7 @@ def particles(s, f):
                 3 if j % 6 == 0 else (1 if j % 3 == 0 else 0),
                 lambda u: 1 if u == 0.5 else 0.012,
             )
-    for j in range(74):
+    for j in range(110):
         x, y, z = rng.uniform(-5, 5), rng.uniform(-2.25, 4), rng.uniform(0, 4.7)
         v = rng.uniform(0.009, 0.027)
         loc = V(((x + 0.015 * f + 5) % 10 - 5, y, (z + v * f) % 4.7))
@@ -265,6 +304,17 @@ def discharge(s, f):
 
 def closing_sweep(s, f):
     u = clamp((f - 66) / 6)
+    # The last exposure stretches into a travelling blade of light above the shale.
+    left, right = [], []
+    for i in range(48):
+        t = i / 47
+        x = -1.92 + (2.15 + 4.25 * u) * t
+        z = 1.04 + 0.12 * math.sin(t * 3.9) + 0.07 * t * t
+        p = V((x, 0.10 - 0.42 * t, z))
+        width = u * (0.028 + 0.13 * math.sin(math.pi * t) ** 0.64) * min(1, t * 5, (1 - t) * 8)
+        left.append(p + V((0, 0.03, width)))
+        right.append(p - V((0, 0.03, width)))
+    s.strip(left, right, 0, lambda t: 1.10 + 2.6 * t * t)
     for k in range(8):
         pts = []
         for i in range(35):
@@ -282,7 +332,7 @@ def closing_sweep(s, f):
             )
         s.line(
             pts,
-            u * (0.057 if k < 2 else 0.013),
+            u * (0.042 if k < 2 else 0.008),
             0 if k == 0 else 2,
             lambda t: min(t * 5, (1 - t) * 6, 1),
             1.4,

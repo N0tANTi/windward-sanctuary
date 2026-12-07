@@ -57,11 +57,11 @@ def aerial_perspective(mats):
         distance = tree.nodes.new("ShaderNodeCameraData")
         clear = tree.nodes.new("ShaderNodeMath")
         clear.operation = "SUBTRACT"
-        clear.inputs[1].default_value = 5.8
+        clear.inputs[1].default_value = 9.5
         tree.links.new(distance.outputs["View Distance"], clear.inputs[0])
         density = tree.nodes.new("ShaderNodeMath")
         density.operation = "MULTIPLY"
-        density.inputs[1].default_value = -0.048
+        density.inputs[1].default_value = -0.032
         tree.links.new(clear.outputs[0], density.inputs[0])
         trans = tree.nodes.new("ShaderNodeMath")
         trans.operation = "EXPONENT"
@@ -136,11 +136,11 @@ def sky(scene):
     absolute.operation = "ABSOLUTE"
     t.links.new(split.outputs["Z"], absolute.inputs[0])
     amount = t.nodes.new("ShaderNodeMapRange")
-    amount.inputs["From Max"].default_value = 0.33
+    amount.inputs["From Max"].default_value = 0.22
     t.links.new(absolute.outputs[0], amount.inputs[0])
     ramp = t.nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements[0].position = 0.20
-    ramp.color_ramp.elements[0].color = (0.065, 0.065, 0.08, 1)
+    ramp.color_ramp.elements[0].color = (0.035, 0.031, 0.052, 1)
     ramp.color_ramp.elements[1].position = 0.76
     ramp.color_ramp.elements[1].color = (0.54, 0.51, 0.51, 1)
     t.links.new(noise.outputs["Fac"], ramp.inputs[0])
@@ -161,7 +161,9 @@ def build(scene):
     seam = surface("Split faces", (0.055, 0.051, 0.068), 0.1, 0.71)
     for mat in slates:
         mineral(mat, 2.2)
-    aerial_perspective(slates + [seam])
+    basin = surface("Obsidian floor of the basin", (0.016, 0.013, 0.029), 0.32, 0.28, texture=31)
+    mineral(basin, 3.6)
+    aerial_perspective(slates + [seam, basin])
     flat = Batch()
     sites = {
         (i, j): ((i + rng.uniform(0.13, 0.88)) * 0.95, (j + rng.uniform(0.13, 0.88)) * 0.95)
@@ -181,12 +183,14 @@ def build(scene):
         jitter = rng.uniform(-0.012, 0.012)
         verts = [(x + a * inset, y + b * inset, height(x + a, y + b) + jitter) for a, b in poly]
         idx = rng.choices(range(6), weights=[1, 2, 4, 5, 3, 1])[0]
+        if math.hypot((x - 2.2) / 2.25, (y - 1.95) / 1.55) < 0.89:
+            idx = 7
         center = (x, y, height(x, y) + jitter + 0.012)
         for a, b in zip(verts, verts[1:] + verts[:1]):
             flat.face([a, b, center], idx)
             flat.face([a, (a[0], a[1], a[2] - 0.055), (b[0], b[1], b[2] - 0.055), b], 6)
     flat.face([(-120, -80, -0.47), (120, -80, -0.47), (120, 140, -0.47), (-120, 140, -0.47)], 3)
-    flat.join("01 | cleft slate plates", slates + [seam])
+    flat.join("01 | cleft slate plates", slates + [seam, basin])
     rock = Batch()
     stone = [
         surface("Basalt / %d" % i, (v * 0.95, v * 0.93, v), 0.12, 0.72, texture=19)

@@ -2,8 +2,8 @@
 
 import argparse
 import math
+import os
 from pathlib import Path
-import random
 import shutil
 import subprocess
 import sys
@@ -12,9 +12,10 @@ import bpy
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from atmosphere import drifting_dust, flying_chips, plasma_cores
 from cast import Actor, palette
 from effects import HITS, build_effects, light_ink
-from geometry import V, key, mesh, move
+from geometry import V, key, move
 from motion import CAMERAS, camera_at, pose
 from sound import write_sound
 from stage import build as build_stage, lamp
@@ -77,66 +78,6 @@ def compositor(scene):
         key(flash.inputs[0], "default_value", f)
 
 
-def dust_material():
-    mat = bpy.data.materials.new("Dust / lavender light scattering")
-    mat.use_nodes = True
-    mat.surface_render_method = "BLENDED"
-    t = mat.node_tree
-    t.nodes.clear()
-    uv = t.nodes.new("ShaderNodeTexCoord").outputs["UV"]
-    noise = t.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 5.3
-    noise.inputs["Detail"].default_value = 3.6
-    t.links.new(uv, noise.inputs[0])
-    dist = t.nodes.new("ShaderNodeVectorMath")
-    dist.operation = "DISTANCE"
-    dist.inputs[1].default_value = (0.5, 0.5, 0)
-    t.links.new(uv, dist.inputs[0])
-    ramp = t.nodes.new("ShaderNodeMapRange")
-    ramp.inputs["From Max"].default_value = 0.49
-    ramp.inputs["To Min"].default_value = 0.63
-    ramp.inputs["To Max"].default_value = 0
-    t.links.new(dist.outputs["Value"], ramp.inputs[0])
-    mult = t.nodes.new("ShaderNodeMath")
-    mult.operation = "MULTIPLY"
-    t.links.new(noise.outputs["Fac"], mult.inputs[0])
-    t.links.new(ramp.outputs[0], mult.inputs[1])
-    mix = t.nodes.new("ShaderNodeMixShader")
-    t.links.new(mult.outputs[0], mix.inputs[0])
-    t.links.new(t.nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
-    glow = t.nodes.new("ShaderNodeEmission")
-    glow.inputs[0].default_value = (0.62, 0.41, 0.98, 1)
-    t.links.new(glow.outputs[0], mix.inputs[2])
-    t.links.new(mix.outputs[0], t.nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
-    return mat
-
-
-def drifting_dust():
-    rng = random.Random(884)
-    mat = dust_material()
-    for j in range(24):
-        start = (14, 26, 38, 52, 63)[j % 5] + rng.randrange(-2, 5)
-        x = (0.58, -0.85, 0.97, 1.18, -0.5)[j % 5] + rng.uniform(-0.42, 0.42)
-        y = rng.uniform(-0.20, 0.86)
-        z = rng.uniform(0.08, 0.49)
-        obj = mesh(
-            "Drifting impact dust", [(-1, 0, -1), (1, 0, -1), (1, 0, 1), (-1, 0, 1)], [(0, 1, 2, 3)], [mat]
-        )
-        uv = obj.data.uv_layers.new()
-        for l, co in zip(uv.data, [(0, 0), (1, 0), (1, 1), (0, 1)]):
-            l.uv = co
-        dx = rng.uniform(-0.052, 0.052)
-        life = rng.randrange(13, 23)
-        for f in range(1, 73):
-            age = f - start
-            live = 0 < age < life
-            phase = age / life if live else 0
-            size = (0.20 + phase * 0.8) * math.sin(math.pi * phase) ** 0.55 if live else 0
-            obj.scale = (size * 1.65, 1, size * 0.81)
-            move(obj, (x + dx * max(0, age), y, z + 0.021 * max(0, age)), f)
-            key(obj, "scale", f)
-
-
 def settings():
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
@@ -163,15 +104,15 @@ def make_scene():
     sun = lamp("Break in the stratus", "SUN", (-8, 4, 9), (0.83, 0.79, 0.73), 1.05, target=(0, 0, 0))
     sun.data.angle = math.radians(18)
     keybox = lamp(
-        "Silverbox / overcast key", "AREA", (-3.8, -4.2, 6.1), (0.81, 0.84, 1), 340, 4.4, (0, 0, 1.1)
+        "Silverbox / overcast key", "AREA", (-3.8, -4.2, 6.1), (0.77, 0.78, 1), 300, 4.4, (0, 0, 1.1)
     )
     rim = lamp("Ice strip / back rim", "AREA", (1.4, 2.2, 4.4), (0.40, 0.54, 1), 780, 3.8, (0, 0, 1.1))
     card = lamp("Long warm card", "AREA", (3.3, -3.0, 2.8), (1, 0.78, 0.72), 180, 3.4, (0, 0, 1.5))
     for light, breadth in [(keybox, 1.65), (rim, 0.55), (card, 0.82)]:
         light.data.shape = "RECTANGLE"
         light.data.size_y = breadth
-    lamp("Violet bounce", "POINT", (-0.57, -0.7, 0.61), (0.32, 0.055, 1), 118, 0.65)
-    lamp("Ground spill", "POINT", (1.0, 0.70, 1.15), (0.24, 0.08, 1), 110, 0.58)
+    lamp("Violet bounce", "POINT", (-0.57, -0.7, 0.61), (0.31, 0.08, 1), 235, 0.65)
+    lamp("Ground spill", "POINT", (1.0, 0.70, 1.15), (0.24, 0.08, 1), 205, 0.58)
     contact = lamp("Contact flash", "POINT", (0, 0, 1), (0.63, 0.59, 1), 0, 0.34)
     mats = palette()
     actors = [Actor(False, mats), Actor(True, mats)]
@@ -180,7 +121,7 @@ def make_scene():
         light_ink("Cold plasma", (0.19, 0.45, 1), 5.2),
         light_ink("Violet afterimage", (0.45, 0.16, 1), 4.5),
         light_ink("Warm filings", (1, 0.47, 0.22), 4.1),
-        light_ink("Silk of the blade", (0.41, 0.17, 1), 1.2),
+        light_ink("Silk of the blade", (0.54, 0.27, 1), 2.8),
     ]
     fx = []
     cam = bpy.data.objects.new("Camera | six framings", bpy.data.cameras.new("Cinema lens"))
@@ -201,6 +142,8 @@ def make_scene():
         key(contact.data, "energy", f)
         build_effects(f, fx, [inks, [mats["silk"], mats["pearlLight"]]])
     drifting_dust()
+    flying_chips()
+    plasma_cores()
     compositor(scene)
     scene.frame_set(1)
     for area in bpy.context.screen.areas:
@@ -211,11 +154,48 @@ def make_scene():
     return scene
 
 
-def render_movie(scene, output):
+def render_movie(scene, output, resume=False):
     frames = output / "frames"
     frames.mkdir(exist_ok=True)
     scene.render.filepath = str(frames / "duet-")
-    bpy.ops.render.render(animation=True)
+    first = scene.frame_start
+    if resume:
+        saved = (output / "blade-duet.blend").stat().st_mtime_ns
+        while first <= scene.frame_end:
+            image = frames / f"duet-{first:04}.jpg"
+            if not image.exists() or image.stat().st_mtime_ns < saved:
+                break
+            check = subprocess.run(
+                [
+                    shutil.which("ffmpeg") or "ffmpeg",
+                    "-v",
+                    "error",
+                    "-xerror",
+                    "-i",
+                    str(image),
+                    "-f",
+                    "null",
+                    "-",
+                ],
+                capture_output=True,
+            )
+            if check.returncode:
+                break
+            first += 1
+
+    def persist_frame(current, *_):
+        with open(current.render.frame_path(frame=current.frame_current), "rb+") as written:
+            os.fsync(written.fileno())
+
+    if first <= scene.frame_end:
+        previous_start = scene.frame_start
+        scene.frame_start = first
+        bpy.app.handlers.render_write.append(persist_frame)
+        try:
+            bpy.ops.render.render(animation=True)
+        finally:
+            bpy.app.handlers.render_write.remove(persist_frame)
+            scene.frame_start = previous_start
     subprocess.run(
         [
             shutil.which("ffmpeg") or "ffmpeg",
@@ -231,6 +211,16 @@ def render_movie(scene, output):
             str(frames / "duet-%04d.jpg"),
             "-i",
             str(output / "foley.wav"),
+            "-vf",
+            "scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p",
+            "-color_range",
+            "tv",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
             "-frames:v",
             "72",
             "-c:v",
@@ -255,12 +245,17 @@ def render_movie(scene, output):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", type=Path, default=HERE.parents[1] / "output" / "blade_duet")
+    parser.add_argument("--output", type=Path, default=HERE.parents[1] / "output" / "blade_duet" / "v2")
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--render", action="store_true")
     parser.add_argument("--from-blend", action="store_true")
+    parser.add_argument(
+        "--resume", action="store_true", help="Continue the verified frames of the saved scene"
+    )
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     out = args.output.resolve()
+    if args.resume and not (args.from_blend and args.render):
+        parser.error("--resume requires --from-blend --render")
     out.mkdir(parents=True, exist_ok=True)
     if args.from_blend:
         bpy.ops.wm.open_mainfile(filepath=str(out / "blade-duet.blend"))
@@ -286,7 +281,7 @@ def main():
     if args.render:
         scene.render.resolution_percentage = 100
         scene.eevee.taa_render_samples = 24
-        render_movie(scene, out)
+        render_movie(scene, out, args.resume)
 
 
 if __name__ == "__main__":

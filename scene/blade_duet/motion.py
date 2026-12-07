@@ -1,7 +1,8 @@
-"""Hand-authored poses, virtual two-link joints and the four camera setups."""
+"""Continuous pose curves, planted steps, overlapping motion and six camera framings."""
 
 import math
-from mathutils import Vector
+from functools import lru_cache
+from mathutils import Quaternion, Vector
 
 from geometry import V, key, move
 
@@ -9,11 +10,25 @@ from geometry import V, key, move
 def sample(keys, f):
     if f <= keys[0][0]:
         return keys[0][1:]
-    for a, b in zip(keys, keys[1:]):
+    for i, (a, b) in enumerate(zip(keys, keys[1:])):
         if f <= b[0]:
-            t = (f - a[0]) / (b[0] - a[0])
-            t = t * t * (3 - 2 * t)
-            return tuple(x + (y - x) * t for x, y in zip(a[1:], b[1:]))
+            prev, nxt = keys[max(0, i - 1)], keys[min(len(keys) - 1, i + 2)]
+            span = b[0] - a[0]
+            t = (f - a[0]) / span
+
+            def tangent(s, t):
+                return 2 * s * t / (s + t) if s * t > 0 else 0
+
+            result = []
+            for j in range(1, len(a)):
+                m = (b[j] - a[j]) / span
+                before = (a[j] - prev[j]) / (a[0] - prev[0]) if i else m
+                after = (nxt[j] - b[j]) / (nxt[0] - b[0]) if nxt is not b else m
+                result.append(
+                    (1 - t) ** 2 * ((1 + 2 * t) * a[j] + t * span * tangent(before, m))
+                    + t * t * ((3 - 2 * t) * b[j] - (1 - t) * span * tangent(m, after))
+                )
+            return tuple(result)
     return keys[-1][1:]
 
 
@@ -34,14 +49,15 @@ PEARL = [
     (43, -0.82, 0.87, 13, 0.56, 0.54, 37, 0.40, -0.61),
     (49, -0.92, 0.91, -3, 0.38, 0.51, 44, 0.39, -0.50),
     (53, -0.97, 0.87, -7, 0.21, 0.48, 80, 0.38, -0.49),
-    (58, -1.03, 0.82, 1, 0.06, 0.32, 164, 0.40, -0.50),
+    (56, -1.01, 0.84, 1, 0.08, 0.36, 164, 0.40, -0.50),
+    (59, -1.04, 0.78, -5, 0.00, 0.27, 178, 0.43, -0.48),
     (61, -1.10, 0.72, -13, -0.04, 0.20, 190, 0.47, -0.44),
     (64, -0.98, 0.74, 18, 0.28, 0.21, 154, 0.53, -0.55),
     (68, -0.68, 0.77, 26, 0.56, 0.27, 9, 0.45, -0.76),
     (72, -0.55, 0.81, 17, 0.57, 0.37, -7, 0.37, -0.69),
 ]
 AZURE = [
-    (1, 1.02, 1.12, 4, -0.35, 0.34, -125, 0.24, -0.24),
+    (1, 1.02, 1.12, 4, -0.35, 0.34, 235, 0.24, -0.24),
     (5, 1.05, 1.10, 6, -0.40, 0.35, 119, 0.24, -0.25),
     (9, 1.09, 1.16, 12, -0.31, 0.56, 106, 0.26, -0.28),
     (14, 1.13, 1.10, 16, -0.45, 0.53, 102, 0.34, -0.36),
@@ -49,15 +65,15 @@ AZURE = [
     (23, 1.17, 1.13, -4, -0.55, 0.28, 178, 0.34, -0.36),
     (27, 1.00, 1.06, -18, -0.63, 0.25, 182, 0.34, -0.44),
     (31, 1.05, 1.10, -8, -0.59, 0.31, 154, 0.39, -0.46),
-    (37, 1.14, 1.16, 8, -0.43, 0.55, -117, 0.34, -0.47),
-    (41, 1.28, 1.14, 24, -0.30, 0.50, -112, 0.39, -0.38),
-    (46, 1.26, 1.04, 12, -0.35, 0.47, -134, 0.42, -0.33),
-    (52, 1.20, 1.17, 2, -0.40, 0.43, -138, 0.32, -0.27),
+    (37, 1.14, 1.16, 8, -0.43, 0.55, 243, 0.34, -0.47),
+    (41, 1.28, 1.14, 24, -0.30, 0.50, 248, 0.39, -0.38),
+    (46, 1.26, 1.04, 12, -0.35, 0.47, 226, 0.42, -0.33),
+    (52, 1.20, 1.17, 2, -0.40, 0.43, 222, 0.32, -0.27),
     (57, 1.10, 1.13, -8, -0.46, 0.49, 147, 0.35, -0.28),
     (60, 1.06, 1.13, -13, -0.50, 0.61, 110, 0.32, -0.32),
     (63, 1.10, 1.27, 1, -0.37, 0.65, 94, 0.30, -0.22),
     (67, 1.45, 1.78, 15, -0.23, 0.60, 107, 0.29, -0.20),
-    (72, 2.23, 1.80, 18, -0.23, 0.55, 114, 0.31, -0.20),
+    (72, 2.52, 1.76, 18, -0.23, 0.55, 114, 0.31, -0.20),
 ]
 
 
@@ -71,8 +87,25 @@ def solve(a, b, hint, l1, l2):
     return a + axis * along + side * math.sqrt(max(0.0001, l1 * l1 - along * along))
 
 
+def planted_step(f, keyframes):
+    x, lift = keyframes[0][1], 0
+    for (a, xa), (b, xb) in zip(keyframes, keyframes[1:]):
+        if f <= b:
+            t = max(0, (f - a) / (b - a))
+            return xa + (xb - xa) * t * t * (3 - 2 * t), min(0.14, abs(xb - xa) * 0.39) * math.sin(
+                math.pi * t
+            ) ** 2
+        x = xb
+    return x, lift
+
+
+@lru_cache(maxsize=8192)
 def pose(f, guard):
-    hipx, h, lean, gx, gz, angle, near, far = sample(AZURE if guard else PEARL, f)
+    table = AZURE if guard else PEARL
+    hipx, h, _, gx, gz, angle, near, far = sample(table, f)
+    lean = sample(table, max(1, f - 0.65))[2]
+    neck_lean = sample(table, max(1, f - 1.6))[2] * 0.66
+    sway = math.sin(f * 0.127 + (0.9 if guard else 0))
     if not guard:
         extension = sample(
             [(1, 0), (9, 0), (13, 1), (17, 1), (21, 0), (31, 0), (36, 1), (42, 1), (48, 0), (72, 0)], f
@@ -81,32 +114,64 @@ def pose(f, guard):
         gz -= 0.10 * extension
         lean -= 8 * extension
         angle += (6 if f < 30 else 12) * extension
-    # Carry the polearm past the camera-side shoulder instead of rotating a
-    # full turn between adjacent negative and positive bearings.
-    if guard and 1 < f < 5:
-        angle = sample([(1, 235), (5, 119)], f)[0]
-    if guard and 31 < f < 37:
-        angle = sample([(31, 154), (37, 243)], f)[0]
-    if guard and 52 < f < 57:
-        angle = sample([(52, 222), (57, 147)], f)[0]
-    flip = sample([(1, 0), (63, 0), (65, 12), (68, 71), (72, 111)], f)[0] if guard else 0
+    flip = sample([(1, 0), (63, 0), (65, 12), (68, 68), (72, 92)], f)[0] if guard else 0
     ca, sa = math.cos(math.radians(flip)), math.sin(math.radians(flip))
-    root = V((hipx, 0.20 if guard else -0.16, h))
+    root = V((hipx, (0.16 if guard else -0.12) + sway * 0.056, h))
 
     def world(p):
         x, y, z = p
         return root + V((ca * x + sa * z, y, -sa * x + ca * z))
 
     tilt = math.radians(lean)
-    upper = V((math.sin(tilt), 0, math.cos(tilt)))
+    upper = V((math.sin(tilt), 0.085 * sway, math.cos(tilt))).normalized()
     shoulder = upper * (0.87 if guard else 0.72)
-    head = shoulder + upper * (0.31 if guard else 0.27)
+    neck = math.radians(neck_lean)
+    head = shoulder + V((math.sin(neck), 0.035 * sway, math.cos(neck))) * (0.31 if guard else 0.27)
     direction = 1 if not guard else -1
-    main = V((gx, -0.20, gz))
+    main = V((gx, -0.23 + 0.080 * math.sin(math.radians(angle - 28)), gz))
     rad = math.radians(angle)
-    blade = V((math.cos(rad), 0.03, math.sin(rad))).normalized()
+    pitch = math.radians(10 * math.sin(rad + 0.5) + 6 * sway)
+    roll = (
+        sample(
+            [
+                (1, 62),
+                (7, 13),
+                (15, 20),
+                (23, 82),
+                (30, 67),
+                (38, 42),
+                (49, 76),
+                (57, 63),
+                (64, 16),
+                (72, 41),
+            ],
+            f,
+        )[0]
+        if guard
+        else 16 * sway
+    )
+    prop_q = (
+        Quaternion((0, 1, 0), math.radians(90 + flip - angle))
+        @ Quaternion((1, 0, 0), -pitch)
+        @ Quaternion((0, 0, 1), math.radians(roll))
+    )
+    blade = V((math.cos(rad) * math.cos(pitch), math.sin(pitch), math.sin(rad) * math.cos(pitch)))
     if guard:
-        off = shoulder + V((0.04, -0.035, 0.075))
+        dx, dy, dz = sample(
+            [
+                (1, 0.02, -0.08, 0.16),
+                (9, 0.13, -0.12, 0.17),
+                (16, 0.26, -0.24, -0.02),
+                (25, -0.12, -0.14, 0.05),
+                (36, -0.30, -0.18, 0.16),
+                (44, 0.18, -0.15, 0.11),
+                (55, 0.25, -0.05, 0.16),
+                (64, 0.05, -0.14, 0.23),
+                (72, -0.21, -0.19, 0.04),
+            ],
+            f,
+        )
+        off = shoulder + V((dx, dy, dz))
     else:
         off = main - blade * 0.17 + V((-0.018, 0.13, 0.018))
     points = {
@@ -115,13 +180,23 @@ def pose(f, guard):
         "head": world(head),
         "grip": world(main),
         "tipdir": world(main + blade) - world(main),
+        "prop_rotation": prop_q,
+        "blade_side": prop_q @ V((1, 0, 0)),
+        "head_tilt": neck_lean + flip,
+        "sway": sway,
         "angle": angle - flip,
         "tilt": lean + flip,
         "flip": flip,
     }
     tuck = sample([(1, 0), (62, 0), (68, 0.42), (72, 0.46)], f)[0] if guard else 0
     for i, side in enumerate((-1, 1)):
-        start = shoulder + V((side * 0.102 * direction, side * 0.143, -0.035))
+        start = shoulder + V(
+            (
+                side * (0.102 + 0.051 * sway) * direction,
+                side * (0.143 - 0.020 * sway),
+                -0.035 + side * 0.024 * sway,
+            )
+        )
         hand = main if i == 0 else off
         elbow = solve(
             start,
@@ -138,6 +213,50 @@ def pose(f, guard):
                 (0.13 if guard else 0.095) - min(h, 1.12 if guard else h) + tuck * (1 if i == 0 else 0.5),
             )
         )
+        if not guard:
+            steps = (
+                [
+                    (1, -0.77),
+                    (8, -0.77),
+                    (13, -0.43),
+                    (33, -0.43),
+                    (38, -0.38),
+                    (60, -0.38),
+                    (69, -0.14),
+                    (72, -0.14),
+                ]
+                if i == 0
+                else [
+                    (1, -1.61),
+                    (18, -1.61),
+                    (23, -1.52),
+                    (42, -1.52),
+                    (50, -1.46),
+                    (64, -1.46),
+                    (72, -1.20),
+                ]
+            )
+            planted, lift = planted_step(f, steps)
+            ankle.x = planted - hipx
+            ankle.z = 0.087 - h + lift
+        else:
+            ankle.z += 0.065 + 0.049 * math.sin(f * 0.17 + i * 0.8)
+            if i == 0:
+                lift = sample(
+                    [
+                        (1, 0),
+                        (25, 0),
+                        (29, 0.14),
+                        (33, 0.86),
+                        (36, 1),
+                        (39, 0.98),
+                        (43, 0.74),
+                        (48, 0),
+                        (72, 0),
+                    ],
+                    f,
+                )[0]
+                ankle = ankle.lerp(V((-0.86, -0.21, 0.36)), lift)
         knee = solve(
             thigh,
             ankle,
@@ -211,6 +330,18 @@ CAMERAS = [
 def camera_at(camera, f):
     shot = next(keys for a, b, keys in CAMERAS if a <= f <= b)
     x, y, z, tx, ty, tz, lens = sample(shot, f)
+    if f <= 4:
+        x -= 0.36
+        z += 0.29
+        tx += 0.16
+    if 19 <= f <= 30:
+        lens *= 0.92
+        tx -= 0.11
+    if 49 <= f <= 62:
+        z -= 0.48
+        tx -= 0.11
+        tz += 0.03
+        lens *= 1.07
     if 5 <= f <= 18 or 31 <= f <= 48:
         lens *= 0.925
         tz += 0.095

@@ -1,8 +1,9 @@
 """Two articulated designs built from turned shells, cut metal and crystal."""
 
 import math
+from array import array
 
-from geometry import V, child, empty, key, lathe, move, orient_segment, oval, plate, surface, torus
+from geometry import TAU, V, child, empty, key, lathe, mesh, morph, move, oval, plate, surface, torus
 
 
 def palette():
@@ -31,6 +32,24 @@ def palette():
         shader = tree.nodes["Principled BSDF"]
         shader.inputs["Emission Color"].default_value = (*tint, 1)
         tree.links.new(rim.outputs[0], shader.inputs["Emission Strength"])
+    mask = mats["pearl"].copy()
+    mask.name = "Violet glass / illuminated chin"
+    tree = mask.node_tree
+    shader = tree.nodes["Principled BSDF"]
+    normal = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(tree.nodes.new("ShaderNodeNewGeometry").outputs["Normal"], normal.inputs[0])
+    under = tree.nodes.new("ShaderNodeMapRange")
+    under.inputs["From Min"].default_value = -0.90
+    under.inputs["From Max"].default_value = 0.18
+    under.inputs["To Min"].default_value = 1.38
+    under.inputs["To Max"].default_value = 0
+    tree.links.new(normal.outputs["Z"], under.inputs[0])
+    glow = tree.nodes.new("ShaderNodeMath")
+    glow.operation = "ADD"
+    tree.links.new(shader.inputs["Emission Strength"].links[0].from_socket, glow.inputs[0])
+    tree.links.new(under.outputs[0], glow.inputs[1])
+    tree.links.new(glow.outputs[0], shader.inputs["Emission Strength"])
+    mats["mask"] = mask
     return mats
 
 
@@ -150,6 +169,86 @@ def weapon(parent, guard, m):
     oval("Polearm cabochon", m["lilac"], parent, (0, -0.065, 0.82), (0.073, 0.035, 0.093))
 
 
+class FlexLimb:
+    """One tapered skin through the bend, including the forearm or greave finish."""
+
+    def __init__(self, name, leg, guard, m):
+        self.leg, self.guard = leg, guard
+        self.n = 16
+        self.rings = [
+            (0, 0.64),
+            (0.05, 0.91),
+            (0.17, 1),
+            (0.32, 0.91),
+            (0.48, 0.82),
+            (0.62, 0.72),
+            (0.74, 0.64),
+            (0.84, 0.61),
+            (0.92, 0.60),
+            (1, 0.59),
+            (1.08, 0.59),
+            (1.16, 0.63),
+            (1.25, 0.75),
+            (1.37, 0.83),
+            (1.51, 0.80),
+            (1.66, 0.68),
+            (1.80, 0.56),
+            (1.92, 0.48),
+            (2, 0.40),
+        ]
+        faces, ids = [], []
+        for j, ((u, _), (v, _)) in enumerate(zip(self.rings, self.rings[1:])):
+            for k in range(self.n):
+                a = j * self.n + k
+                b = j * self.n + (k + 1) % self.n
+                faces.append((a, b, b + self.n, a + self.n))
+                if guard and v > 1.17 and k in (0, 1, 2, 3, 13, 14, 15):
+                    ids.append(2 if k == 1 and 1.25 < u < 1.80 else 1)
+                else:
+                    ids.append(0)
+        faces.extend(
+            [
+                tuple(reversed(range(self.n))),
+                tuple(range((len(self.rings) - 1) * self.n, len(self.rings) * self.n)),
+            ]
+        )
+        ids.extend((0, 0))
+        self.obj = mesh(
+            name,
+            [(0, 0, 0)] * (len(self.rings) * self.n),
+            faces,
+            [m["cobalt" if guard else "pearlLight"], m["facet"], m["silver"]],
+            ids,
+            smooth=True,
+        )
+
+    def animate(self, a, b, c, f):
+        entry = a.lerp(b, 0.78)
+        exit = b.lerp(c, 0.22)
+        points = []
+        for u, _ in self.rings:
+            if u < 0.78:
+                p = a.lerp(b, u)
+            elif u > 1.22:
+                p = b.lerp(c, u - 1)
+            else:
+                t = (u - 0.78) / 0.44
+                p = entry * (1 - t) ** 2 + b * (2 * t * (1 - t)) + exit * t * t
+            points.append(p)
+        coords = array("f")
+        for j, ((u, width), p) in enumerate(zip(self.rings, points)):
+            axis = (points[min(j + 1, len(points) - 1)] - points[max(0, j - 1)]).normalized()
+            side = axis.cross(V((0, 1, 0))).normalized()
+            normal = axis.cross(side)
+            r = (0.102 if self.leg else 0.078) * width * (1.03 if self.guard else 1)
+            if self.guard and self.leg and u > 1:
+                r *= 1 + 0.35 * math.sin(math.pi * (u - 1))
+            for k in range(self.n):
+                ang = TAU * k / self.n
+                coords.extend(p + side * (r * math.cos(ang)) + normal * (r * 0.88 * math.sin(ang)))
+        morph(self.obj, coords, f)
+
+
 class Actor:
     def __init__(self, guard, m):
         self.guard = guard
@@ -157,14 +256,16 @@ class Actor:
         self.head = empty(name + " / mask axis")
         self.spine = empty(name + " / trunk axis")
         self.prop = empty(name + " / prop axis")
-        self.hands, self.feet, self.segments, self.knuckles = [], [], {}, {}
+        self.hands, self.feet, self.limbs = [], [], {}
         body = m["cobalt" if guard else "pearl"]
         light = m["facet" if guard else "pearlLight"]
         trunk = lathe(
             name + " / sculpted cuirass",
             [
-                (0, 0.095),
-                (0.12, 0.134),
+                (-0.15, 0.050),
+                (-0.09, 0.104),
+                (0, 0.135),
+                (0.12, 0.128),
                 (0.41, 0.125),
                 (0.64, 0.171),
                 (0.79, 0.189),
@@ -176,9 +277,8 @@ class Actor:
             not guard,
         )
         child(trunk, self.spine)
-        trunk.scale.x = 1.04
+        trunk.scale.x = 0.93
         trunk.scale.y = 0.73
-        oval("Hip shell", body, self.spine, (0, 0, 0.045), (0.148, 0.116, 0.158))
         oval("Gorget", m["dark" if guard else "silk"], self.spine, (0, 0, 1.014), (0.118, 0.102, 0.078))
         if guard:
             for side in (-1, 1):
@@ -221,7 +321,8 @@ class Actor:
                     m["ice" if j in (0, 3, 5) else "facet"],
                 )
         else:
-            oval("Polished violet orb", body, self.head, (0, 0, 0), (0.278, 0.254, 0.279))
+            self.head.scale = (0.92, 0.92, 0.92)
+            oval("Polished violet orb", m["mask"], self.head, (0, 0, 0), (0.278, 0.254, 0.279))
             for side in (-1, 1):
                 eye = oval(
                     "Short enamel eye",
@@ -242,75 +343,21 @@ class Actor:
                 )
             oval("Scarf knot", m["silk"], self.spine, (-0.102, 0.065, 0.94), (0.12, 0.10, 0.09))
         for i in range(2):
-            for part, r in [("upper arm", 0.095), ("forearm", 0.085), ("thigh", 0.112), ("shin", 0.097)]:
-                if guard:
-                    r *= 1.13
-                rings = [
-                    (0, r * 0.55),
-                    (0.10, r * 0.92),
-                    (0.27, r),
-                    (0.64, r * 0.81),
-                    (0.89, r * 0.63),
-                    (1, r * 0.53),
-                ]
-                if part == "shin" and guard:
-                    rings = [
-                        (0, r * 0.87),
-                        (0.15, r * 1.36),
-                        (0.56, r * 1.13),
-                        (0.88, r * 0.75),
-                        (1, r * 0.66),
-                    ]
-                limb = lathe(
-                    name + " / " + part,
-                    rings,
-                    light if part == "forearm" else body,
-                    12 if guard else 24,
-                    not guard or part in ("upper arm", "thigh"),
-                )
-                self.segments[part, i] = limb
-                if guard and part in ("shin", "forearm", "upper arm"):
-                    jewel(
-                        limb,
-                        "Angular vambrace",
-                        (-0.01, -r * 0.61, 0.12),
-                        (-0.038, -r * 0.47, 0.97),
-                        r * 0.84,
-                        m["facet"],
-                    )
-                    jewel(
-                        limb,
-                        "Inlaid silver seam",
-                        (0, -r * 0.96, 0.18),
-                        (-0.025, -r * 0.60, 0.78),
-                        0.014,
-                        m["silver"],
-                    )
-                if not guard and part in ("forearm", "shin"):
-                    for j in range(4 if part == "forearm" else 2):
-                        z = 0.54 + 0.083 * j
-                        child(
-                            lathe(
-                                "Woven joint binding",
-                                [(0, r * (0.83 - 0.038 * j)), (0.041, r * (0.83 - 0.038 * j))],
-                                m["dark"],
-                                14,
-                            ),
-                            limb,
-                            (0, 0, z),
-                        )
-            for joint, r in [("shoulder", 0.107), ("elbow", 0.072), ("knee", 0.093)]:
-                self.knuckles[joint, i] = oval(
-                    name + " / " + joint,
-                    m["facet" if guard else "pearlLight"],
-                    None,
-                    (0, 0, 0),
-                    (r, r * 0.93, r),
-                )
-            self.hands.append(oval(name + " / glove", light, None, (0, 0, 0), (0.078, 0.075, 0.092)))
+            for kind in ("arm", "leg"):
+                self.limbs[kind, i] = FlexLimb(f"{name} / {kind} {i + 1}", kind == "leg", guard, m)
+            glove = oval(name + " / fitted glove", body, None, (0, 0, 0), (0.058, 0.060, 0.081))
+            self.hands.append(glove)
             foot = empty(name + " / sabaton")
             sign = -1 if guard else 1
-            oval("Pointed foot", body, foot, (sign * 0.060, -0.019, -0.038), (0.141, 0.085, 0.068))
+            toe = oval(
+                "Pointed foot",
+                body,
+                foot,
+                (sign * 0.048, -0.019, -0.042),
+                (0.116 if guard else 0.129, 0.062, 0.048),
+            )
+            if guard:
+                toe.rotation_euler.y = -0.23
             self.feet.append(foot)
         weapon(self.prop, guard, m)
 
@@ -323,23 +370,22 @@ class Actor:
         move(self.head, p["head"], f)
         self.head.rotation_euler = (
             0.045 * math.sin(f * 0.16),
-            math.radians(p["tilt"] * 0.81),
-            -0.44 if self.guard else 0.52,
+            math.radians(p["head_tilt"]),
+            (-0.50 if self.guard else 0.76) + p["sway"] * 0.095,
         )
         key(self.head, "rotation_euler", f)
         move(self.prop, p["grip"], f)
-        self.prop.rotation_euler = (0, math.radians(90 - p["angle"]), 0)
-        key(self.prop, "rotation_euler", f)
+        self.prop.rotation_mode = "QUATERNION"
+        rotation = p["prop_rotation"].copy()
+        rotation.make_compatible(self.prop.rotation_quaternion)
+        self.prop.rotation_quaternion = rotation
+        key(self.prop, "rotation_quaternion", f)
         for i in range(2):
-            for part, a, b in [
-                ("upper arm", "shoulder", "elbow"),
-                ("forearm", "elbow", "hand"),
-                ("thigh", "hip", "knee"),
-                ("shin", "knee", "ankle"),
-            ]:
-                orient_segment(self.segments[part, i], p[a, i], p[b, i], f)
-            for joint in ("shoulder", "elbow", "knee"):
-                move(self.knuckles[joint, i], p[joint, i], f)
+            self.limbs["arm", i].animate(p["shoulder", i], p["elbow", i], p["hand", i], f)
+            self.limbs["leg", i].animate(p["hip", i], p["knee", i], p["ankle", i], f)
+            self.hands[i].rotation_mode = "QUATERNION"
+            self.hands[i].rotation_quaternion = (p["hand", i] - p["elbow", i]).to_track_quat("Z", "Y")
+            key(self.hands[i], "rotation_quaternion", f)
             move(self.hands[i], p["hand", i], f)
             move(self.feet[i], p["ankle", i], f)
             self.feet[i].rotation_euler.y = math.radians(p["flip"])

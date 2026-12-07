@@ -35,6 +35,12 @@ python scene/christmas/build.py --photos "D:/Photos/place.jpg" "D:/Photos/moment
 
 `second/clock.js` 和 `chrono.vert`、`chrono.frag` 生成和照亮钟面、金属刻度与指针。`hands.js` 和 `celluloid.js` 控制捏取动作与带齿孔的胶片。`edit.js` 编排镜头，复用 `music.py` 的底鼓和军鼓时间点。照片替换和成片输出沿用同一个播放器。
 
+## SNOWPRINT 雪晶版
+
+运行 `python scene/christmas/build.py --snow` 可在 `output/christmas/snow/` 生成 `SNOWPRINT.mp4` 和同名离线贺卡。片长 24.024 秒，576 帧。贺卡连续循环播放。在约 5.7、12.1 和 17.9 秒，雪晶分别拼出照片、投下网点阴影，再从斜面汇成第三张照片。第一和第三张保留自选图的颜色，第二张由照片的明暗控制网点大小。
+
+贺卡下方可换三张照片并保存。要导出自选照片的 MP4，运行 `python scene/christmas/build.py --snow --card "D:/Cards/SNOWPRINT.html"`，或使用 `--photos`。个人版文件名为 `SNOWPRINT-personal`。`snow/crystal.js` 生成晶面并从六个枝杈采样，`snow.vert` 控制雪晶、丝带和投影，`snow/music.py` 编排钢琴、打击乐与可跨过首尾的混响。
+
 ## 素材署名
 
 - 钢琴使用 Alexander Holm 录制的 *Salamander Grand Piano*，按本片乐谱移调、调整音长与力度，并混入合成低音、鼓刷与轻铃。采样署名也写入独立贺卡和 MP4 元数据。[Tone.js 分发与采样说明](https://github.com/Tonejs/audio/tree/master/salamander) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)

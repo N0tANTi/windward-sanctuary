@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《第九只羊》使用 `scene/ninth_sheep/`，按 `docs/runbooks/ninth-sheep.md` 重建纯代码短片、核对计数灯和配乐。成片、抽帧及参考片质感对照只存本机 `output/ninth_sheep/`。
+
 - 《原来你在这儿》用 `scene/there_you_are/` 的 Python 与 OpenGL 直接绘制场景并合成配乐。按 `docs/runbooks/there-you-are.md` 离线重建与验收，媒体只留在 `output/there_you_are/`。
 
 - 《elsewhere》使用 `scene/elsewhere/`，按 `docs/runbooks/elsewhere.md` 重建独立短片和配乐。保持 `scene/wildtype/` 的共用花冠和印刷代码。画面不用 ImageGen 或参考图裁片。媒体与播放器只留在 `output/elsewhere/`。

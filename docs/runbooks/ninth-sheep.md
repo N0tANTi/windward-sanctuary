@@ -1,0 +1,25 @@
+# 《第九只羊》
+
+受菲利普·迪克《仿生人会梦见电子羊吗？》启发的原创中文短片。计数器记录羊的动作，牧场镜头先观察羊，随后从羊的眼睛高度看向栅栏。片长 46 秒。画面、中文排版和立体声配乐均由[本片源码](../../scene/ninth_sheep/)生成。
+
+## 重建
+
+需要 Python、OpenGL 3.3 显卡、含 libx264 和 AAC 的 FFmpeg 与同目录下的 ffprobe。中文字形使用 Windows 宋体，仪表铭牌与验证图使用黑体、微软雅黑。仪表复用 `scene/there_you_are/geometry.py` 与 `archive.py`。独立构建会替换本片同名 MP4，音轨与中间编码写在输出目录的临时子目录。
+
+```powershell
+python -m pip install moderngl numpy scipy pillow
+python scene/ninth_sheep/build.py
+python scene/ninth_sheep/verify.py
+```
+
+成片在 `output/ninth_sheep/第九只羊.mp4`。交付为 1440×1080、24 fps、H.264 与 48 kHz 双声道 AAC。底片在 480×360 绘制，中文字幕在 384×288 生成。羊毛由三维细胞纹理与卷曲纤维组成，GLSL 计算关节动作、头部转动和眼神。转录阶段分别采样亮度、延迟色差、扫描线及文字边缘的暖色余辉。
+
+## 验收
+
+`verify.py` 完整解码并检查 1104 帧和音视频时长，从压缩画面读取八盏计数灯的点亮帧，从解码音轨检查八个落地时刻的继电器起音，并抽取六帧生成 `preview.jpg`。手工查看 11.5–18.5 秒的越栏动作、28.5–35.5 秒的无字幕凝视，以及接在它后面的反打。
+
+对照原片和《原来你在这儿》时，传入两个本地 MP4。三部片的文字均从 1440×1080 编码帧中取相同大小的区域，按两倍最近邻放大。下方保留电子显示镜头的画面上下文。对照只存在本机。
+
+```powershell
+python scene/ninth_sheep/verify.py --compare "X:/local/reference.mp4" "output/there_you_are/原来你在这儿.mp4"
+```

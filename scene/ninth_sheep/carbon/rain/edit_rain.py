@@ -6,6 +6,14 @@ FRAMES=1329
 STOP=1140
 PRINT=1194
 
+
+def media_path(out, still_life=False, memories=False):
+    if memories:
+        return out/"memories"/"复写·雨声（回忆版）.mp4"
+    if still_life:
+        return out/"still-life"/"复写·雨声（静物版）.mp4"
+    return out/"复写·雨声.mp4"
+
 # Repeated shots sample the same objects at different distances.
 CUTS=[
     (0,"bank",0),(10,"hub",0),(20,"wire",1),(33,"black",0),

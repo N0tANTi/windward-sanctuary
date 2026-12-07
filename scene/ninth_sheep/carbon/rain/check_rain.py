@@ -5,16 +5,17 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 from PIL import Image
-from edit_rain import FPS, FRAMES
+from edit_rain import FPS, FRAMES, media_path
+from memories import GLIMPSES
 
 HERE = Path(__file__).resolve().parent
 sys.path.append(str(HERE.parents[1]))
 from verify import decode, still
 
 OUT = HERE.parents[3] / "output/ninth_sheep/carbon/rain"
-FILM = OUT / "复写·雨声.mp4"
 
 
 def probe(path, *options):
@@ -34,8 +35,27 @@ def pcm_hash(path):
                   "-hash", "sha256", "-").strip()
 
 
-def check(reference, still_life=False):
-    film = OUT / "still-life/复写·雨声（静物版）.mp4" if still_life else FILM
+def memory_excerpt(film):
+    first = GLIMPSES[0][0]
+    target = film.parent / "36秒起·回忆片段.mp4"
+    with tempfile.TemporaryDirectory(dir=film.parent) as temp:
+        cut = Path(temp) / "excerpt.mp4"
+        decode("-ss", first / FPS, "-i", film, "-map", "0:v:0", "-map", "0:a:0",
+               "-vf", "scale=960:720:flags=lanczos", "-c:v", "libx264", "-crf", "18",
+               "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", cut)
+        v, a = probe(cut, "-count_frames", "-show_streams")["streams"]
+        assert int(v["nb_read_frames"]) == FRAMES - first and a["channels"] == 2
+        decode("-i", cut, "-f", "null", "-")
+        cut.replace(target)
+    card = Image.new("RGB", (1088, 270), (18, 20, 21))
+    for i, frame in enumerate((884, 1067, 1132)):
+        thumb = still(film, frame / FPS).resize((360, 270), Image.Resampling.LANCZOS)
+        card.paste(thumb, (i * 364, 0))
+    card.save(film.parent / "回忆.jpg", quality=93)
+
+
+def check(reference, still_life=False, memories=False):
+    film = media_path(OUT, still_life, memories)
     video, audio = probe(film, "-count_frames", "-show_streams")["streams"]
     assert (video["codec_name"], video["width"], video["height"], video["avg_frame_rate"],
             int(video["nb_read_frames"])) == ("h264", 1440, 1080, "24/1", FRAMES)
@@ -46,6 +66,10 @@ def check(reference, still_life=False):
     assert packets and packets == audio_packets(film), "Encoded audio packets or timing changed"
     assert pcm_hash(reference) == pcm_hash(film), "Decoded samples differ"
     decode("-i", film, "-f", "null", "-")
+    print(f"{FRAMES} picture frames, {len(packets)} identical AAC packets, PCM identical.")
+    if memories:
+        memory_excerpt(film)
+        return
     card = Image.new("RGB", (1208, 604), (20, 18, 21))
     for i, frame in enumerate((160, 297, 348, 441, 648, 1282)):
         image = still(film, frame / FPS)
@@ -54,12 +78,12 @@ def check(reference, still_life=False):
         thumb = image.resize((400, 300), Image.Resampling.LANCZOS)
         card.paste(thumb, ((i % 3) * 404, (i // 3) * 304))
     card.save(film.parent / "preview.jpg", quality=93)
-    print(f"{FRAMES} picture frames, {len(packets)} identical AAC packets, PCM identical.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("--still-life", action="store_true")
+    parser.add_argument("--memories", action="store_true")
     args = parser.parse_args()
-    check(args.reference, args.still_life)
+    check(args.reference, args.still_life, args.memories)

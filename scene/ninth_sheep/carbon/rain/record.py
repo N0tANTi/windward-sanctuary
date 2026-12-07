@@ -10,7 +10,8 @@ import tempfile
 
 import numpy as np
 from PIL import Image
-from edit_rain import FPS,FRAMES,PRINT,STOP,shot,words
+from edit_rain import FPS,FRAMES,PRINT,STOP,media_path,shot,words
+from memories import glimpse,negatives
 from props import cassette,impression,night
 
 HERE=Path(__file__).resolve().parent
@@ -18,7 +19,6 @@ sys.path.insert(0,str(HERE.parent))
 from build import OUT as CARBON_OUT,Print,VERT
 
 OUT=CARBON_OUT/"rain"
-FILM=OUT/"复写·雨声.mp4"
 OBJECTS=("deck","hub","rain","glass","touch")
 
 
@@ -45,18 +45,19 @@ def read_meter(source):
 
 
 class RainPrint(Print):
-    def __init__(self,width,meter,still_life=False):
+    def __init__(self,width,meter,still_life=False,memories=False):
         super().__init__(width)
         self.meter=meter
         self.props=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"objects.frag").read_text())
         self.objects=self.gl.vertex_array(self.props,[])
-        self.still_life=still_life
-        if still_life:
+        self.still_life=still_life or memories
+        self.memories=memories
+        if self.still_life:
             self.glass=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"still_life.frag").read_text())
             self.still_object=self.gl.vertex_array(self.glass,[])
         self.locations=[]
         plates=[("street",night()),("printMap",impression())]
-        if not still_life:
+        if not self.still_life:
             plates.append(("deckPlate",cassette()))
         for i,(uniform,image) in enumerate(plates,4):
             tex=self.gl.texture(image.size,len(image.getbands()),image.tobytes())
@@ -65,10 +66,32 @@ class RainPrint(Print):
             tex.use(i)
             self.props[uniform]=i
             self.locations.append(tex)
-        if still_life:
+        if self.still_life:
             self.props["deckPlate"]=self.props["street"].value
+        if memories:
+            self.flash=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"memories.frag").read_text())
+            self.flash_object=self.gl.vertex_array(self.flash,[])
+            layers,alley=negatives()
+            tex=self.gl.texture_array((*layers[0].size,len(layers)),4,b"".join(im.tobytes() for im in layers))
+            background=self.gl.texture(alley.size,3,alley.tobytes())
+            for unit,(uniform,texture) in enumerate([("people",tex),("alley",background)],7):
+                texture.repeat_x=texture.repeat_y=False
+                texture.build_mipmaps()
+                texture.use(unit)
+                self.flash[uniform]=unit
+                self.locations.append(texture)
+            self.flash["city"]=self.props["street"].value
 
     def frame(self,f):
+        insert=glimpse(f) if self.memories else None
+        if insert:
+            scene,take,moment,age=insert
+            self.flash["scene"],self.flash["take"]=scene,take
+            self.flash["moment"],self.flash["shotTime"]=moment,age
+            self.flash["clock"]=f/FPS
+            self.stock.use()
+            self.flash_object.render(vertices=3)
+            return self.develop(f,words(f),0)
         name,version,age=shot(f)
         if self.still_life and name in ("hub","deck"):
             self.glass["detail"]=int(name=="hub")
@@ -96,12 +119,12 @@ class RainPrint(Print):
         return self.develop(f,words(f),stock)
 
 
-def build(source,width,stills,still_life=False):
+def build(source,width,stills,still_life=False,memories=False):
     meter=read_meter(source)
-    directory=OUT/"still-life" if still_life else OUT
-    title="复写·雨声（静物版）" if still_life else FILM.stem
+    target_path=media_path(OUT,still_life,memories)
+    directory,title=target_path.parent,target_path.stem
     directory.mkdir(parents=True,exist_ok=True)
-    film=RainPrint(width,meter,still_life)
+    film=RainPrint(width,meter,still_life,memories)
     if stills:
         for f in stills:
             if not 0<=f<FRAMES:
@@ -134,6 +157,7 @@ if __name__=="__main__":
     parser.add_argument("--width",type=int,default=1440)
     parser.add_argument("--stills",type=int,nargs="+")
     parser.add_argument("--still-life",action="store_true",help="Print the glass and willow edition.")
+    parser.add_argument("--memories",action="store_true",help="Print the still-life cut with memories after 36 seconds.")
     args=parser.parse_args()
     if args.width<320 or args.width%8: parser.error("Width must be at least 320 and divisible by 8.")
-    build(args.reference,args.width,args.stills,args.still_life)
+    build(args.reference,args.width,args.stills,args.still_life,args.memories)

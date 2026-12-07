@@ -51,3 +51,7 @@ python scene/ninth_sheep/carbon/rain/check_rain.py "X:/local/reference.mp4"
 ### 静物版
 
 在两条命令末尾加 `--still-life` 即可重建和核验 `output/ninth_sheep/carbon/rain/still-life/复写·雨声（静物版）.mp4`。录音机及卷盘特写的剪辑位换成窗台上的玻璃杯和柳枝。[静物着色器](../../scene/ninth_sheep/carbon/rain/still_life.frag)计算玻璃、水面与枝条的折射，再经同一套低分辨率冲印。验收时查看约 7 秒的全景、约 27 秒的水线特写，以及 47.5 秒后逐渐平息的水纹。成片、全景剧照和六帧预览均保存在本机。
+
+### 回忆版
+
+用 `--memories` 运行同一对命令。此版以静物版为底，从第 864 帧（36 秒）至第 1139 帧穿插六次回忆。巷口共伞、指尖牵衣袖、夜车靠肩三个动作各出现两次。[分镜与人物底片](../../scene/ninth_sheep/carbon/rain/memories.py)定义每次切入的帧号和动作进度，[合成着色器](../../scene/ninth_sheep/carbon/rain/memories.frag)控制雨丝、车窗反光、重心和镜头距离。第 1140 帧回到窗边静物，接回掌印。文案和排字时序来自静物版。验收命令在 `output/ninth_sheep/carbon/rain/memories/` 下核验全片，从成片导出 36 秒至片尾的带声选段，并抽取三帧生成剧照。

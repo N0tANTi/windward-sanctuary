@@ -19,17 +19,18 @@ layout(location=4)in vec2 root;
 uniform vec2 cutAxis;
 uniform float shadow,reflected;
 out vec3 P,N,C,L;
+out vec2 coat;
 flat out int id;
 void main(){
  mat2 R=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
  P=pos;P.xz=R*P.xz;P+=offset; N=norm; N.xz=R*N.xz;
- id=int(mat);C=rgb;L=pos;
+ id=int(mat);C=rgb;L=pos;coat=root;
  if(id==1||id==2){
    float f=sin(clock*2.3+P.z*2.+P.x*.37)*.046+sin(clock+P.x)*.035;
    P.x+=f*min(P.y,1.);P.z+=f*.34*min(P.y,1.);
  }
  // Move foreground walls and trees as whole objects, never slice across the view.
- if(shadow<.5 && length(root)>.1){
+ if(shadow<.5 && id!=5 && length(root)>.1){
    float hide=smoothstep(.50,.66,dot(normalize(root),cutAxis));
    P.y-=hide*(length(root)>9.?17.:7.);
  }
@@ -40,6 +41,7 @@ void main(){
 `
 const header=base+`
 in vec3 P,N,C,L;
+in vec2 coat;
 flat in int id;
 
 out vec4 frag;
@@ -122,7 +124,7 @@ vec3 pool(vec2 p){
  w=mix(w,w*vec3(1.08,1.22,1.18)+vec3(.03,.09,.08),wake);
  w+=vec3(.95,.82,.45)*wake*(1.-wake*.55)*step(.9,fract(r*.55-wake*1.6+k*.07))*smoothstep(.2,.9,r)*.5;
  if(toeSplash>0. && toeSplash<.64){
-   float r1=length(p-vec2(.38,.48)),r2=length(p-vec2(.12,.60));
+   float r1=length(p-vec2(.30,.33)),r2=length(p-vec2(.055,.45));
    float wave=min(abs(r1-toeSplash*1.65),abs(r2-toeSplash*1.62));
    w+=vec3(.28,.36,.34)*(1.-smoothstep(.012,.045,wave))*smoothstep(0.,.032,toeSplash)*(1.-smoothstep(.25,.64,toeSplash));
  }
@@ -249,13 +251,25 @@ void main(){
  result*=1.-.20*shade;
  if(id==5){
    // Fur: soft two-tone light, warm core shadow, sun rim and dry-brush strokes.
-   float lit=smoothstep(-.25,.35,d),rim=pow(1.-max(0.,dot(norm,eye)),2.4);
+   norm=normalize(norm);
+   d=dot(norm,light);
+   float rim=pow(1.-max(0.,dot(norm,eye)),2.4);
    vec3 local=P-foxRoot;
    float along=dot(local.xz,vec2(sin(foxHeading),cos(foxHeading)));
    float across=dot(local.xz,vec2(cos(foxHeading),-sin(foxHeading)));
    float stroke=brush(vec2(along*6.5,(local.y+.29*along)*35.)+across*2.3);
    float key=smoothstep(-.48,.76,d);
-   result=C*mix(vec3(.67,.68,.75),vec3(.97,.94,.87),key)*(.945+.095*stroke);
+   result=C*mix(vec3(.62,.65,.72),vec3(.97,.94,.87),key)*(.945+.095*stroke);
+   if(coat.x>.5){
+     // Ring coordinates travel with the coat. Circular noise is seamless even
+     // where the tail rolls over; narrower strokes fade below one screen pixel.
+     float u=coat.x-1.,a=coat.y*TAU;
+     vec2 ring=vec2(sin(a),cos(a));
+     vec2 flow=ring*(19.+1.2*sin(u*8.))+vec2(4.*u,6.*u)+.89*vec2(sin(3.*a+7.*u),cos(5.*a-5.*u));
+     float broad=n(flow*.45+u*2.0), grain=n(flow*2.8+u*8.0);
+     float strands=(grain-.50)*(1.-smoothstep(.12,.74,length(fwidth(flow))));
+     result+=C*((broad-.51)*.078+strands*.10);
+   }
    result+=C*vec3(.085,.075,.045)*direct*beam;
    result+=C*vec3(1.,.90,.68)*rim*.105*(.35+.65*beam);
    result=mix(result,result*vec3(.50,.56,.68),shade);
@@ -310,7 +324,7 @@ void main(){
    }
  }
  vec3 col=c.rgb*(1.-(c.a>.10?.032:.06)*ao);
- float ink=c.a>.5?.05:c.a>.22?.51:c.a>.085?.153:.637;
+ float ink=c.a>.5?.05:c.a>.22?.29:c.a>.085?.153:.637;
  col=mix(col,vec3(.084,.092,.116),line*ink*(.82+.21*grain));
  vec3 halo=vec3(0);
  for(int i=0;i<18;i++){

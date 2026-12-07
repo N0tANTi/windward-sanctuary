@@ -109,7 +109,12 @@ function architecture(){
    rod(shift(p,0,.785,0),shift(p,0,.8,0),.34,.34,0xf07336,14)
  }
  kind=STONE
- ;[-.19,-1.23,-2.21,3.10,2.38,1.85,1.02].forEach((a,i)=>column(polar(5.53,a),.29,[.84,1.22,1.43,.98,.89,2.31,1.35][i]))
+ ;[-.19,-1.23,-2.21,3.10,2.38,1.85,1.02].forEach((a,i)=>{
+   const p=polar(5.53,a)
+   screenRoot=p
+   column(p,.29,[.84,1.22,1.43,.98,.89,2.31,1.35][i])
+ })
+ screenRoot=null
  // Broken outer enclosure and overgrown gate.
  for(let i=0;i<37;i++){
    const a=TAU*i/37

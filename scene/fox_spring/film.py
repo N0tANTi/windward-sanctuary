@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 src = Path(__file__).resolve().parent
 out = src.parents[1] / "output" / "fox_spring"
-film = out / "film_refined"
+film = out / "film_fox"
 film.mkdir(parents=True, exist_ok=True)
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--stills", action="store_true", help="Only render the review frames")

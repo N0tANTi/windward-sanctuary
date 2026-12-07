@@ -19,10 +19,17 @@ function filmCamera(t, foxPose) {
   }
   if (t < 18.35) {
     const offer = ease(14.0, 17.2, t)
-    return {angle:-.91-.06*offer, tilt:.43+.07*offer, span:9.35+2.45*offer,
-      focus:lerp(lerp(foxPoint,pair,.33),pair,offer)}
+    const turn=ease(11.85,12.91,t)*(1-offer)
+    return {angle:-.70-.27*offer-.035*turn, tilt:.34+.16*offer, span:7.9+3.9*offer-.46*turn,
+      focus:lerp(lerp(foxPoint,pair,.18),pair,offer)}
   }
   if (t < 23.95) {
+    // Hold the complete circuit for the first hoop, then catch the second
+    // in profile against the water so the hind push and forepaw catch are visible.
+    if(t>=20.49 && t<22.08){
+      const lead=polar(RING,pathAngle+TAU*S.rings[1],1.59),rise=ease(20.49,21.7,t)
+      return {angle:-2.09+.13*rise,tilt:.36,span:7.75,focus:lerp(foxPoint,lead,.22)}
+    }
     const progress = ease(18.35,23.95,t)
     // A high angle keeps all three landings and their positions on the lap legible.
     return {angle:-.80+.17*progress, tilt:.84, span:15.75,
@@ -59,7 +66,6 @@ function filmFoley(){
   const feet=[],airborne=[false,false,false,false],last=[-1,-1,-1,-1]
   for(let i=0;i<(awakening+S.jump)*routeHz;i++){
     const t=i/routeHz,s=t-awakening,pose=script(t)
-    if(pose.walk<.025)continue
     const route=sampleRoute(t),act=acting(s)
     for(let j=0;j<4;j++){
       const foot=scriptedPaw(t,j,act,route)

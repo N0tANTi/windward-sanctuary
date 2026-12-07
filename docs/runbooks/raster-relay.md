@@ -30,3 +30,15 @@ ffprobe -v error -count_frames -show_entries stream=codec_name,width,height,avg_
 ```
 
 检查主片为 1920×1080、60 fps、H.264，音频为 48 kHz 双声道 AAC，音视频均为 30.9 秒。抽查约 2.5 秒的折纹、3.5 秒的缺口环、21.6 秒的摩天轮和最后半秒的扫描失真。主体为程序化景物，写实人物和实拍镜头仅见于参考片。底图、主片和对照均只留本机。
+
+## 《FLIP SIDE》电锯人闪卡试剪
+
+使用用户提供的《电锯人闪卡素材合集.zip》。从压缩包直接读取十张插画和海报。开场叠放电次、蕾塞，街头与咖啡馆用原色整卡配局部放大，手势接缺口圆环。第 22 和 26 拍分别切换蕾塞和电次的卡面，第 40 拍转入紫花收尾。窗口错位与拖影复用主片的 `finish.frag`，电子鼓来自主片的合成器，重新编排了音量、滤波与翻卡音。
+
+在以上 Python 和 FFmpeg 环境运行，另需 Windows 字体 Impact、Consolas Bold、Microsoft YaHei Bold。输出为 `output/raster_relay/flip-side/Flip Side.mp4`。素材和视频仅存本机。
+
+```powershell
+python scene/raster_relay/cards/build_cards.py "X:/local/电锯人闪卡素材合集.zip"
+```
+
+验收为 1920×1080、60 fps、993 帧、16.55 秒，双声道 48 kHz。查看约 6 秒的手部构图、7.6 秒和 9 秒的翻面，以及 13.8 秒处鼓声减弱后的人物定格。

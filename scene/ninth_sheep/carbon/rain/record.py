@@ -10,7 +10,7 @@ import tempfile
 
 import numpy as np
 from PIL import Image
-from edit_rain import FPS,FRAMES,PRINT,STOP,RAIN_MACRO_IN,media_path,shot,words
+from edit_rain import FPS,FRAMES,PRINT,STOP,RAIN_MACRO_IN,add_trace_options,media_path,shot,words
 from memories import glimpse,negatives
 from props import cassette,impression,night
 
@@ -88,8 +88,10 @@ class RainPrint(Print):
             self.flash["city"]=self.props["street"].value
 
     def frame(self,f):
-        if self.traces and RAIN_MACRO_IN<=f<STOP:
+        name,version,age=shot(f,self.traces)
+        if name=="drops":
             self.macro["seconds"]=(f-RAIN_MACRO_IN)/FPS
+            self.macro["closeUp"]=version
             self.stock.use()
             self.rain_macro.render(vertices=3)
             return self.develop(f,words(f),0)
@@ -102,7 +104,6 @@ class RainPrint(Print):
             self.stock.use()
             self.flash_object.render(vertices=3)
             return self.develop(f,words(f),0)
-        name,version,age=shot(f)
         if self.still_life and name in ("hub","deck"):
             self.glass["detail"]=int(name=="hub")
             self.glass["take"]=version
@@ -168,7 +169,7 @@ if __name__=="__main__":
     parser.add_argument("--stills",type=int,nargs="+")
     parser.add_argument("--still-life",action="store_true",help="Print the glass and willow edition.")
     parser.add_argument("--memories",action="store_true",help="Print the still-life cut with memories after 36 seconds.")
-    parser.add_argument("--traces",action="store_true",help="Use one continuous rain-glass exposure from 36 seconds.")
+    add_trace_options(parser)
     args=parser.parse_args()
     if args.width<320 or args.width%8: parser.error("Width must be at least 320 and divisible by 8.")
     build(args.reference,args.width,args.stills,args.still_life,args.memories,traces=args.traces)

@@ -1,5 +1,6 @@
 """A 24 fps picture edit to the user's original, continuous reference soundtrack."""
 from bisect import bisect_right
+from enum import IntEnum
 
 FPS=24
 FRAMES=1329
@@ -8,7 +9,22 @@ PRINT=1194
 RAIN_MACRO_IN=36*FPS
 
 
+class TraceEdit(IntEnum):
+    NONE=0
+    LONG_TAKE=1
+    INTERCUT=2
+
+
+def add_trace_options(parser):
+    parser.add_argument("--traces", dest="traces", action="store_const", const=TraceEdit.LONG_TAKE,
+                        default=TraceEdit.NONE, help="Use the continuous rain-glass exposure from 36 seconds.")
+    parser.add_argument("--intercut", dest="traces", action="store_const", const=TraceEdit.INTERCUT,
+                        help="Intercut the drops with the still life, the window and an optical afterimage.")
+
+
 def media_path(out, still_life=False, memories=False, *, traces=False):
+    if traces==TraceEdit.INTERCUT:
+        return out/"intercut"/"复写·雨声（交错版）.mp4"
     if traces:
         return out/"traces"/"复写·雨声（雨痕版）.mp4"
     if memories:
@@ -37,9 +53,30 @@ CUTS=[
 ]
 STARTS=[s for s,_,_ in CUTS]
 
+# The close approach and contact play across the bass accent at frame 992.
+# The brighter attack at 1040 cuts away only after the joined drop has settled.
+INTERCUT=[
+    (RAIN_MACRO_IN,"drops",0),
+    (897,"hub",1),
+    (927,"rain",0),
+    (949,"drops",0),
+    (969,"veil",0),
+    (980,"drops",1),
+    (1040,"hub",0),
+    (1052,"veil",0),
+    (1068,"rain",1),
+    (1085,"drops",0),
+]
+INTERCUT_STARTS=[s for s,_,_ in INTERCUT]
 
-def shot(frame):
-    start,name,version=CUTS[bisect_right(STARTS,frame)-1]
+
+def shot(frame, traces=TraceEdit.NONE):
+    cuts,starts=CUTS,STARTS
+    if traces and RAIN_MACRO_IN<=frame<STOP:
+        if traces!=TraceEdit.INTERCUT:
+            return "drops",0,(frame-RAIN_MACRO_IN)/FPS
+        cuts,starts=INTERCUT,INTERCUT_STARTS
+    start,name,version=cuts[bisect_right(starts,frame)-1]
     return name,version,(frame-start)/FPS
 
 

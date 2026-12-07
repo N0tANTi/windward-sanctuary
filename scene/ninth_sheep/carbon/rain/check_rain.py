@@ -7,8 +7,9 @@ import subprocess
 import sys
 import tempfile
 
+import numpy as np
 from PIL import Image
-from edit_rain import FPS, FRAMES, RAIN_MACRO_IN, media_path
+from edit_rain import FPS, FRAMES, INTERCUT_STARTS, RAIN_MACRO_IN, STOP, TraceEdit, add_trace_options, media_path
 from memories import GLIMPSES
 
 HERE = Path(__file__).resolve().parent
@@ -56,6 +57,20 @@ def memory_stills(film):
     card.save(film.parent / "回忆.jpg", quality=93)
 
 
+def check_intercut(film):
+    data = decode("-ss", RAIN_MACRO_IN / FPS, "-i", film, "-map", "0:v:0",
+                  "-frames:v", STOP - RAIN_MACRO_IN, "-vf", "scale=128:96:flags=area",
+                  "-pix_fmt", "gray", "-f", "rawvideo", "-")
+    frames = np.frombuffer(data, dtype=np.uint8).reshape(-1, 96, 128).astype(np.int16)
+    jumps = np.abs(np.diff(frames, axis=0)).mean(axis=(1, 2))
+    expected = INTERCUT_STARTS[1:]
+    strongest = np.sort(np.argsort(jumps)[-len(expected):])
+    observed = (RAIN_MACRO_IN + 1 + strongest).tolist()
+    assert observed == expected, f"Picture cuts {observed} differ from the edit {expected}"
+    assert jumps[strongest].min() > 3 * np.median(jumps), "Picture changes blend into the shot motion"
+    print(f"{len(observed)} interior cuts verified in the encoded 36–47.5s passage.")
+
+
 def check(reference, still_life=False, memories=False, *, traces=False):
     film = media_path(OUT, still_life, memories, traces=traces)
     video, audio = probe(film, "-count_frames", "-show_streams")["streams"]
@@ -70,8 +85,11 @@ def check(reference, still_life=False, memories=False, *, traces=False):
     decode("-i", film, "-f", "null", "-")
     print(f"{FRAMES} picture frames, {len(packets)} identical AAC packets, PCM identical.")
     if traces:
+        if traces == TraceEdit.INTERCUT:
+            check_intercut(film)
         memory_excerpt(film, RAIN_MACRO_IN)
-        still(film, 41.).save(film.parent / "雨痕.jpg", quality=94)
+        if traces != TraceEdit.INTERCUT:
+            still(film, 41.).save(film.parent / "雨痕.jpg", quality=94)
         return
     if memories:
         memory_excerpt(film, GLIMPSES[0][0])
@@ -92,6 +110,6 @@ if __name__ == "__main__":
     parser.add_argument("reference", type=Path)
     parser.add_argument("--still-life", action="store_true")
     parser.add_argument("--memories", action="store_true")
-    parser.add_argument("--traces", action="store_true")
+    add_trace_options(parser)
     args = parser.parse_args()
     check(args.reference, args.still_life, args.memories, traces=args.traces)

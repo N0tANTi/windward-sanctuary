@@ -3,6 +3,7 @@ in vec2 uv;
 out vec4 frag;
 uniform sampler2D street;
 uniform float seconds;
+uniform int closeUp;
 
 // One macro exposure. The water and the space beyond it have separate focal planes.
 const vec2 gate=vec2(4./3.,1.);
@@ -148,7 +149,13 @@ void main(){
     Water w=movement(t);
     float push=smoothstep(0.,9.8,t);
     vec2 camera=vec2(.622+.076*push,.460+.117*push);
-    vec2 p=camera+(uv-.5)*gate*(.91-.23*push);
+    float scale=.91-.23*push;
+    if(closeUp==1){
+        // Cut closer on the same pane. The water's clock runs across the cutaway.
+        camera=mix(camera,vec2(.694,.545),.78);
+        scale*=.73;
+    }
+    vec2 p=camera+(uv-.5)*gate*scale;
     float passage=.18+.74*smoothstep(1.,8.9,t);
     float window=bell(p.x+.42*p.y-passage,.48);
     float wakeA=track(p,0,.165,w.a.y,.029);

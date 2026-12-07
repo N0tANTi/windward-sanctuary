@@ -59,3 +59,7 @@ python scene/ninth_sheep/carbon/rain/check_rain.py "X:/local/reference.mp4"
 ### 雨痕版
 
 用 `--traces` 运行相同的重建与验收命令。第 864 至 1139 帧是一镜到底的雨窗微距。[着色器](../../scene/ninth_sheep/carbon/rain/water_traces.frag)在玻璃表面计算两条水路，按水滴曲面的法线折射前段用过的夜景。约 41 秒两滴水相触，合并后短暂停住，再从画面下方滑走。47.5 秒切回柳枝。验收命令在 `output/ninth_sheep/carbon/rain/traces/` 下核对成片音轨，导出从 36 秒开始的带声选段与一张微距剧照。
+
+### 交错版
+
+用 `--intercut` 运行同一对命令。36–47.5 秒的[剪辑表](../../scene/ninth_sheep/carbon/rain/edit_rain.py)让雨滴、水线、窗外夜景与蓝色光纹轮流出现。雨滴在镜头切走时继续移动。第 980–1039 帧保留靠近、合并和短暂停留的完整近景，第 1040 帧随音乐重音切回杯沿。验收从编码画面检出这段内部的九个切点，核对全长音轨，并在 `output/ninth_sheep/carbon/rain/intercut/` 导出从 36 秒开始的带声选段。

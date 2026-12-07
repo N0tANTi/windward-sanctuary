@@ -55,3 +55,7 @@ python scene/ninth_sheep/carbon/rain/check_rain.py "X:/local/reference.mp4"
 ### 回忆版
 
 用 `--memories` 运行同一对命令。此版以静物版为底，从第 864 帧（36 秒）至第 1139 帧穿插六次回忆。巷口共伞、指尖牵衣袖、夜车靠肩三个动作各出现两次。[分镜与人物底片](../../scene/ninth_sheep/carbon/rain/memories.py)定义每次切入的帧号和动作进度，[合成着色器](../../scene/ninth_sheep/carbon/rain/memories.frag)控制雨丝、车窗反光、重心和镜头距离。第 1140 帧回到窗边静物，接回掌印。文案和排字时序来自静物版。验收命令在 `output/ninth_sheep/carbon/rain/memories/` 下核验全片，从成片导出 36 秒至片尾的带声选段，并抽取三帧生成剧照。
+
+### 雨痕版
+
+用 `--traces` 运行相同的重建与验收命令。第 864 至 1139 帧是一镜到底的雨窗微距。[着色器](../../scene/ninth_sheep/carbon/rain/water_traces.frag)在玻璃表面计算两条水路，按水滴曲面的法线折射前段用过的夜景。约 41 秒两滴水相触，合并后短暂停住，再从画面下方滑走。47.5 秒切回柳枝。验收命令在 `output/ninth_sheep/carbon/rain/traces/` 下核对成片音轨，导出从 36 秒开始的带声选段与一张微距剧照。

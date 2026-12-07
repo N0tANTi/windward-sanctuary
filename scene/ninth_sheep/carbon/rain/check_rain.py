@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from PIL import Image
-from edit_rain import FPS, FRAMES, media_path
+from edit_rain import FPS, FRAMES, RAIN_MACRO_IN, media_path
 from memories import GLIMPSES
 
 HERE = Path(__file__).resolve().parent
@@ -35,8 +35,7 @@ def pcm_hash(path):
                   "-hash", "sha256", "-").strip()
 
 
-def memory_excerpt(film):
-    first = GLIMPSES[0][0]
+def memory_excerpt(film, first):
     target = film.parent / "36秒起·回忆片段.mp4"
     with tempfile.TemporaryDirectory(dir=film.parent) as temp:
         cut = Path(temp) / "excerpt.mp4"
@@ -47,6 +46,9 @@ def memory_excerpt(film):
         assert int(v["nb_read_frames"]) == FRAMES - first and a["channels"] == 2
         decode("-i", cut, "-f", "null", "-")
         cut.replace(target)
+
+
+def memory_stills(film):
     card = Image.new("RGB", (1088, 270), (18, 20, 21))
     for i, frame in enumerate((884, 1067, 1132)):
         thumb = still(film, frame / FPS).resize((360, 270), Image.Resampling.LANCZOS)
@@ -54,8 +56,8 @@ def memory_excerpt(film):
     card.save(film.parent / "回忆.jpg", quality=93)
 
 
-def check(reference, still_life=False, memories=False):
-    film = media_path(OUT, still_life, memories)
+def check(reference, still_life=False, memories=False, *, traces=False):
+    film = media_path(OUT, still_life, memories, traces=traces)
     video, audio = probe(film, "-count_frames", "-show_streams")["streams"]
     assert (video["codec_name"], video["width"], video["height"], video["avg_frame_rate"],
             int(video["nb_read_frames"])) == ("h264", 1440, 1080, "24/1", FRAMES)
@@ -67,8 +69,13 @@ def check(reference, still_life=False, memories=False):
     assert pcm_hash(reference) == pcm_hash(film), "Decoded samples differ"
     decode("-i", film, "-f", "null", "-")
     print(f"{FRAMES} picture frames, {len(packets)} identical AAC packets, PCM identical.")
+    if traces:
+        memory_excerpt(film, RAIN_MACRO_IN)
+        still(film, 41.).save(film.parent / "雨痕.jpg", quality=94)
+        return
     if memories:
-        memory_excerpt(film)
+        memory_excerpt(film, GLIMPSES[0][0])
+        memory_stills(film)
         return
     card = Image.new("RGB", (1208, 604), (20, 18, 21))
     for i, frame in enumerate((160, 297, 348, 441, 648, 1282)):
@@ -85,5 +92,6 @@ if __name__ == "__main__":
     parser.add_argument("reference", type=Path)
     parser.add_argument("--still-life", action="store_true")
     parser.add_argument("--memories", action="store_true")
+    parser.add_argument("--traces", action="store_true")
     args = parser.parse_args()
-    check(args.reference, args.still_life, args.memories)
+    check(args.reference, args.still_life, args.memories, traces=args.traces)

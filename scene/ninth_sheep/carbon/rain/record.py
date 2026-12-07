@@ -10,7 +10,7 @@ import tempfile
 
 import numpy as np
 from PIL import Image
-from edit_rain import FPS,FRAMES,PRINT,STOP,media_path,shot,words
+from edit_rain import FPS,FRAMES,PRINT,STOP,RAIN_MACRO_IN,media_path,shot,words
 from memories import glimpse,negatives
 from props import cassette,impression,night
 
@@ -45,13 +45,14 @@ def read_meter(source):
 
 
 class RainPrint(Print):
-    def __init__(self,width,meter,still_life=False,memories=False):
+    def __init__(self,width,meter,still_life=False,memories=False,*,traces=False):
         super().__init__(width)
         self.meter=meter
         self.props=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"objects.frag").read_text())
         self.objects=self.gl.vertex_array(self.props,[])
-        self.still_life=still_life or memories
-        self.memories=memories
+        self.still_life=still_life or memories or traces
+        self.memories=memories and not traces
+        self.traces=traces
         if self.still_life:
             self.glass=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"still_life.frag").read_text())
             self.still_object=self.gl.vertex_array(self.glass,[])
@@ -68,7 +69,11 @@ class RainPrint(Print):
             self.locations.append(tex)
         if self.still_life:
             self.props["deckPlate"]=self.props["street"].value
-        if memories:
+        if traces:
+            self.macro=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"water_traces.frag").read_text())
+            self.macro["street"]=self.props["street"].value
+            self.rain_macro=self.gl.vertex_array(self.macro,[])
+        if self.memories:
             self.flash=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"memories.frag").read_text())
             self.flash_object=self.gl.vertex_array(self.flash,[])
             layers,alley=negatives()
@@ -83,6 +88,11 @@ class RainPrint(Print):
             self.flash["city"]=self.props["street"].value
 
     def frame(self,f):
+        if self.traces and RAIN_MACRO_IN<=f<STOP:
+            self.macro["seconds"]=(f-RAIN_MACRO_IN)/FPS
+            self.stock.use()
+            self.rain_macro.render(vertices=3)
+            return self.develop(f,words(f),0)
         insert=glimpse(f) if self.memories else None
         if insert:
             scene,take,moment,age=insert
@@ -119,12 +129,12 @@ class RainPrint(Print):
         return self.develop(f,words(f),stock)
 
 
-def build(source,width,stills,still_life=False,memories=False):
+def build(source,width,stills,still_life=False,memories=False,*,traces=False):
     meter=read_meter(source)
-    target_path=media_path(OUT,still_life,memories)
+    target_path=media_path(OUT,still_life,memories,traces=traces)
     directory,title=target_path.parent,target_path.stem
     directory.mkdir(parents=True,exist_ok=True)
-    film=RainPrint(width,meter,still_life,memories)
+    film=RainPrint(width,meter,still_life,memories,traces=traces)
     if stills:
         for f in stills:
             if not 0<=f<FRAMES:
@@ -158,6 +168,7 @@ if __name__=="__main__":
     parser.add_argument("--stills",type=int,nargs="+")
     parser.add_argument("--still-life",action="store_true",help="Print the glass and willow edition.")
     parser.add_argument("--memories",action="store_true",help="Print the still-life cut with memories after 36 seconds.")
+    parser.add_argument("--traces",action="store_true",help="Use one continuous rain-glass exposure from 36 seconds.")
     args=parser.parse_args()
     if args.width<320 or args.width%8: parser.error("Width must be at least 320 and divisible by 8.")
-    build(args.reference,args.width,args.stills,args.still_life,args.memories)
+    build(args.reference,args.width,args.stills,args.still_life,args.memories,traces=args.traces)

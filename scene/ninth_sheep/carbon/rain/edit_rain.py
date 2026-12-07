@@ -5,9 +5,12 @@ FPS=24
 FRAMES=1329
 STOP=1140
 PRINT=1194
+RAIN_MACRO_IN=36*FPS
 
 
-def media_path(out, still_life=False, memories=False):
+def media_path(out, still_life=False, memories=False, *, traces=False):
+    if traces:
+        return out/"traces"/"复写·雨声（雨痕版）.mp4"
     if memories:
         return out/"memories"/"复写·雨声（回忆版）.mp4"
     if still_life:

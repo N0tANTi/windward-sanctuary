@@ -45,23 +45,41 @@ def read_meter(source):
 
 
 class RainPrint(Print):
-    def __init__(self,width,meter):
+    def __init__(self,width,meter,still_life=False):
         super().__init__(width)
         self.meter=meter
         self.props=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"objects.frag").read_text())
         self.objects=self.gl.vertex_array(self.props,[])
+        self.still_life=still_life
+        if still_life:
+            self.glass=self.gl.program(vertex_shader=VERT,fragment_shader=(HERE/"still_life.frag").read_text())
+            self.still_object=self.gl.vertex_array(self.glass,[])
         self.locations=[]
-        for i,(uniform,image) in enumerate([("deckPlate",cassette()),("street",night()),("printMap",impression())],4):
+        plates=[("street",night()),("printMap",impression())]
+        if not still_life:
+            plates.append(("deckPlate",cassette()))
+        for i,(uniform,image) in enumerate(plates,4):
             tex=self.gl.texture(image.size,len(image.getbands()),image.tobytes())
             tex.repeat_x=tex.repeat_y=False
             tex.build_mipmaps()
             tex.use(i)
             self.props[uniform]=i
             self.locations.append(tex)
+        if still_life:
+            self.props["deckPlate"]=self.props["street"].value
 
     def frame(self,f):
         name,version,age=shot(f)
-        if name in OBJECTS:
+        if self.still_life and name in ("hub","deck"):
+            self.glass["detail"]=int(name=="hub")
+            self.glass["take"]=version
+            self.glass["time"],self.glass["age"]=f/FPS,age
+            self.glass["level"]=float(self.meter[f])
+            self.glass["settle"]=max(0.,(f-STOP)/FPS)
+            self.stock.use()
+            self.still_object.render(vertices=3)
+            stock=0
+        elif name in OBJECTS:
             program=self.props
             program["viewId"],program["take"]=OBJECTS.index(name),version
             program["time"],program["age"]=f/FPS,age
@@ -78,24 +96,26 @@ class RainPrint(Print):
         return self.develop(f,words(f),stock)
 
 
-def build(source,width,stills):
+def build(source,width,stills,still_life=False):
     meter=read_meter(source)
-    OUT.mkdir(parents=True,exist_ok=True)
-    film=RainPrint(width,meter)
+    directory=OUT/"still-life" if still_life else OUT
+    title="复写·雨声（静物版）" if still_life else FILM.stem
+    directory.mkdir(parents=True,exist_ok=True)
+    film=RainPrint(width,meter,still_life)
     if stills:
         for f in stills:
             if not 0<=f<FRAMES:
                 raise ValueError("Still outside edit.")
-            Image.frombytes("RGB",film.size,film.frame(f)).save(OUT/f"study-{f:04}.jpg",quality=94)
+            Image.frombytes("RGB",film.size,film.frame(f)).save(directory/f"study-{f:04}.jpg",quality=94)
         return
-    with tempfile.TemporaryDirectory(dir=OUT) as temp:
+    with tempfile.TemporaryDirectory(dir=directory) as temp:
         target=Path(temp)/"print.mp4"
         cmd=["ffmpeg","-v","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",
              f"{film.size[0]}x{film.size[1]}","-framerate",str(FPS),"-i","pipe:0","-i",str(source),
              "-map","0:v:0","-map","1:a:0","-map_metadata","-1","-map_chapters","-1",
              "-vf","scale=out_color_matrix=bt709,format=yuv420p","-color_primaries","bt709",
              "-colorspace","bt709","-color_trc","bt709","-c:v","libx264","-crf","19","-preset","fast",
-             "-c:a","copy","-movflags","+faststart","-metadata","title=复写·雨声",str(target)]
+             "-c:a","copy","-movflags","+faststart","-metadata",f"title={title}",str(target)]
         with subprocess.Popen(cmd,stdin=subprocess.PIPE) as encoder:
             try:
                 for f in range(FRAMES):
@@ -104,7 +124,8 @@ def build(source,width,stills):
             finally:
                 encoder.stdin.close()
             if encoder.wait(): raise RuntimeError("Encoding failed.")
-        os.replace(target,FILM if width==1440 else OUT/f"复写·雨声-{width}.mp4")
+        suffix="" if width==1440 else f"-{width}"
+        os.replace(target,directory/f"{title}{suffix}.mp4")
 
 
 if __name__=="__main__":
@@ -112,6 +133,7 @@ if __name__=="__main__":
     parser.add_argument("reference",type=Path)
     parser.add_argument("--width",type=int,default=1440)
     parser.add_argument("--stills",type=int,nargs="+")
+    parser.add_argument("--still-life",action="store_true",help="Print the glass and willow edition.")
     args=parser.parse_args()
     if args.width<320 or args.width%8: parser.error("Width must be at least 320 and divisible by 8.")
-    build(args.reference,args.width,args.stills)
+    build(args.reference,args.width,args.stills,args.still_life)

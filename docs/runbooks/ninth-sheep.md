@@ -47,3 +47,7 @@ python scene/ninth_sheep/carbon/rain/check_rain.py "X:/local/reference.mp4"
 ```
 
 成片位于 `output/ninth_sheep/carbon/rain/复写·雨声.mp4`。默认 1440×1080，24 fps，共 1329 帧。验收脚本完整解码成片，逐包比较 AAC 的数据、大小和时间戳，比较音轨起点、总时长与解码后的立体声样本，并从成片中抽六帧生成同目录的 `preview.jpg`。人工查看 47.50 秒后卷盘减速停下，以及 49.75 秒切回雨窗后从指尖到掌心出现的印迹。
+
+### 静物版
+
+在两条命令末尾加 `--still-life` 即可重建和核验 `output/ninth_sheep/carbon/rain/still-life/复写·雨声（静物版）.mp4`。录音机及卷盘特写的剪辑位换成窗台上的玻璃杯和柳枝。[静物着色器](../../scene/ninth_sheep/carbon/rain/still_life.frag)计算玻璃、水面与枝条的折射，再经同一套低分辨率冲印。验收时查看约 7 秒的全景、约 27 秒的水线特写，以及 47.5 秒后逐渐平息的水纹。成片、全景剧照和六帧预览均保存在本机。

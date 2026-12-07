@@ -1,0 +1,32 @@
+# Raster Relay
+
+30.9 秒横屏动效习作。Blender 脚本搭建街口、风场、摩天轮、输电塔、桥廊和花丛，每组离线渲染两个机位。GLSL 对静帧做平移、裁切、双色印刷和变形，再叠加独立运动的前景图形。音轨由 NumPy 和 SciPy 合成立体声鼓、贝斯和短和弦。
+
+## 重建
+
+需要 Blender、OpenGL 3.3、含 libx264 和 AAC 的 FFmpeg、Consolas 或 DejaVu Sans Mono。本机使用 Windows、Blender 5.2.1、RTX 3060 和 Python 3.13。首次运行会启动独立的后台 Blender 进程。可用 `BLENDER` 环境变量指定可执行文件。
+
+```powershell
+python -m pip install moderngl numpy scipy pillow
+python scene/raster_relay/build.py
+```
+
+主片在 `output/raster_relay/Raster Relay.mp4`。默认复用同目录的十二张场景底图。修改 `plates.py` 后加 `--rebuild-plates`。修改排版、节奏或配乐后直接运行构建命令。输出文件在编码成功后替换。仅抽查构图可运行以下命令，帧号按每秒 24 个设计帧计算。
+
+```powershell
+python scene/raster_relay/build.py --width 960 --stills 62 85 155 301 516
+```
+
+## 时间与对照
+
+`timeline.py` 记录镜头顺序、色板、机位和鼓点吸附。`relay.frag` 负责构图和局部图层拖影，`finish.frag` 控制横向快门、断行与通道错位。742 个设计帧按 2、3 帧交替持帧，末尾裁到 1854 个交付帧。画面和新配乐共用 174 BPM 节拍。
+
+对照命令使用本机 1920×1080、60 fps、30.9 秒的指定参考片。左侧参考，右侧复刻，声音来自复刻。原片只用于本机对照。
+
+```powershell
+python scene/raster_relay/build.py --compare "X:/local/reference.mp4"
+ffmpeg -v error -xerror -i "output/raster_relay/Raster Relay.mp4" -f null NUL
+ffprobe -v error -count_frames -show_entries stream=codec_name,width,height,avg_frame_rate,nb_read_frames,duration,channels,sample_rate -of json "output/raster_relay/Raster Relay.mp4"
+```
+
+检查主片为 1920×1080、60 fps、H.264，音频为 48 kHz 双声道 AAC，音视频均为 30.9 秒。抽查约 2.5 秒的折纹、3.5 秒的缺口环、21.6 秒的摩天轮和最后半秒的扫描失真。主体为程序化景物，写实人物和实拍镜头仅见于参考片。底图、主片和对照均只留本机。

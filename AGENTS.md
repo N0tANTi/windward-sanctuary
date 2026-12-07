@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《原来你在这儿》用 `scene/there_you_are/` 的 Python 与 OpenGL 直接绘制场景并合成配乐。按 `docs/runbooks/there-you-are.md` 离线重建与验收，媒体只留在 `output/there_you_are/`。
+
 - 《elsewhere》使用 `scene/elsewhere/`，按 `docs/runbooks/elsewhere.md` 重建独立短片和配乐。保持 `scene/wildtype/` 的共用花冠和印刷代码。画面不用 ImageGen 或参考图裁片。媒体与播放器只留在 `output/elsewhere/`。
 
 - GPT-6 非官方概念片使用 `scene/six/`，按 `docs/runbooks/six.md` 重建和验收。画面只用代码绘制，不使用 ImageGen 或参考片裁片。参考片只参与本机对照，音轨与渲染结果只留在 `output/six/`。

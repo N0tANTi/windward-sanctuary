@@ -60,33 +60,39 @@ class Print:
         gl.enable(mgl.PROGRAM_POINT_SIZE)
         gl.blend_func=mgl.ONE,mgl.ONE
 
-    def frame(self,f):
-        name,t,version,age=exposure(f)
+    def draw_plate(self,name,t,version,release_fraction=1.,free_time=0.,impulse=0.):
         kind=KINDS.index(name)
         if name in COUNTS:
             self.exposed.use()
             self.exposed.clear()
             self.gl.enable(mgl.BLEND)
             self.beam["kind"],self.beam["passNo"],self.beam["exposure"]=kind,version,t
-            self.beam["releaseFraction"]=min(1.,age/1.78) if 106<=f<203 else 1.
+            self.beam["releaseFraction"]=release_fraction
             self.cloud.render(mode=mgl.POINTS,vertices=COUNTS[name])
             self.gl.disable(mgl.BLEND)
         self.plate["kind"],self.plate["passNo"],self.plate["exposure"]=kind,version,t
-        elapsed=f-AFTERIMAGE
-        self.plate["freeTime"]=max(0.,(elapsed-DRIVE_OFF)/FPS)
-        self.plate["impulse"]=sum(math.exp(-(elapsed-tap)/3.15) for tap in TAPS
-                                  if tap<=elapsed<DRIVE_OFF)
+        self.plate["freeTime"]=free_time
+        self.plate["impulse"]=impulse
         self.stock.use()
         self.field.render(vertices=3)
-        text=words(f)
+
+    def develop(self,f,text,stock_kind):
         if text!=self.last:
             self.letters.write(self.type.draw(text).tobytes())
             self.last=text
-        self.transfer["kind"]=4 if name=="black" else (3 if name in ("bank","wire") else 0)
+        self.transfer["kind"]=stock_kind
         self.transfer["frame"]=f
         self.screen.use()
         self.project.render(vertices=3)
         return self.screen.read(components=3,alignment=1)
+
+    def frame(self,f):
+        name,t,version,age=exposure(f)
+        elapsed=f-AFTERIMAGE
+        impulse=sum(math.exp(-(elapsed-tap)/3.15) for tap in TAPS if tap<=elapsed<DRIVE_OFF)
+        release=min(1.,age/1.78) if 106<=f<203 else 1.
+        self.draw_plate(name,t,version,release,max(0.,(elapsed-DRIVE_OFF)/FPS),impulse)
+        return self.develop(f,words(f),4 if name=="black" else (3 if name in ("bank","wire") else 0))
 
 
 def render(width,stills):

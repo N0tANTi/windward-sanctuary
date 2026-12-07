@@ -36,3 +36,14 @@ python scene/ninth_sheep/carbon/check.py
 输出为 `output/ninth_sheep/carbon/复写.mp4` 和 `preview.jpg`。原版与抽象版各自在独立目录内重建。画面由点精灵、反应扩散纹理和光学转录着色器生成。声音是单独编写的立体声玻璃音、磁带底噪及机械触点。参考片只用于本机观察剪辑。
 
 验证脚本完整解码，核对 46 秒画面、音轨和 1104 帧，逐次比对三个起音和两条光迹的亮度变化。第 40 秒撤去声源，脚本在 AAC 编码过渡后检查末段静默，在解码图像中跟踪暖色亮点的反向位移。人工抽查约 4.5–6.5 秒点阵松脱、17.5–23 秒文字重印以及最后的停顿。
+
+## 原片配乐版《复写·雨声》
+
+[本版源码](../../scene/ninth_sheep/carbon/rain/)沿用《复写》的光学转录和中文排字。磁带、表针、雨窗和雾面上的掌纹分别用 Python、Pillow 与 GLSL 绘制。剪辑对应用户提供的 55.42 秒参考 MP4。构建时 FFmpeg 直接复制第一条 AAC 音轨，只在驱动表针时解码为单声道测量值。参考文件、成片和预览图仅用于本机。
+
+```powershell
+python scene/ninth_sheep/carbon/rain/record.py "X:/local/reference.mp4"
+python scene/ninth_sheep/carbon/rain/check_rain.py "X:/local/reference.mp4"
+```
+
+成片位于 `output/ninth_sheep/carbon/rain/复写·雨声.mp4`。默认 1440×1080，24 fps，共 1329 帧。验收脚本完整解码成片，逐包比较 AAC 的数据、大小和时间戳，比较音轨起点、总时长与解码后的立体声样本，并从成片中抽六帧生成同目录的 `preview.jpg`。人工查看 47.50 秒后卷盘减速停下，以及 49.75 秒切回雨窗后从指尖到掌心出现的印迹。

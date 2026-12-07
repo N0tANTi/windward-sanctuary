@@ -17,7 +17,7 @@ layout(location=2)in vec3 rgb;
 layout(location=3)in float mat;
 layout(location=4)in vec2 root;
 uniform vec2 cutAxis;
-uniform float shadow;
+uniform float shadow,reflected;
 out vec3 P,N,C,L;
 flat out int id;
 void main(){
@@ -34,6 +34,7 @@ void main(){
    P.y-=hide*(length(root)>9.?17.:7.);
  }
  vec3 d=P-focus;
+ if(reflected>.5)d.y=1.44-P.y-focus.y;
  gl_Position=vec4(shadow>.5?sun(P):vec3(vec2(dot(d,right),dot(d,up))*scale,dot(d,-eye)/30.),1);
 }
 `
@@ -54,7 +55,7 @@ float brush(vec2 p){
 `
 const guardianDissolve=`
 float remainingStone(){
- if(vanish<=0. || length(P.xz)>=1.9 || (id!=6 && id!=7 && id!=8))return 2.;
+ if(vanish<=0. || length(P.xz)>=1.9 || (id!=6 && id!=7 && id!=8 && id!=15))return 2.;
  return brush(P.xy*1.1+P.z*.7)*.5+(P.y-1.)/6.-(vanish*1.25-.1);
 }
 `
@@ -65,9 +66,17 @@ void main(){
 }
 `
 const fs=header+noiseGL+guardianDissolve+`
-uniform sampler2D trees,actors;
+uniform sampler2D trees,actors,reflections;
+uniform vec3 foxRoot;
+uniform vec3 paw0,paw1,paw2,paw3;
+uniform float foxHeading;
+uniform float toeSplash;
 uniform float wake;
 const float PI=3.14159265,TAU=6.2831853;
+float pawShade(vec3 foot){
+ vec3 delta=foot-P;
+ return exp(-dot(delta.xz,delta.xz)*32.)*(1.-smoothstep(.09,.39,delta.y))*smoothstep(-.06,.0,delta.y);
+}
 float shadowAt(vec3 p){
  vec3 uv=sun(p)*.5+.5;
  if(max(abs(uv.x-.5),abs(uv.y-.5))>=.49)return 1.;
@@ -81,11 +90,14 @@ float shadowAt(vec3 p){
 vec3 koi(vec3 w,vec2 p,float ang,float rad,float dir,float t){
  vec2 c=rad*vec2(sin(ang),cos(ang)),tg=dir*vec2(cos(ang),-sin(ang)),d=p-c;
  float f=dot(d,tg),s=dot(d,vec2(-tg.y,tg.x));
- s-=.075*sin(t*5.+f*5.)*smoothstep(.25,-.6,f);
+ s-=.083*sin(t*4.8+f*6.)*(1.-smoothstep(-.6,.25,f));
  float body=1.-smoothstep(.8,1.,length(vec2((f-.08)/.36,s/.115)));
  float tail=(1.-smoothstep(.75,1.,abs(s)/max(.001,(-f-.2)*.3)))*step(-.56,f)*step(f,-.2);
  vec3 col=mix(vec3(1.,.95,.88),vec3(1.,.42,.16),step(.5,brush(vec2(f*4.+ang*3.,s*9.)+7.)));
- return mix(w,col*(.5+.5*w),max(body,tail)*.85);
+ float fin=1.-smoothstep(.68,1.,length(vec2((f+.015+abs(s)*.6)/.11,(abs(s)-.107)/.076)));
+ float eyeDot=1.-smoothstep(.009,.022,length(vec2(f-.27,abs(s)-.067)));
+ col=mix(col,vec3(.14,.23,.29),eyeDot*.88);
+ return mix(w,col*(.52+.46*w),max(max(body,tail),fin*.46)*.83);
 }
 vec3 pool(vec2 p){
  float r=length(p),a=atan(p.y,p.x)+r*.85-clock*.44;
@@ -109,6 +121,11 @@ vec3 pool(vec2 p){
  // The awakening: luminous water and golden rings spreading from the heart of the spring.
  w=mix(w,w*vec3(1.08,1.22,1.18)+vec3(.03,.09,.08),wake);
  w+=vec3(.95,.82,.45)*wake*(1.-wake*.55)*step(.9,fract(r*.55-wake*1.6+k*.07))*smoothstep(.2,.9,r)*.5;
+ if(toeSplash>0. && toeSplash<.64){
+   float r1=length(p-vec2(.38,.48)),r2=length(p-vec2(.12,.60));
+   float wave=min(abs(r1-toeSplash*1.65),abs(r2-toeSplash*1.62));
+   w+=vec3(.28,.36,.34)*(1.-smoothstep(.012,.045,wave))*smoothstep(0.,.032,toeSplash)*(1.-smoothstep(.25,.64,toeSplash));
+ }
  // The fox dives in: foam, rings spreading from the entry point, and its spirit light circling under the surface.
  if(splash>0.){
   vec2 e=p-vec2(.213,.452);
@@ -134,7 +151,20 @@ void main(){
  vec3 norm=dot(N,eye)>0.?N:-N;
  float d=dot(norm,light);
  float direct=shadowAt(P+norm*.015);
- if(id==4){frag=vec4(pool(P.xz)*mix(.70,1.,direct),.04);return;}
+ if(id==15){
+   float silk=.80+.16*max(0.,d)+.07*pow(1.-abs(dot(norm,eye)),2.);
+   frag=vec4(C*silk+vec3(.035,.018,.016)+vec3(.25,.55,.47)*vedge,.505);return;
+ }
+ if(id==4){
+   vec3 water=pool(P.xz)*mix(.69,1.,direct);
+   vec2 uv=gl_FragCoord.xy*px;
+   vec2 wave=vec2(sin(P.z*14.+clock*2.1)+.55*sin(P.x*7.-clock),
+                  sin(P.z*9.+P.x*2.+clock)+.39*sin(P.x*12.+clock*1.8));
+   vec4 reflection=texture(reflections,uv+wave*vec2(.0018,.0023));
+   float fresnel=.21+.24*pow(1.-eye.y,2.);
+   water=mix(water,reflection.rgb*vec3(.72,.87,.91),fresnel*reflection.a);
+   frag=vec4(water,.04);return;
+ }
  if(id==14){
    float tear=brush(P.xz*4.4+vec2(0.,splash));
    if(C.r>.52 && tear>.65-.12*smoothstep(.25,.8,splash))discard;
@@ -191,10 +221,18 @@ void main(){
      float ra=atan(P.x,P.z)-.44,cell=TAU/18.;
      float ci=floor(ra/cell),cf=fract(ra/cell)-.5;
      vec2 gu=vec2(cf*3.,(r-3.05)*4.2);
-     float gl=step(.47,brush(floor(gu*vec2(2.5,3.)+.5)*1.9+ci*13.7))*step(abs(gu.x),.7)*step(abs(gu.y),.8);
+     // Recessed laurel sprigs, with a central stem and pointed paired leaves.
+     float stem=abs(gu.y-.11*sin(gu.x*3.));
+     float mark=(1.-smoothstep(.024,.058,stem))*(1.-smoothstep(.67,.78,abs(gu.x)));
+     for(int j=0;j<3;j++){
+       vec2 v=gu-vec2(float(j)*.37-.52,.11*sin((float(j)*.37-.52)*3.));
+       v.y=abs(v.y);
+       vec2 leaf=vec2((v.x+v.y*.68-.16)/.26,(v.y-v.x*.72-.07)/.078);
+       mark=max(mark,1.-smoothstep(.69,1.,dot(leaf,leaf)));
+     }
      float dist=abs(atan(sin(ra),cos(ra)))/PI,lit=smoothstep(dist*.75,dist*.75+.22,wake);
-     grit-=.16*gl;
-     extra+=vec3(.30,.95,.78)*(gl*1.5+(1.-smoothstep(.0,.04,abs(r-3.375)))*.8)*lit*(.75+.25*sin(clock*3.+ci*1.7));
+     grit-=.18*mark;
+     extra+=vec3(.24,.59,.48)*(mark+(1.-smoothstep(.0,.027,abs(r-3.375)))*.59)*lit*(.78+.22*sin(clock*2.+ci*1.7));
    }
  }else if(id==1||id==2||id==11||id==12){
    grit=(bands(brush(L.xz*6.1+L.y),6.)-.42)*.197;
@@ -212,11 +250,14 @@ void main(){
  if(id==5){
    // Fur: soft two-tone light, warm core shadow, sun rim and dry-brush strokes.
    float lit=smoothstep(-.25,.35,d),rim=pow(1.-max(0.,dot(norm,eye)),2.4);
-   float stroke=bands(brush(L.xy*vec2(9.,27.)+L.z*6.),4.);
-   result=C*(.80+.13*lit+.09*direct+.05*beam)*(.968+.064*stroke);
-   result=mix(result,result*vec3(.93,.85,.90),1.-lit);
-   result+=C*vec3(1.,.92,.76)*rim*.2*(.35+.65*beam);
-   result-=vec3(.094,.101,.036)*(1.-smoothstep(-.53,-.41,d));
+   vec3 local=P-foxRoot;
+   float along=dot(local.xz,vec2(sin(foxHeading),cos(foxHeading)));
+   float across=dot(local.xz,vec2(cos(foxHeading),-sin(foxHeading)));
+   float stroke=brush(vec2(along*6.5,(local.y+.29*along)*35.)+across*2.3);
+   float key=smoothstep(-.48,.76,d);
+   result=C*mix(vec3(.67,.68,.75),vec3(.97,.94,.87),key)*(.945+.095*stroke);
+   result+=C*vec3(.085,.075,.045)*direct*beam;
+   result+=C*vec3(1.,.90,.68)*rim*.105*(.35+.65*beam);
    result=mix(result,result*vec3(.50,.56,.68),shade);
  }
  if(id==8)result+=C*vec3(.10,.207,.25)+vec3(.013,.054,.07)*(1.-norm.y);
@@ -233,6 +274,9 @@ void main(){
  float fl=distance(P,vec3(-2.54,1.73,1.56));
  fl=min(fl,distance(P,vec3(2.54,1.73,-1.56)));
  result+=vec3(.53,.188,.03)*exp(-fl*fl*2.)*(1.-shade)*(.94+.065*sin(clock*16.));
+ if(id==0 && norm.y>.47 && distance(P.xz,foxRoot.xz)<2.1){
+   result*=1.-.25*max(max(pawShade(paw0),pawShade(paw1)),max(pawShade(paw2),pawShade(paw3)));
+ }
  frag=vec4(result,id==5?.31:id==11?.2:(id==1||id==2||id==12)?.13:0.);
 }
 `
@@ -277,7 +321,14 @@ void main(){
  col+=halo;
  col+=vec3(.054,.05,.038)*smoothstep(.61,.91,col.r);
  col*=1.-.23*smoothstep(.38,.74,length(uv-.5));
- col+=.035*(grain-.5)+.025*(n(gl_FragCoord.xy*.155)-.5);
+ col+=.016*(grain-.5)+.016*(n(gl_FragCoord.xy*.155)-.5);
  frag=vec4(col,1);
+}
+`
+const reflectionFS=header+noiseGL+guardianDissolve+`
+void main(){
+ if(P.y<.721 || remainingStone()<0. || id==13 || id==14)discard;
+ vec3 tint=C*(.79+.17*abs(normalize(N).y));
+ frag=vec4(tint,1.);
 }
 `

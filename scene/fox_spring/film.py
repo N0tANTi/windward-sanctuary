@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 src = Path(__file__).resolve().parent
 out = src.parents[1] / "output" / "fox_spring"
-film = out / "film"
+film = out / "film_refined"
 film.mkdir(parents=True, exist_ok=True)
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--stills", action="store_true", help="Only render the review frames")
@@ -36,17 +36,18 @@ with tempfile.TemporaryDirectory(dir=film) as scratch, sync_playwright() as pw:
     if not args.stills:
         from film_sound import soundtrack
         wav = work / "mix.wav"
-        soundtrack(duration, beats, wav)
+        soundtrack(duration, beats, page.evaluate("filmFoley()"), wav)
         movie = work / "film.mp4"
+        fps = 60
         command = ["ffmpeg","-hide_banner","-loglevel","error","-y","-f","image2pipe",
-                   "-framerate","30","-i","pipe:0","-i",str(wav),"-map","0:v:0","-map","1:a:0",
+                   "-framerate",str(fps),"-i","pipe:0","-i",str(wav),"-map","0:v:0","-map","1:a:0",
                    "-vf","scale=out_color_matrix=bt709,format=yuv420p","-c:v","libx264",
                    "-preset","fast","-crf","18","-colorspace","bt709","-color_trc","bt709",
                    "-color_primaries","bt709","-c:a","aac","-b:a","256k","-movflags","+faststart",str(movie)]
         with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
-            for i in range(round(duration*30)):
-                encoder.stdin.write(frame(i/30))
-                if i%300==0: print(f"{i//30}s rendered", flush=True)
+            for i in range(round(duration*fps)):
+                encoder.stdin.write(frame(i/fps))
+                if i%(5*fps)==0: print(f"{i//fps}s rendered", flush=True)
             encoder.stdin.close()
             if encoder.wait():
                 raise RuntimeError("Encoding failed")

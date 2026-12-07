@@ -18,6 +18,21 @@ function guardian(){
    sweep([q(.23,-.24,.87),q(.43,-.55,.77),q(.275,-.872,.535)],[.17,.195,.009],teal)
    sweep([q(.72,.48,0),q(1.11,.7,.06),q(1.20,1.09,.06),q(1.096,1.38,.064)],[.214,.187,.149,0],light)
    kind=BRASS;ball(q(1.116,-.38,.311),.081,.151,.083,gold)
+   // A spiral inlay winds over the curved temple stone.
+   const temple=[]
+   for(let j=0;j<=30;j++){
+     const v=j/30,ang=v*TAU*1.12,ry=.22*(1-v*.8)
+     const y=.02+ry*sin(ang),z=-.35+ry*1.4*cos(ang)
+     const x=1.218*sqrt(max(.001,1-((y-.08)/.871)**2-(z/.945)**2))
+     temple.push(q(x+.008,y,z))
+   }
+   sweep(temple,temple.map((_,i)=>.006+.014*sin(PI*i/30)),0xad9760,6,Y)
+   const seam=[q(.17,.33,1.02),q(.38,.425,.969),q(.62,.448,.872),q(.83,.46,.767),q(.99,.54,.61)]
+   sweep(seam,[.006,.016,.019,.014,.004],0xbfa762,7)
+   for(let j=0;j<3;j++){
+     const p=q(.33+j*.17,.434+j*.018,.97-j*.077)
+     sweep([p,shift(p,s*.031,.055,-.012),shift(p,s*.13,.083,-.047)],[.005,.015,.002],0xd3bd7e,6)
+   }
    kind=JADE
  }
  sweep([[0,.23,.938],[0,-.094,1.123],[0,-.539,1.109]],[[.135,.142],[.224,.172],.011],light,8,X)
@@ -30,14 +45,31 @@ function guardian(){
  }
 }
 function lotus(origin,t,u){
- kind=GLOW
+ kind=LOTUS
  for(let k=0;k<3;k++)for(let j=0;j<8;j++){
    const a=TAU*j/8+k*.42+.049*sin(t)
-   const reach=(.93-k*.225)*(.34+.65*u),p=add(origin,polar(.07,a,.78))
-   const q=add(origin,polar(.62*reach,a,1.016+k*.11))
-   const tip=add(origin,polar(reach,a,1.25+k*.178+.29*(1-u)+.057*sin(a*4+t)))
-   sweep([p,q,tip],[[.06,.018],[.22-.041*k,.09],.004],0,6,polar(1,a+PI/2),
-    [0xffe593,k===1?0xff91c9:k===2?0xffda8a:0xc684ea,j%3?0xffdbe5:0x8bfff0])
+   const reach=(.93-k*.225)*(.34+.65*u)
+   const tipHeight=1.25+k*.178+.29*(1-u)+.035*sin(a*4+t)
+   const petal=(v,across)=>{
+     const width=(.22-.039*k)*sin(PI*v)**.72
+     const point=add(origin,polar(mix(.07,reach,v),a,.78+(tipHeight-.78)*v**1.55))
+     return add(point,polar(across*width,a+PI/2,abs(across)*.057*sin(PI*v)))
+   }
+   const rootColor=color(k===0?0xb45d91:k===1?0xdb819a:0xf4ae73)
+   const tipColor=color(j%3?0xffe5dd:0xf5e7f5)
+   for(let row=0;row<6;row++)for(let col=-2;col<2;col++){
+     const v=row/6,z=(row+1)/6,x=col/2,y=(col+1)/2
+     const pigment=(f,q)=>lerp(rootColor,tipColor,clamp(.09+.84*f+.10*abs(q)+.055*cos(q*9)*sin(PI*f)))
+     const A=petal(v,x),B=petal(v,y),C=petal(z,y),D=petal(z,x)
+     tri(A,B,C,pigment(v,x),pigment(v,y),pigment(z,y));tri(A,C,D,pigment(v,x),pigment(z,y),pigment(z,x))
+   }
+ }
+ kind=GLOW
+ for(let j=0;j<17;j++){
+   const a=j*2.399,r=.03+.17*sqrt(j/17)*u
+   const stamen=add(origin,polar(r,a,1.29+.24*u+.028*sin(j+t)))
+   rod(add(origin,polar(.03,a,1.05)),stamen,.012,.009,0xe5ac5d,5)
+   ball(stamen,.022,.038,.022,0xffe8a0,0,7,4)
  }
 }
 function effects(t,s,center){

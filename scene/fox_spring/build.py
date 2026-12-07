@@ -26,6 +26,6 @@ button:hover{background:#86633f}button:disabled{opacity:.74}
 <script>
 window.onerror=msg=>{document.body.textContent=msg}
 """
-for name in ("mesh", "grove", "fox", "actors", "story", "paint", "render", "play"):
+for name in ("mesh", "grove", "gait", "fox", "actors", "story", "paint", "render", "play"):
     page += (src / f"{name}.js").read_text(encoding="utf-8") + "\n"
 (out / "spring.html").write_text(page + "</script></html>", encoding="utf-8")

@@ -30,9 +30,9 @@ WASD 或方向键接管白狐，拖动环视，滚轮缩放，空格暂停，R �
 
 ## 有声成片
 
-运行 `python scene/fox_spring/film.py` 可从 WebGL 场景直接导出 39 秒的 1920×1080、30 fps 成片，含立体声配乐和音效。沿用上面的环境，另需 NumPy。输出为 `output/fox_spring/film/fox-spring-m4.mp4`。加 `--stills` 只渲染用于看构图和文字的静帧。原先的游戏实录仍使用 `check.py --movie` 导出。
+运行 `python scene/fox_spring/film.py` 可从 WebGL 场景逐帧导出 39 秒的 1920×1080、60 fps 成片，含立体声配乐和音效。沿用上面的环境，另需 NumPy。新版输出为 `output/fox_spring/film_refined/fox-spring-m4.mp4`，上一版 30 fps 本机成片位于 `output/fox_spring/film/fox-spring-m4.mp4`。加 `--stills` 只渲染用于看构图和文字的静帧。游戏实录使用 `check.py --movie` 导出。
 
-`film.js` 控制成片的机位、字幕和片尾署名。`film_sound.py` 合成弦乐拨奏、笛声、溪流和动作音，跃环与落水音效读取场景时间轴。故事与动作由 MiniMax M4 在既有 WebGL 小样上迭代。此版在该提交基础上完成镜头剪辑、视效修整、配乐与混音。
+`gait.js` 根据路径上的行进距离计算各爪的落点、离地和承重。时间线可以直接跳转到任意帧。`film.js` 从同一套步态读取触地事件，再用成片机位投影声源位置。`film_sound.py` 据此合成石阶脚步、水环破裂、前爪触水与落水回声。可重点回看第 19～24 秒的三次跃环和第 32～33 秒的入水。`film.js` 同时控制机位、字幕和片尾署名。故事与动作由 MiniMax M4 在既有 WebGL 小样上迭代，本版在此基础上细化步态、材质和声音。
 
 ## 场景结构
 

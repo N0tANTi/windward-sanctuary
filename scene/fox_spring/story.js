@@ -72,6 +72,23 @@ function story(t,s,center,turn,state,act){
    }
  }
  // Sparks trail behind the running fox.
+ // A couple of leaves lift off the stone under the leading paw and settle again.
+ for(let j=0;j<S.hits.length;j++){
+   const landing=ringFlight(S.hits[j],0)[1]
+   const age=s-landing
+   if(age<0 || age>.57)continue
+   const foxAtLanding=script(landing+storyOffset)
+   const contact=toeAnchor(foxAtLanding,0)
+   for(let i=0;i<6;i++){
+     const u=clamp((age-i*.009)/(.36+i*.032))
+     const dir=foxAtLanding.dir+PI+.77*sin(i*3.81)
+     const pos=add(contact,polar((.09+.08*i)*u,dir,(.14+i*.04)*4*u*(1-u)))
+     const size=.086*sin(PI*u)
+     if(size<.003)continue
+     kind=PLANT
+     leaf(pos,add(pos,polar(size,dir+u*2.7,.034*u)),.39*size,j?0xcaaa83:0xcd783a,.17)
+   }
+ }
  if(act.run>.1)for(let i=1;i<12;i++){
    const p=add(add(tailTip,polar(-i*.14,state.dir)),[.05*sin(i*3+t*9),.04*sin(i*1.7+t*7),.05*cos(i*2+t*8)])
    const w=.04*(1-i/12)*act.run

@@ -12,20 +12,21 @@ const LINES=[
 // The fox's whole route: up the steps, one lap of the stone ring through the water rings, then away.
 function script(t){
  const s=t-4.21
- const u=.23*ease(-.3,1,t)+.45*ease(1.38,2.92,t)+.32*ease(2.85,4.15,t)
+ const u=.28*ease(-.25,1.62,t)+.72*ease(1.00,4.16,t)
  let r=mix(5.8,endR,u),a=pathAngle,dir=PI+pathAngle,dist=(5.8-endR)*u
- let walk=clamp(1-ease(.73,1,t)+ease(1.31,1.65,t)-ease(3.81,4.18,t))
+ let walk=1-ease(3.65,4.16,t)
+ dir-=.94*ease(S.go-.65,S.go,s)
  if(s>=S.go){
    const k=lapU(s),inside=ease(0,.07,k)*ease(1,.93,k)
    r=mix(endR,RING,inside);a=pathAngle+TAU*k
    dist+=(TAU*RING)*k
-   dir=k<.5?mix(PI+pathAngle,pathAngle+PI/2+TAU*k,ease(0,.05,k)):mix(pathAngle+PI/2+TAU*(k-1),PI+pathAngle,ease(.95,1,k))
+   dir=pathAngle+PI/2+TAU*k+(.5*PI-.94)*(1-ease(0,.06,k))+.5*PI*ease(.92,1,k)
    walk=clamp(ease(0,.04,k)*ease(1,.96,k)*1.5)
    if(s>=S.crouch){
      // A short run-up to the rim, then the leap into the spring.
-     const runup=ease(S.crouch+.35,S.jump,s),k=clamp((s-S.jump)/(S.dive-S.jump))
-     r=mix(mix(endR,2.95,runup),.5,k)
-     dist+=(endR-2.95)*runup+2.45*k
+     const runup=clamp((s-S.crouch-.28)/(S.jump-S.crouch-.28)),k=clamp((s-S.jump)/(S.dive-S.jump),0,1.42)
+     r=endR-.46*runup*runup-(endR-.46-.5)*k
+     dist+=.46*runup*runup+(endR-.46-.5)*k
      walk=runup<1?sin(PI*runup):0
    }
  }
@@ -85,25 +86,20 @@ function acting(s){
  const back=e(S.look,S.look+.8)*(1-e(9.0,9.7))*calm
  const run=free?0:e(S.go,S.go+.3)*(1-e(S.go+S.lap-.3,S.go+S.lap+.2))+e(S.crouch+.35,S.crouch+.6)*(1-e(S.jump,S.jump+.1))
  // Before the last leap the fox gathers itself, then leaves the ground in an arc that ends under the water.
- const dive=clamp((s-S.jump)/(S.dive-S.jump)),crouch=e(S.crouch,S.crouch+.5)*(1-e(S.jump-.15,S.jump+.1))
- let lk=.5,on=0,squash=0
- for(const h of STORY.hits){
-   const k=clamp((s-h+.3)/.6)
-   if(k>0&&k<1){lk=k;on=1}
-   squash=max(squash,sin(PI*clamp((s-h-.3)/.3)))
- }
- if(dive>0&&dive<1){on=1;lk=dive}
+ const dive=clamp((s-S.jump)/(S.dive-S.jump),0,1.42),crouch=e(S.crouch,S.crouch+.5)*(1-e(S.jump-.20,S.jump+.05))
+ const jump=ringJumpAt(s)
+ const bank=free?0:e(S.go,S.go+.65)*(1-e(S.go+S.lap-.55,S.go+S.lap))
  return {
-  calm,back,run,leapOn:on,leapK:lk,squash:squash*run,dive,
+  calm,back,run,bank,jump,squash:jump.land*calm,dive,scripted:!free,
   bow:max(bow,crouch)*calm,
   look:e(.98,3.67,s)*(1-.75*clamp(back))*(1-.6*max(bow,crouch))*(1-.6*run),
   ember:e(S.ember,S.ember+.9)*(1-e(S.offer,S.offer+.5)),
   tailUp:(e(S.bow-.3,S.bow+.8)*(1-e(S.offer+.8,S.offer+1.8))+crouch)*calm+.3*run,
   gift:e(S.gift,S.gift+1),
   happy:e(S.gift+.3,S.gift+1.2),
-  hop:(.62*on*sin(PI*lk)*run+.1*sin(PI*clamp((s-S.gift-.3)/.45)))*calm,
-  lift:dive>0?5.8*dive*(1-dive)-1.7*dive*dive:0,
-  hidden:s>=S.dive+.05,
+  hop:(jump.height-.14*jump.coil-.10*jump.land+.065*sin(PI*clamp((s-S.gift-.3)/.45))**2)*calm,
+  lift:3.92*dive-4.56*dive*dive,
+  hidden:s>=S.dive+.42,
  }
 }
 // Automatic camera: wide for the awakening, close for the decision, a raised three-quarter view for the

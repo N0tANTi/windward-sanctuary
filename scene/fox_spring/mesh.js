@@ -19,14 +19,26 @@ function color(c){
 }
 // Story beats in seconds after the awakening (omen): question, decision, offering, trial, answer, gift, departure.
 const STORY={ask:4.48,look:7.4,ember:8.4,bow:9.8,offer:10.6,give:12.0,trial:12.4,go:14.0,lap:5.4,bloom:19.9,petal:20.9,gift:22.3,vanish:24.4,crouch:26.3,jump:27.3,dive:28.3,title:29.8,end:32.3}
+// The extended forepaws break the surface before the chest lands.
+STORY.waterTouch=mix(STORY.jump,STORY.dive,.86)
 // Progress of the fox's lap of the stone ring, and the moments it clears each water ring.
-const lapU=s=>{const u=clamp((s-STORY.go)/STORY.lap);return mix(u,ease(0,1,u),.3)}
+function lapU(s){
+ const u=clamp((s-STORY.go)/STORY.lap), ramp=.115
+ if(u<ramp)return u*u/(2*ramp*(1-ramp))
+ if(u>1-ramp)return 1-(1-u)**2/(2*ramp*(1-ramp))
+ return (u-ramp/2)/(1-ramp)
+}
 // Rings sit a quarter, a little over half and nearly all the way round, so no leap hides behind the guardian.
 STORY.rings=[.25,.58,.92]
-STORY.hits=STORY.rings.map(k=>{let s=STORY.go;while(lapU(s)<k&&s<STORY.go+STORY.lap)s+=.01;return s})
+STORY.hits=STORY.rings.map(k=>{
+ let start=STORY.go,end=start+STORY.lap
+ for(let i=0;i<25;i++){const mid=(start+end)/2;if(lapU(mid)<k)start=mid;else end=mid}
+ return (start+end)/2
+})
 // Interleaved triangle soup. Material IDs are shared with paint.js.
 const STONE=0,PLANT=1,GRASS=2,BARK=3,WATER=4,FUR=5,GLOW=6,BRASS=7,JADE=8,FLAME=9,EARTH=10,BLOSSOM=11,LEAF=12,SPRAY=13
 const WATER_SHEET=14
+const LOTUS=15
 let screenRoot=null
 let kind=STONE, data=new Float32Array(200000), count=0
 function vert(p,c,n){
@@ -47,28 +59,49 @@ function cap(r,c){
  const p=mul(r.reduce(add),1/r.length)
  for(let i=0;i<r.length;i++)tri(p,r[i],r[(i+1)%r.length],c)
 }
+// Keep the broad planes of the rocks. Interpolate normals along the animal's pelt to
+// let one continuous band of light travel across its shoulder, face and brush.
+function roundedBridge(a,b,na,nb,ca,cb){
+ for(let i=0;i<a.length;i++){
+   const j=(i+1)%a.length
+   vert(a[i],ca,na[i]);vert(b[i],cb,nb[i]);vert(b[j],cb,nb[j])
+   vert(a[i],ca,na[i]);vert(b[j],cb,nb[j]);vert(a[j],ca,na[j])
+ }
+}
 function ring(p,u,v,w,h,n){return seq(n,(_,t)=>add(p,add(mul(u,w*cos(TAU*t)),mul(v,h*sin(TAU*t)))))}
 // Parallel transport keeps curved limbs and tails from twisting.
 function sweep(pts,radii,c,n=7,axis=null,colors=null){
- let prev
+ let prev,previousNormals
  for(let i=0;i<pts.length;i++){
    const t=unit(sub(pts[min(i+1,pts.length-1)],pts[max(0,i-1)]))
    const b=unit(cross(t,axis|| (abs(t[0])<.85?X:Y)))
    axis=unit(cross(b,t))
    const size=radii[i],cur=ring(pts[i],axis,b,size[0]??size,size[1]??size,n)
-   if(prev)bridge(prev,cur,colors?colors[i-1]:c,colors?colors[i]:c)
+   let normals
+   if(kind===FUR){
+     const next=min(i+1,pts.length-1),last=max(0,i-1)
+     const radius=k=>Number(radii[k][0]??radii[k])
+     const slope=clamp((radius(next)-radius(last))/max(.008,hypot(...sub(pts[next],pts[last]))),-2,2)
+     normals=seq(n,(_,u)=>unit(add(add(mul(axis,cos(TAU*u)/max(.002,Number(size[0]??size))),mul(b,sin(TAU*u)/max(.002,Number(size[1]??size)))),mul(t,-slope/max(.002,radius(i))))))
+   }
+   if(prev && normals)roundedBridge(prev,cur,previousNormals,normals,colors?colors[i-1]:c,colors?colors[i]:c)
+   else if(prev)bridge(prev,cur,colors?colors[i-1]:c,colors?colors[i]:c)
    else cap(cur,colors?colors[i]:c)
-   prev=cur
+   prev=cur;previousNormals=normals
  }
  cap(prev,colors?colors.at(-1):c)
 }
 const rod=(p,q,r,s,c,n=7)=>sweep([p,q],[r,s],c,n)
 function ball(p,w,h,l,c,a=0,n=10,m=6,tilt=0){
- let prev
+ let prev,normals
  const u=rot([cos(tilt),sin(tilt),0],a), v=rot([-sin(tilt),cos(tilt),0],a)
  for(let j=0;j<=m;j++){
    const f=PI*j/m, cur=ring(add(p,mul(v,h*cos(f))),u,polar(1,a),w*sin(f),l*sin(f),n)
-   if(prev)bridge(prev,cur,c)
+   if(kind===FUR){
+     const next=seq(n,(_,t)=>unit(add(mul(v,cos(f)/max(.001,h)),add(mul(u,sin(f)*cos(TAU*t)/max(.001,w)),mul(polar(1,a),sin(f)*sin(TAU*t)/max(.001,l))))))
+     if(prev)roundedBridge(prev,cur,normals,next,c,c)
+     normals=next
+   }else if(prev)bridge(prev,cur,c)
    prev=cur
  }
 }

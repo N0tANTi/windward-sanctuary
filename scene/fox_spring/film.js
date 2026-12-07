@@ -19,8 +19,8 @@ function filmCamera(t, foxPose) {
   }
   if (t < 18.35) {
     const offer = ease(14.0, 17.2, t)
-    return {angle:-1.22+.14*offer, tilt:.36+.14*offer, span:8.2+3.6*offer,
-      focus:lerp(lerp(foxPoint,pair,.26),pair,offer)}
+    return {angle:-.91-.06*offer, tilt:.43+.07*offer, span:9.35+2.45*offer,
+      focus:lerp(lerp(foxPoint,pair,.33),pair,offer)}
   }
   if (t < 23.95) {
     const progress = ease(18.35,23.95,t)
@@ -43,6 +43,41 @@ function filmCamera(t, foxPose) {
   const angle=-.51+.04*settle
   return {angle,tilt:.63,span:13.6+2.0*settle,
     focus:add([0,1.02,.22],mul(rot(X,angle),-2.97-.38*settle))}
+}
+
+// Project each source through the same shot used for the picture. Distance and stereo
+// placement therefore change with the camera even when a character stands still.
+function filmSoundPosition(time, point){
+  const shot=filmCamera(time,script(time)),offset=sub(point,shot.focus)
+  const right=rot(X,shot.angle),eye=polar(cos(shot.tilt),shot.angle,sin(shot.tilt))
+  const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0)
+  return {pan:clamp(1.75*dot(offset,right)/shot.span,-.86,.86),
+    near:clamp(.72+.078*dot(offset,eye)-.025*(shot.span-10),.37,1)}
+}
+
+function filmFoley(){
+  const feet=[],airborne=[false,false,false,false],last=[-1,-1,-1,-1]
+  for(let i=0;i<(awakening+S.jump)*routeHz;i++){
+    const t=i/routeHz,s=t-awakening,pose=script(t)
+    if(pose.walk<.025)continue
+    const route=sampleRoute(t),act=acting(s)
+    for(let j=0;j<4;j++){
+      const foot=scriptedPaw(t,j,act,route)
+      const clearance=foot[1]-floorY(foot[0],foot[2])-.043
+      if(clearance>.082)airborne[j]=true
+      if(airborne[j] && clearance<.010 && t-last[j]>.13){
+        const landing=S.hits.some(hit=>abs(ringFlight(hit,j)[1]-s)<.11)
+        feet.push({at:t,leg:j,landing,run:act.run,...filmSoundPosition(t,foot)})
+        last[j]=t;airborne[j]=false
+      }
+    }
+  }
+  const rings=S.hits.map((s,i)=>{
+    const point=polar(RING,pathAngle+TAU*S.rings[i],1.46)
+    return {at:s+awakening,...filmSoundPosition(s+awakening,point)}
+  })
+  const impact=awakening+S.dive
+  return {feet,rings,entry:{at:impact,...filmSoundPosition(impact,polar(.5,pathAngle,waterY))}}
 }
 
 function writeFilmTitles(time, s) {

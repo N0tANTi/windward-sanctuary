@@ -37,7 +37,7 @@ def pcm_hash(path):
 
 
 def memory_excerpt(film, first):
-    target = film.parent / "36秒起·回忆片段.mp4"
+    target = film.parent / f"{first / FPS:g}秒起·回忆片段.mp4"
     with tempfile.TemporaryDirectory(dir=film.parent) as temp:
         cut = Path(temp) / "excerpt.mp4"
         decode("-ss", first / FPS, "-i", film, "-map", "0:v:0", "-map", "0:a:0",
@@ -71,6 +71,22 @@ def check_intercut(film, starts=INTERCUT_STARTS):
     print(f"{len(observed)} interior cuts verified in the encoded 36–47.5s passage.")
 
 
+def check_rain_transition(film):
+    first = RAIN_MACRO_IN - FPS
+    data = decode("-ss", first / FPS, "-i", film, "-map", "0:v:0", "-frames:v", FPS + FPS // 2,
+                  "-vf", "scale=192:144:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
+    frames = np.frombuffer(data, dtype=np.uint8).reshape(-1, 144, 192, 3).astype(np.int16)
+    r, g, b = frames.transpose(3, 0, 1, 2)
+    # A few warm window lights belong to the next shot. The old one-frame
+    # ember insert covered more than 40% of the image with bright red-orange.
+    hot_area = ((r > 130) & (r > g + 36) & (r > b + 44)).mean(axis=(1, 2))
+    assert hot_area.max() < .12, f"Unexpected red flash at frame {first + hot_area.argmax()}"
+    glass = frames[1:FPS]  # from the first glass frame through the last one before the drops
+    steps = np.abs(np.diff(glass, axis=0)).mean(axis=(1, 2, 3))
+    assert steps[-1] < max(4., 3 * np.median(steps)), "One-frame cut at the end of the rain window"
+    print(f"Glass to drops: frame {RAIN_MACRO_IN-1} agrees with the lead-in; max warm area {hot_area.max():.1%}.")
+
+
 def check(reference, still_life=False, memories=False, *, traces=False):
     film = media_path(OUT, still_life, memories, traces=traces)
     video, audio = probe(film, "-count_frames", "-show_streams")["streams"]
@@ -88,9 +104,11 @@ def check(reference, still_life=False, memories=False, *, traces=False):
         if traces == TraceEdit.INTERCUT:
             check_intercut(film)
         elif traces == TraceEdit.FLOWER_PRINT:
+            check_rain_transition(film)
             check_intercut(film, FLOWER_STARTS)
             still(film, 45.25).save(film.parent / "花印.jpg", quality=94)
-        memory_excerpt(film, RAIN_MACRO_IN)
+        first = RAIN_MACRO_IN - 2 * FPS if traces == TraceEdit.FLOWER_PRINT else RAIN_MACRO_IN
+        memory_excerpt(film, first)
         if traces == TraceEdit.LONG_TAKE:
             still(film, 41.).save(film.parent / "雨痕.jpg", quality=94)
         return

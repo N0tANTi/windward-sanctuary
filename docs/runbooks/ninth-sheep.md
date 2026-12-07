@@ -66,4 +66,6 @@ python scene/ninth_sheep/carbon/rain/check_rain.py "X:/local/reference.mp4"
 
 ### 花印版
 
-用 `--flower-print` 运行同一对命令。36–47.5 秒的七个镜头在雨滴与折信间交替。信纸展开时，三个景别分别露出纸缝、干花的花脉、对页上的花印。[标本生成脚本](../../scene/ninth_sheep/carbon/rain/pressed_flower.py)分别计算花瓣色素与转印浓度，[信纸着色器](../../scene/ninth_sheep/carbon/rain/flower_letter.frag)用同一折痕把两面的位置对齐。第 980–1039 帧连续保留雨滴合并。验收检查六个内部切点和原音轨，输出目录为 `output/ninth_sheep/carbon/rain/flower-print/`，内有成片、36 秒起的带声选段与花印剧照。
+用 `--flower-print` 运行同一对命令可重建花印修订版。35.958 秒（从零计的第 863 帧）沿用雨窗，第 864 帧切入雨滴。36–47.5 秒的七个镜头在雨滴与平放的干花间交替。第一镜由虚到实，第二镜贴近花脉，第三镜固定俯拍，在相同位置把花的颜色叠化为纸上的压印。第 980–1039 帧连续保留雨滴合并。[标本脚本](../../scene/ninth_sheep/carbon/rain/pressed_flower.py)分别生成色素与转印浓度，[信纸着色器](../../scene/ninth_sheep/carbon/rain/flower_letter.frag)让两次曝光对位。
+
+验收检查编码画面中雨窗末帧的连续性、35–36.5 秒的亮红面积、六个内部切点和原音轨。本次成片、从 34 秒开始的带声选段与花印剧照写入 `output/ninth_sheep/carbon/rain/flower-print/flat/`。上一版成片保存在其上级目录。

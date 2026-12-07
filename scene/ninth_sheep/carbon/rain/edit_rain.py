@@ -7,6 +7,7 @@ FRAMES=1329
 STOP=1140
 PRINT=1194
 RAIN_MACRO_IN=36*FPS
+GLASS_LEAD_IN=841
 
 
 class TraceEdit(IntEnum):
@@ -22,12 +23,12 @@ def add_trace_options(parser):
     parser.add_argument("--intercut", dest="traces", action="store_const", const=TraceEdit.INTERCUT,
                         help="Intercut the drops with the still life, the window and an optical afterimage.")
     parser.add_argument("--flower-print", dest="traces", action="store_const", const=TraceEdit.FLOWER_PRINT,
-                        help="Intercut the drops with a folded letter, a pressed cosmos and its contact stain.")
+                        help="Intercut the drops with a flat photographic study of a pressed cosmos and its stain.")
 
 
 def media_path(out, still_life=False, memories=False, *, traces=False):
     if traces==TraceEdit.FLOWER_PRINT:
-        return out/"flower-print"/"复写·雨声（花印版）.mp4"
+        return out/"flower-print"/"flat"/"复写·雨声（花印修订版）.mp4"
     if traces==TraceEdit.INTERCUT:
         return out/"intercut"/"复写·雨声（交错版）.mp4"
     if traces:
@@ -45,7 +46,7 @@ CUTS=[
     (273,"rain",0),(324,"black",0),(398,"veil",0),(476,"rain",1),
     (515,"black",0),(633,"hub",1),(677,"dust",0),(692,"rain",0),
     (736,"black",0),(763,"black",0),(776,"hub",0),(784,"black",0),
-    (808,"fringe",0),(816,"black",0),(841,"glass",0),
+    (808,"fringe",0),(816,"black",0),(GLASS_LEAD_IN,"glass",0),
     (863,"ember",0),(876,"deck",1),(892,"wire",0),(906,"rain",1),
     (913,"salt",1),(925,"hub",0),(932,"veil",1),(940,"rain",0),
     (949,"bank",2),(957,"hub",1),(967,"dust",0),(973,"glass",1),
@@ -88,6 +89,9 @@ FLOWER_STARTS=[s for s,_,_ in FLOWER_CUTS]
 
 def shot(frame, traces=TraceEdit.NONE):
     cuts,starts=CUTS,STARTS
+    # The revised flower edit cuts from the moving glass straight to the drops.
+    if traces==TraceEdit.FLOWER_PRINT and GLASS_LEAD_IN<=frame<RAIN_MACRO_IN:
+        return "glass",0,(frame-GLASS_LEAD_IN)/FPS
     if traces and RAIN_MACRO_IN<=frame<STOP:
         if traces==TraceEdit.FLOWER_PRINT:
             cuts,starts=FLOWER_CUTS,FLOWER_STARTS

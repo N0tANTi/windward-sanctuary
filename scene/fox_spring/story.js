@@ -32,7 +32,7 @@ function story(t,s,center,turn,state,act){
    if(grow<=0||s>hit+1.5)continue
    // Each hoop is turned a little off the path so it still reads as a ring when the fox crosses the screen.
    const fwd=polar(1,a+PI/2),side=add(mul(polar(1,a),cos(.62)),mul(fwd,sin(.62)))
-   const burst=clamp((s-hit)/1.2),R=.84*grow*(1+1.5*burst)
+   const burst=clamp((s-hit)/.92),R=.84*grow
    const c=polar(3.85,a,1.46-1.15*(1-grow))
    const at=(th,rad)=>add(c,add(mul(side,cos(th)*rad),[0,sin(th)*rad,0]))
    kind=GLOW
@@ -43,10 +43,8 @@ function story(t,s,center,turn,state,act){
        sweep(pts,seq(37,(_,u)=>(.055+.05*abs(sin(u*TAU*3+t*4+j*1.7)))*grow),j?0x3fb4ee:0x86e2ff,7)
      }
      sweep(seq(37,(_,u)=>at(TAU*u,R*.97)),seq(37,(_,u)=>.024*grow),0xf4ffff,5)
-     for(let j=0;j<2;j++){
-       const pts=seq(16,(_,u)=>at(u*TAU*1.5+j*PI+t*2.4,R*(.16+.74*u)))
-       sweep(pts,seq(16,(_,u)=>.034*(1-u*.55)*grow),0xbff2ff,5)
-     }
+     const crest=seq(13,(_,u)=>at(t*2.4+u*PI*.8,R*(.94+.025*sin(7*u+t))))
+     sweep(crest,seq(13,(_,u)=>.032*grow*sin(PI*u)+.002),0xf1ffff,5)
      // Water climbs into the hoop from the ground.
      for(let j=0;j<7;j++){
        const b=at(PI*(1.5+(j-3)*.085),R*1.04),h=.22+.16*sin(t*6+j*1.9)
@@ -55,9 +53,11 @@ function story(t,s,center,turn,state,act){
    }else{
      // The hoop opens into a flash of light, then scatters as water that turns to petals.
      const e=1-Math.pow(1-burst,2),fade=1-burst
-     sweep(seq(37,(_,u)=>at(TAU*u,R*(1+.9*e))),seq(37,(_,u)=>.11*fade*fade+.002),0xfff6d0,6)
-     sweep(seq(37,(_,u)=>at(TAU*u,R*(.72+.7*e))),seq(37,(_,u)=>.05*fade*fade+.002),0x9fe4ff,5)
-     for(let i=0;i<96;i++){
+     for(let arc=0;arc<3;arc++){
+       const rim=seq(14,(_,u)=>at(TAU*(arc/3+u*(.31-.20*e)),R*(1+.78*e)))
+       sweep(rim,seq(14,(_,u)=>.047*fade*sin(PI*u)+.002),0xb9e8e3,5)
+     }
+     for(let i=0;i<36;i++){
        const th=i*2.399,sp=.45+(i%7)*.2,petal=burst>.4&&i%2
        const d=add(mul(fwd,(1.1+(i%5)*.5)*e*1.9),add(mul(side,cos(th)*R*sp*e),[0,sin(th)*R*sp*e-1.5*e*e,0]))
        const p=add(c,d),w=(.075+.03*(i%3))*fade+.012
@@ -142,19 +142,35 @@ function story(t,s,center,turn,state,act){
  }
  // The fox dives in: a jet of water, a crown of spray, then petals and motes rising from the ripples.
  if(s>S.dive&&s<S.dive+4){
-   const e=polar(.5,pathAngle,waterY),u=s-S.dive,rise=sin(PI*clamp(u/1.2))
-   kind=FLAME
-   // A jet of water leaps up where the fox went in, then falls back.
-   if(rise>.04){
-     sweep([e,shift(e,0,2.8*rise*.5,0),shift(e,0,2.8*rise,0)],[.5*rise+.02,.3*rise+.02,.02],0,9,null,[0x8fdcff,0xd8f6ff,0xffffff])
-     sweep([e,shift(e,0,1.5*rise*.5,0),shift(e,0,1.5*rise,0)],[.8*rise+.02,.5*rise+.02,.03],0,9,null,[0x6fc8f0,0xbfefff,0xffffff])
+   const e=polar(.5,pathAngle,waterY),u=s-S.dive,rise=sin(PI*clamp(u/.86))
+   kind=SPRAY
+   // Curved sheets of spray share the water's blue-green palette.
+   if(rise>.025){
+     kind=WATER_SHEET
+     const sections=84
+     const sheet=(a,v)=>{
+       const crest=.66+.16*sin(5*a+.4)+.12*sin(8*a-.6)+.10*sin(11*a)
+       const curl=rise*(.81+.13*sin(5*a))*(v*v+.26*v)
+       return add(e,polar(.18+.56*u+curl,a,.012+rise*(crest*v+.26*sin(v*PI))))
+     }
+     for(let j=0;j<sections;j++){
+       const a=TAU*j/sections,b=TAU*(j+1)/sections
+       for(let row=0;row<4;row++){
+         const v=row/4,w=(row+1)/4
+         const P=sheet(a,v),Q=sheet(b,v),R=sheet(b,w),T=sheet(a,w)
+         // Carry rim height and time to the refraction shader.
+         const base=[v,u,0],lip=[w,u,0]
+         tri(P,Q,R,base,base,lip);tri(P,R,T,base,lip,lip)
+       }
+     }
    }
    // A crown of spray, thrown up and outward.
-   for(let i=0;i<90;i++){
-     const a=i*2.399,v=1.1+(i%7)*.34,up=3.4+(i%5)*.7,p=add(e,polar(v*u*.85,a,up*u-3.3*u*u))
+   kind=SPRAY
+   for(let i=0;i<39;i++){
+     const a=i*2.399,v=1.5+(i%7)*.32,up=2.9+(i%5)*.57,p=add(e,polar(v*u,a,up*u-3.8*u*u))
      if(p[1]<waterY-.02||u>2.1)continue
-     const w=(.07+.045*(i%3))*(1-u/2.1)+.012
-     ball(p,w,w,w*1.5,i%3?0xbfefff:0xffffff,0,4,2)
+     const w=(.032+.017*(i%3))*(1-u/2.1)+.008
+     ball(p,w,w*1.50,w,i%3?0xb9e7dc:0xe5f8e7,0,7,4)
    }
    // Petals and motes rise from the ripples.
    for(let i=0;i<48;i++){

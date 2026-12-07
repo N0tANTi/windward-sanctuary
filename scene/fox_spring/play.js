@@ -82,8 +82,8 @@ function acting(s){
  const e=(a,b)=>ease(a,b,s)
  const calm=free?1-clamp(state.walk*1.4):1
  const bow=e(S.bow,S.bow+.8)*(1-e(S.offer+.5,S.offer+1.3))
- const back=e(S.look,S.look+.8)*(1-e(9.0,9.7,s))*calm
- const run=free?0:e(S.go,S.go+.3,s)*(1-e(S.go+S.lap-.3,S.go+S.lap+.2,s))+e(S.crouch+.35,S.crouch+.6,s)*(1-e(S.jump,S.jump+.1,s))
+ const back=e(S.look,S.look+.8)*(1-e(9.0,9.7))*calm
+ const run=free?0:e(S.go,S.go+.3)*(1-e(S.go+S.lap-.3,S.go+S.lap+.2))+e(S.crouch+.35,S.crouch+.6)*(1-e(S.jump,S.jump+.1))
  // Before the last leap the fox gathers itself, then leaves the ground in an arc that ends under the water.
  const dive=clamp((s-S.jump)/(S.dive-S.jump)),crouch=e(S.crouch,S.crouch+.5)*(1-e(S.jump-.15,S.jump+.1))
  let lk=.5,on=0,squash=0
@@ -154,7 +154,7 @@ function speak(anchors,s){
  }
  const k=ease(S.title,S.title+1.3,s)
  if(k>0){
-   g.save();g.globalAlpha=k;textBaseline='middle';textAlign='center'
+   g.save();g.globalAlpha=k;g.textBaseline='middle';g.textAlign='center'
    g.shadowColor='#ffb6d0';g.shadowBlur=18*ratio;g.fillStyle='#fff2dd'
    g.font=`bold ${62*ratio}px "KaiTi","STKaiti",serif`
    ;[...'狐与灵泉'].forEach((ch,i)=>g.fillText(ch,w*.5+(i-1.5)*86*ratio,h*.84+(1-k)*12*ratio))

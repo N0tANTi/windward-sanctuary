@@ -43,9 +43,6 @@ flat in int id;
 
 out vec4 frag;
 `
-const depthFS=header+`
-void main(){if(id==9 || id==4 || (id==6 && (P.y<.72 || (vanish>.6 && length(P.xz)<1.9))) || (id==11 && season*26.-length(P.xz)<1.5) || ((id==7||id==8) && length(P.xz)<1.9 && P.y>7.5*vanish-1.1)) discard;frag=vec4(1);}
-`
 const noiseGL=`
 uniform sampler2D noiseTex;
 float n(vec2 p){return texture(noiseTex,p/256.).r;}
@@ -55,7 +52,19 @@ float brush(vec2 p){
  return n(p)*.55+n(p*2.71)*.28+n(p*7.9)*.12+n(p*18.)*.05;
 }
 `
-const fs=header+noiseGL+`
+const guardianDissolve=`
+float remainingStone(){
+ if(vanish<=0. || length(P.xz)>=1.9 || (id!=6 && id!=7 && id!=8))return 2.;
+ return brush(P.xy*1.1+P.z*.7)*.5+(P.y-1.)/6.-(vanish*1.25-.1);
+}
+`
+const depthFS=header+noiseGL+guardianDissolve+`
+void main(){
+ if(id==9 || id==4 || id==14 || (id==6 && P.y<.72) || (id==11 && season*26.-length(P.xz)<1.5) || remainingStone()<0.)discard;
+ frag=vec4(1);
+}
+`
+const fs=header+noiseGL+guardianDissolve+`
 uniform sampler2D trees,actors;
 uniform float wake;
 const float PI=3.14159265,TAU=6.2831853;
@@ -116,12 +125,9 @@ void main(){
  // The forest turns from autumn to spring as the wave from the spring passes.
  float sp=smoothstep(0.,3.2,season*26.-r+2.4*(n(P.xz*2.3)-.5));
  // The guardian and its crown crumble away from the top down, with a bright edge where they are dissolving.
- float vedge=0.;
- if(vanish>0. && r<1.9 && (id==6||id==7||id==8)){
-   float dn=brush(P.xy*1.1+P.z*.7)*.5+(P.y-1.)/6.,th=vanish*1.25-.1;
-   if(dn<th)discard;
-   vedge=smoothstep(.1,0.,dn-th);
- }
+ float remaining=remainingStone();
+ if(remaining<0.)discard;
+ float vedge=1.-smoothstep(0.,.075,remaining);
  if(id==6||id==9){
    frag=vec4((id==6?C*vec3(.93,.79,.91)+vec3(.00,.08,.02)*sin(clock*4.+2.*P.x):C)+vec3(.6,1.,.9)*vedge*1.5,id==6?.59:1.);return;
  }
@@ -129,6 +135,20 @@ void main(){
  float d=dot(norm,light);
  float direct=shadowAt(P+norm*.015);
  if(id==4){frag=vec4(pool(P.xz)*mix(.70,1.,direct),.04);return;}
+ if(id==14){
+   float tear=brush(P.xz*4.4+vec2(0.,splash));
+   if(C.r>.52 && tear>.65-.12*smoothstep(.25,.8,splash))discard;
+   vec2 below=P.xz-eye.xz*(P.y-.72)/max(.2,eye.y);
+   vec3 through=pool(below+.17*norm.xz);
+   float rim=smoothstep(.92,.99,C.r);
+   float reflectance=.16+.51*pow(1.-abs(dot(norm,eye)),2.);
+   vec3 surface=mix(through,vec3(.58,.88,.85),reflectance);
+   frag=vec4(mix(surface,vec3(.89,.98,.91),rim*.88),.18);return;
+ }
+ if(id==13){
+   float side=.68+.28*max(0.,dot(norm,light));
+   frag=vec4(C*side+vec3(.015,.042,.05),.16);return;
+ }
  vec2 plane=P.xz-P.y*light.xz/light.y;
  float dap=brush(plane*1.63+vec2(.19*sin(clock*.87),.15*cos(clock*.94)));
  float gap=brush(plane*.38+.054*sin(clock*.64));
@@ -208,7 +228,7 @@ void main(){
  if(id==11)result+=vec3(1.,.86,.92)*(sp*(1.-sp)*1.4+.05);
  if(id==0||id==1||id==2||id==10||id==12)result+=vec3(.50,.72,.26)*sp*(1.-sp)*1.5;
  // Warm light from the awakened spring, and distance haze that separates the forest layers.
- result+=vec3(.34,.29,.11)*wake*exp(-r*r*.045)*(.5+.5*norm.y);
+ result+=vec3(.17,.15,.07)*wake*exp(-r*r*.045)*(.5+.5*norm.y);
  result=mix(result,vec3(.60,.73,.66),smoothstep(7.5,20.,r)*.4*(1.-.45*shade));
  float fl=distance(P,vec3(-2.54,1.73,1.56));
  fl=min(fl,distance(P,vec3(2.54,1.73,-1.56)));

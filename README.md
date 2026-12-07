@@ -28,6 +28,12 @@ WASD 或方向键接管白狐，拖动环视，滚轮缩放，空格暂停，R �
 
 `python scene/fox_spring/shot.py 0 13.5 29.5 --sheet` 可把任意时刻渲染成图片或拼图，用于核对画面，产物在 `output/fox_spring/shots`。
 
+## 有声成片
+
+运行 `python scene/fox_spring/film.py` 可从 WebGL 场景直接导出 39 秒的 1920×1080、30 fps 成片，含立体声配乐和音效。沿用上面的环境，另需 NumPy。输出为 `output/fox_spring/film/fox-spring-m4.mp4`。加 `--stills` 只渲染用于看构图和文字的静帧。原先的游戏实录仍使用 `check.py --movie` 导出。
+
+`film.js` 控制成片的机位、字幕和片尾署名。`film_sound.py` 合成弦乐拨奏、笛声、溪流和动作音，跃环与落水音效读取场景时间轴。故事与动作由 MiniMax M4 在既有 WebGL 小样上迭代。此版在该提交基础上完成镜头剪辑、视效修整、配乐与混音。
+
 ## 场景结构
 
 - `grove.js` 和 `mesh.js` 构建石阶、遗迹、树木、草叶、落叶和花朵，配色是深秋；春天的花是单独建模的五瓣花，由着色器随季节波逐朵开放。

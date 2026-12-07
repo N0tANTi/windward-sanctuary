@@ -25,7 +25,8 @@ const lapU=s=>{const u=clamp((s-STORY.go)/STORY.lap);return mix(u,ease(0,1,u),.3
 STORY.rings=[.25,.58,.92]
 STORY.hits=STORY.rings.map(k=>{let s=STORY.go;while(lapU(s)<k&&s<STORY.go+STORY.lap)s+=.01;return s})
 // Interleaved triangle soup. Material IDs are shared with paint.js.
-const STONE=0,PLANT=1,GRASS=2,BARK=3,WATER=4,FUR=5,GLOW=6,BRASS=7,JADE=8,FLAME=9,EARTH=10,BLOSSOM=11,LEAF=12
+const STONE=0,PLANT=1,GRASS=2,BARK=3,WATER=4,FUR=5,GLOW=6,BRASS=7,JADE=8,FLAME=9,EARTH=10,BLOSSOM=11,LEAF=12,SPRAY=13
+const WATER_SHEET=14
 let screenRoot=null
 let kind=STONE, data=new Float32Array(200000), count=0
 function vert(p,c,n){

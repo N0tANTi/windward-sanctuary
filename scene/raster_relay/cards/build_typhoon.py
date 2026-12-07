@@ -179,6 +179,7 @@ class Typhoon(Overdrive):
     cues = CUES
     curls = frozenset({6, 16, 28, 36, 44, 56, 76, 101, 108, 132, 148, 157, 162})
     curl_beats = 1.43
+    clean_entries = frozenset()
     flybys = ((10, "cut_denji"), (52, "pull"), (104, "cut_power"), (153, "pull"))
 
     def __init__(self, archive, width, music):
@@ -634,9 +635,10 @@ class Typhoon(Overdrive):
             self.sheet.render()
         self.gl.disable(moderngl.DEPTH_TEST | moderngl.BLEND)
         self.targets[1].use()
-        hit = (1 - ease(local / 0.64)) if mark and not turning else 0.0
+        hit = (1 - ease(local / 0.64)) if mark and not turning and mark not in self.clean_entries else 0.0
         self.finish["seed"] = mark * 0.61 + 8.0
-        self.finish["phase"] = 0.46 * (1 - hit)
+        # At phase 0.54 the finish shader's lateral shutter comes to rest.
+        self.finish["phase"] = 0.54 if mark in self.clean_entries else 0.46 * (1 - hit)
         self.finish["frameIndex"] = float(index)
         self.finish["split"] = 0.11 + 2.71 * hit
         self.finish["tear"] = 0.82 * hit

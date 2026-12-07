@@ -86,3 +86,15 @@ python scene/raster_relay/cards/build_typhoon_short.py "X:/local/电锯人闪卡
 ```
 
 `build_typhoon_short.py` 编排 26 个镜头，6.2–9.9 秒的五张群像卡各停两拍。`typhoon_short_audio.py` 在短版第 16、32、60 拍接入原曲第 48、80、140 拍，接点前各交叉淡化 24 毫秒。原速播放并保留录音尾音。动作声均为程序合成。对照时使用相同的播放音量，检查 14.45 秒拉环脱手的金属声、17.82 秒电次破页的马达声和 23.45 秒第二次破页后向两侧散开的碎片声。可用 FFmpeg 的 `ebur128=peak=true` 复核响度和真峰值。本机 AAC 成片实测有音效版 −13.5 LUFS、−1.5 dBTP，纯配乐版 −13.4 LUFS、−1.6 dBTP。
+
+#### EYELINE 修订版
+
+```powershell
+python scene/raster_relay/cards/build_typhoon_eyeline.py "X:/local/电锯人闪卡素材合集.zip" "X:/local/kensuke ushio - eye of the typhoon.ncm"
+```
+
+同一首歌、时长和导出规格。两种混音分别写入 `output/raster_relay/flip-side/typhoon/eyeline/Flip Side - Eyeline.mp4` 和同目录的 `Flip Side - Eyeline - Music Only.mp4`。
+
+- 检查约 1.4 秒的盘孔和最后一秒的金属环。两处以画面宽度 61%、高度 45% 为圆心，均能透见蕾塞的绿眼睛。
+- 6.2 秒起，帕瓦从左、秋从右入画。秋的卡角压在帕瓦上面，翻面经过天使与玛奇玛，波奇塔从镜头前掠过，露出底下的电次。
+- 17.82 秒保留马达与迎面飞出的碎纸。23.45 秒紫色肖像沿眼睛横向开裂，半拍后两片纸分别向左右飞走。混音在裂口前 165 毫秒开始压低音乐，最大衰减 6.5 dB。14.45 秒仍是拉环脱手的金属声。

@@ -76,6 +76,7 @@ def sound(kind, rng):
         "motor": 0.62,
         "break": 0.50,
         "debris": 0.29,
+        "tear": 0.19,
     }[kind]
     t = np.arange(round(RATE * seconds)) / RATE
     noise = rng.normal(size=t.size)
@@ -99,6 +100,9 @@ def sound(kind, rng):
         envelope = np.sin(np.pi * t / seconds) ** 1.45
         folds = sum(tap(at, rng.uniform(0.003, 0.013)) for at in rng.uniform(0.025, 0.20, 18))
         s = envelope * (band(620, 5800) * (0.22 + folds) + 0.19 * band(170, 800))
+    elif kind == "tear":
+        fibres = sum(tap(at, 0.005) for at in np.linspace(0.002, 0.074, 12) + rng.uniform(0, 0.003, 12))
+        s = band(1450, 5600) * (fibres + 0.8 * tap(0, 0.045)) + 0.3 * tap(0.065, 0.032) * band(500, 1700)
     elif kind == "ring":
         modes = ((1875, 1.0, 0.105), (3097, 0.57, 0.19), (4721, 0.26, 0.105), (851, 0.28, 0.039))
         s = sum(amp * tap(0.009, decay) * np.sin(2 * np.pi * freq * t) for freq, amp, decay in modes)
@@ -126,12 +130,16 @@ def sound(kind, rng):
     return s / max(1e-9, np.max(abs(s)))
 
 
-def print_mixes(music, folder):
+def print_mixes(music, folder, foley=FOLEY, music_dips=()):
     clean = music.edit()
     effects = np.zeros_like(clean)
     duck_db = np.zeros(len(clean), dtype=np.float32)
     rng = np.random.default_rng(163)
-    for beat, kind, offset, peak, pan, dip in FOLEY:
+    for points in music_dips:
+        times, depths = zip(*points, strict=True)
+        start, end = round(times[0] * RATE), round(times[-1] * RATE)
+        duck_db[start:end] = np.interp(np.arange(start, end) / RATE, times, depths)
+    for beat, kind, offset, peak, pan, dip in foley:
         start = round((beat_time(beat) + offset) * RATE)
         mono = sound(kind, rng)
         angle = (pan + 1) * np.pi / 4

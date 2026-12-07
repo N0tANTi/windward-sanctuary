@@ -69,19 +69,13 @@ class ShortCut(Typhoon):
         self.put("bolt", seam, 0.81, 0.16, 0.11 * ASPECT, roll=-0.22, ink=YELLOW, depth=1.3)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path)
-    parser.add_argument("song", type=Path)
-    args = parser.parse_args()
-    dest = DEST / "short"
+def render_pair(archive, song, dest, title, director_type, mixer):
     dest.mkdir(parents=True, exist_ok=True)
-    title = "Flip Side - Typhoon Short"
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         work = Path(tmp)
-        music = ShortMusic(Music(args.song, work))
-        print_mixes(music, work)
-        director = ShortCut(args.archive, 1920, music)
+        music = ShortMusic(Music(song, work))
+        mixer(music, work)
+        director = director_type(archive, 1920, music)
         full = work / f"{title}.mp4"
         clean = work / f"{title} - Music Only.mp4"
         render_movie(director, full, music.duration, lambda _: work / "mix.wav")
@@ -113,6 +107,14 @@ def main():
         for movie in (full, clean):
             movie.replace(dest / movie.name)
             print(dest / movie.name)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("song", type=Path)
+    args = parser.parse_args()
+    render_pair(args.archive, args.song, DEST / "short", "Flip Side - Typhoon Short", ShortCut, print_mixes)
 
 
 if __name__ == "__main__":

@@ -57,7 +57,7 @@ CUES = (
     (101, "film", "power", "power_denji"),
     (104, "handset", "makima", "makima_veil"),
     (108, "orbit", "chainsaw", "bomb"),
-    (116, "duet", "fire", "neon"),
+    (116, "duet", "denji", "reze"),
     (122, "eye", "denji", "denji"),
     (125, "mouth", "reze", "neon"),
     (128, "xerox", "chainsaw", "fire"),
@@ -70,8 +70,6 @@ CUES = (
     (157, "sleeve", "denji", "reze"),
     (162, "credit", "reze", "flower"),
 )
-STARTS = [row[0] for row in CUES]
-CURLS = {6, 16, 28, 36, 44, 56, 76, 101, 108, 132, 148, 157, 162}
 PINK = "#f9519d"
 YELLOW = "#ffd139"
 GREEN = "#b8e73e"
@@ -178,9 +176,15 @@ class Music:
 
 
 class Typhoon(Overdrive):
+    cues = CUES
+    curls = frozenset({6, 16, 28, 36, 44, 56, 76, 101, 108, 132, 148, 157, 162})
+    curl_beats = 1.43
+    flybys = ((10, "cut_denji"), (52, "pull"), (104, "cut_power"), (153, "pull"))
+
     def __init__(self, archive, width, music):
         super().__init__(archive, width)
         self.music = music
+        self.starts = [row[0] for row in self.cues]
         self.layer = self.gl.program(
             vertex_shader=VERTEX, fragment_shader=(HERE / "typhoon_layer.frag").read_text()
         )
@@ -497,8 +501,8 @@ class Typhoon(Overdrive):
             page_mode = 6 if a == "chainsaw" else 3
         else:
             page_mode = 1 if b == "inkburst" else 3
-            if STARTS[self.which] == 116:
-                left, right = "denji", "reze"
+            if a == "denji":
+                left, right = a, b
         self.spread_page(
             page_mode,
             left,
@@ -550,8 +554,8 @@ class Typhoon(Overdrive):
         self.put("storm", 0.089, 0.19, 0.15, roll=-0.32)
 
     def page(self, index, b):
-        start, kind, a, c = CUES[index]
-        end = STARTS[index + 1] if index + 1 < len(STARTS) else (self.music.duration - FIRST_HIT) / BEAT
+        start, kind, a, c = self.cues[index]
+        end = self.starts[index + 1] if index + 1 < len(self.starts) else (self.music.duration - FIRST_HIT) / BEAT
         local = max(0.0, b - start)
         u = np.clip(local / (end - start), 0.0, 1.0)
         self.which = index
@@ -587,7 +591,7 @@ class Typhoon(Overdrive):
             getattr(self, kind)(a, c, local, u)
         # Toss a cut object through the lens. It moves on its own depth plane
         # in the final half-beat, then continues offscreen in the incoming shot.
-        for seam, object_name in ((10, "cut_denji"), (52, "pull"), (104, "cut_power"), (153, "pull")):
+        for seam, object_name in self.flybys:
             delta = b - seam
             if -0.68 < delta < 0.56:
                 travel = (delta + 0.68) / 1.24
@@ -612,10 +616,10 @@ class Typhoon(Overdrive):
     def frame(self, index):
         t = index / DESIGN_FPS
         b = (t - FIRST_HIT) / BEAT
-        which = max(0, bisect_right(STARTS, b) - 1)
-        mark = STARTS[which]
+        which = max(0, bisect_right(self.starts, b) - 1)
+        mark = self.starts[which]
         local = max(0.0, b - mark)
-        turning = mark in CURLS and local < 1.43
+        turning = mark in self.curls and local < self.curl_beats
         if turning and self.cached != which:
             self.prepare(self.prior)
             self.page(which - 1, mark - 0.065)
@@ -625,7 +629,7 @@ class Typhoon(Overdrive):
         if turning:
             self.gl.enable(moderngl.DEPTH_TEST)
             self.gl.disable(moderngl.BLEND)
-            self.turn["progress"] = ease(local / 1.43)
+            self.turn["progress"] = ease(local / self.curl_beats)
             self.turn["lean"] = 0.22 if which % 2 else -0.19
             self.sheet.render()
         self.gl.disable(moderngl.DEPTH_TEST | moderngl.BLEND)

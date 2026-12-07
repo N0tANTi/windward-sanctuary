@@ -29,6 +29,12 @@ python scene/christmas/build.py --photos "D:/Photos/place.jpg" "D:/Photos/moment
 
 `fold/deer.js` 定义纸面印刷纹理对应的三角面、腿部关节和鹿角。`fold/film.js` 编排翻面、踏字、穿过照片和跳出邮票的动作。`fold/music.py` 写入独立旋律、拨弦低音、纸响、蹄声与盖戳重音，使用下列同一组钢琴单音和档案照片。
 
+## ONE MORE SECOND 动效版
+
+运行 `python scene/christmas/build.py --second`，在 `output/christmas/second/` 播放 `ONE-MORE-SECOND.mp4` 或打开同名离线贺卡。成片为 640 帧、26.693 秒。第 230–239 帧，指尖捏住秒针，配乐留出完整一拍的空白。胶片经过三张照片，再卷成一棵树。照片可以从贺卡底部替换。用 `python scene/christmas/build.py --second --card "D:/Cards/ONE-MORE-SECOND.html"` 可从已保存的贺卡重新导出个人版，也可以用 `--photos` 按顺序指定一至三张图片。
+
+`second/clock.js` 和 `chrono.vert`、`chrono.frag` 生成和照亮钟面、金属刻度与指针。`hands.js` 和 `celluloid.js` 控制捏取动作与带齿孔的胶片。`edit.js` 编排镜头，复用 `music.py` 的底鼓和军鼓时间点。照片替换和成片输出沿用同一个播放器。
+
 ## 素材署名
 
 - 钢琴使用 Alexander Holm 录制的 *Salamander Grand Piano*，按本片乐谱移调、调整音长与力度，并混入合成低音、鼓刷与轻铃。采样署名也写入独立贺卡和 MP4 元数据。[Tone.js 分发与采样说明](https://github.com/Tonejs/audio/tree/master/salamander) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)

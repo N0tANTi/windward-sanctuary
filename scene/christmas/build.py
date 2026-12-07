@@ -104,9 +104,9 @@ class SavedPhotos(HTMLParser):
         return photos
 
 
-def package(images, audio, folded=False):
+def package(images, audio, folded=False, *, second=False):
     def read(p): return p.read_text('utf-8')
-    title='DO NOT FOLD' if folded else 'Christmas, With Love'
+    title='ONE MORE SECOND' if second else ('DO NOT FOLD' if folded else 'Christmas, With Love')
     base=read(CHANGE/'player.html').replace('CHANGE',title)
     extra_style="""main{width:min(100vw,calc((100dvh - 100px)*4/3))}
 aside{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;font:12px system-ui}
@@ -124,9 +124,19 @@ aside span{color:#dbbda4}
     template=template.replace('<title>', '<meta name="description" content="'+CREDIT+'">\n<title>',1)
     scenes=([HERE/'fold/film.js',CHANGE/'icons.js',CHANGE/'draw.js',HERE/'fold/paper.js',HERE/'fold/deer.js']
             if folded else [HERE/'card.js',CHANGE/'icons.js',CHANGE/'draw.js',HERE/'ribbon.js',HERE/'ornaments.js'])
+    finishing=HERE/'print.frag'
+    if second:
+        short=HERE/'second'
+        scenes=[short/'edit.js',CHANGE/'icons.js',CHANGE/'draw.js',short/'clock.js',short/'hands.js',short/'celluloid.js']
+        from second import music as sound_design
+        impulses=json.dumps({'kick':sound_design.KICKS,'snare':sound_design.SNARES},separators=(',',':'))
+        template=template.replace('<script>__CODE__</script>','<script>window.drumHits='+impulses+'</script>\n<script>__CODE__</script>')
+        shaders='\n'.join('<script type="text/plain" id="chrono-'+ext+'">'+read(short/('chrono.'+ext))+'</script>' for ext in ('vert','frag'))
+        template=template.replace('<script>__CODE__</script>',shaders+'\n<script>__CODE__</script>')
+        finishing=short/'finish.frag'
     script='\n'.join(read(p) for p in [*scenes,CHANGE/'player.js',HERE/'photos.js'])
     music=base64.b64encode(audio.read_bytes()).decode()
-    return template.replace('__AUDIO__','src="data:audio/mp4;base64,'+music+'"').replace('__FILM__',read(HERE/'print.frag')).replace('__CODE__',script)
+    return template.replace('__AUDIO__','src="data:audio/mp4;base64,'+music+'"').replace('__FILM__',read(finishing)).replace('__CODE__',script)
 
 
 def render(directory, name, score, preview, frames=FRAMES, samples=SAMPLES, title='Christmas, With Love'):
@@ -171,7 +181,9 @@ def main():
     selection=parser.add_mutually_exclusive_group()
     selection.add_argument('--photos',type=Path,nargs='+',default=[],help='One to three photos in screen order')
     selection.add_argument('--card',type=Path,help='Use the images from a saved personalized HTML card')
-    parser.add_argument('--fold',action='store_true',help='Make the DO NOT FOLD origami reindeer edition')
+    edition=parser.add_mutually_exclusive_group()
+    edition.add_argument('--fold',action='store_true',help='Make the DO NOT FOLD origami reindeer edition')
+    edition.add_argument('--second',action='store_true',help='Make the ONE MORE SECOND chronograph edition')
     parser.add_argument('--preview',action='store_true',help='Build the editable card and contact sheet only')
     args=parser.parse_args()
     if len(args.photos)>3:parser.error('The film has three photo positions.')
@@ -191,13 +203,19 @@ def main():
         frames,samples,title=music.FRAMES,[12,49,79,111,138,163,204,246,280,315,392,461,538,575,637],'DO NOT FOLD'
         directory=OUT/'fold'
         name='DO-NOT-FOLD-personal' if args.card or args.photos else 'DO-NOT-FOLD'
+    elif args.second:
+        from second import music
+        compose_score=music.compose
+        frames,samples,title=640,[21,51,71,112,132,149,177,213,234,267,309,366,427,540,589],'ONE MORE SECOND'
+        directory=OUT/'second'
+        name='ONE-MORE-SECOND-personal' if args.card or args.photos else 'ONE-MORE-SECOND'
     directory.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         stage=Path(tmp)
         compose_score(FF,cache,stage/'score.wav')
         score=stage/'score.m4a'
         run('-i',stage/'score.wav','-c:a','aac','-b:a','256k',score)
-        (stage/(name+'.html')).write_text(package(images,score,args.fold),'utf-8')
+        (stage/(name+'.html')).write_text(package(images,score,args.fold,second=args.second),'utf-8')
         render(stage,name,score,args.preview,frames,samples,title)
         for file in stage.glob(name+'*'):file.replace(directory/file.name)
 

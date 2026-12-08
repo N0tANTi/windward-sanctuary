@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>折光邮路 · 阿提</title><style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#e8cfab;color:#39384c;font-family:system-ui,"Microsoft YaHei",sans-serif}
+#scene{display:block;width:100%;height:100%;touch-action:none;outline:0}
+#touch{display:none;position:fixed;bottom:max(15px,env(safe-area-inset-bottom));left:4%;right:4%;justify-content:space-between;pointer-events:none}
+#touch span{display:flex;gap:9px}button{pointer-events:auto;touch-action:none;border:1px solid #7b6963;background:#fff1dba8;color:#4e4143;border-radius:50%;width:48px;height:48px;font-size:20px}
+@media(pointer:coarse){#touch{display:flex}}
+#error{position:absolute;inset:45% 5% auto;text-align:center}.reader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style></head><body><canvas id="scene" tabindex="0" aria-label="折光邮路。A D 或方向键横移，空格跳跃，E 调镜或投递，R 重走本关，M 声音。"></canvas>
+<div id="touch"><span><button data-key="a" aria-label="左移">‹</button><button data-key="d" aria-label="右移">›</button></span><span><button data-key="e" aria-label="调镜或投递">◇</button><button data-key=" " aria-label="跳跃">↑</button></span></div><div class="reader" id="status" aria-live="polite"></div>
+<script>"use strict";const baked=/* BAKED */;
+/* actor */
+/* vista */
+/* sound */
+/* game */
+</script></body></html>

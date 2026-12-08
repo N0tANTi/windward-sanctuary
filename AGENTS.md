@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《折光邮路》是独立的阿提兔人横版关卡。源码在 `scene/sunpost/`，按 `docs/runbooks/sunpost.md` 重建和实跑。离线试玩、短片和抽帧仅存本机 `output/sunpost/`。
+
 - 《第九只羊》使用 `scene/ninth_sheep/`，按 `docs/runbooks/ninth-sheep.md` 重建纯代码短片、核对计数灯和配乐。成片、抽帧及参考片质感对照只存本机 `output/ninth_sheep/`。
 
 - 《原来你在这儿》用 `scene/there_you_are/` 的 Python 与 OpenGL 直接绘制场景并合成配乐。按 `docs/runbooks/there-you-are.md` 离线重建与验收，媒体只留在 `output/there_you_are/`。

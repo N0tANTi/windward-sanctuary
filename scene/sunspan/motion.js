@@ -7,7 +7,7 @@ function cubic(a,b,c,d,t) {
   return a*v*v*v+3*b*v*v*t+3*c*v*t*t+d*t*t*t;
 }
 function freshMotion(x) {
-  const feet=[7,-10].map(offset=>({x:x+offset,y:0,roll:0,mode:'rest'}));
+  const feet=[7,-10].map(offset=>({x:x+offset,y:0,roll:0,mode:'rest',lifted:false}));
   return {feet,phase:0,face:1,speed:0,lean:0,lastVx:0,cloth:0,fallWind:0,
     airborne:false,airAge:0,lead:0,landAt:-4,impact:0,grip:0,work:'',side:1,workEnd:-1};
 }
@@ -83,6 +83,28 @@ function flyingFeet(s,dx) {
     f.y=mixValue(f.fromY,y,depart);f.roll=mixValue(f.fromRoll,roll,depart);
   }
 }
+// Use the endpoints of the sole drawn by drawLeg. Its outline first touches
+// the last pixel above the tread before the ankle finishes moving. Allow the
+// half-width of the ink stroke plus its antialiased edge at export resolution.
+function footContacts(s){
+  if(!s.grounded)return;
+  const spans=surfaces(s);
+  for(const [i,f] of s.motion.feet.entries()){
+    if(f.y < -2)f.lifted=true;
+    if(!f.lifted)continue;
+    const sole=bootGeometry(s,i), cs=Math.cos(sole.roll),sn=Math.sin(sole.roll);
+    for(const end of [-8,2]){
+      const x=f.x+s.dir*end*cs,y=s.y+sole.y+end*sn;
+      if(!spans.some(([a,b,h])=>x>=a && x<=b && Math.abs(h-y)<=.84))continue;
+      if(!s.motion.airborne){
+        const weight=.48+.52*limit(Math.abs(s.vx)/140,0,1);
+        s.events.push({t:s.time,kind:'step',surface:surfaceAt(x),foot:i,weight});
+      }
+      f.lifted=false;
+      break;
+    }
+  }
+}
 function animateMotion(s,dx,impactSpeed) {
   const m=s.motion, speed=Math.abs(s.vx)/188;
   const starting=Math.abs(m.lastVx)<6;
@@ -99,6 +121,7 @@ function animateMotion(s,dx,impactSpeed) {
   if(!s.grounded) flyingFeet(s,dx);
   else {
     if(m.airborne) {
+      for(const f of m.feet)f.lifted=false;
       m.landAt=s.time;m.impact=limit(impactSpeed/330,.25,1.25);
       m.phase=m.lead===0?0:.5;
       m.feet[m.lead].mode='support';m.feet[m.lead].y=0;
@@ -114,15 +137,13 @@ function animateMotion(s,dx,impactSpeed) {
       for(const [i,f] of m.feet.entries()){
         const u=(m.phase+i*.5)%1;
         if(u>=supportPart){swingFoot(f,s,u,s.dir);continue;}
-        if(f.mode==='swing' && !m.airborne){
-          emit(s,'step',surfaceAt(f.x));
-          if(Math.abs(s.vx)>110) addPuff(s,'step',f.x,s.y);
-        }
+        if(f.mode==='swing' && !m.airborne && Math.abs(s.vx)>110)addPuff(s,'step',f.x,s.y);
         f.mode='support';f.y=0;
         const support=u/supportPart;
         f.roll=-.29*(1-smooth(support/.27))+.75*smooth((support-.51)/.49);
       }
     }
   }
+  footContacts(s);
   m.face=s.dir;m.airborne=!s.grounded;
 }

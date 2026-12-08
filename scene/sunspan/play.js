@@ -13,7 +13,7 @@ function replaceLiveStage(){
     setTimeout(()=>{old.stop?.();old.mix.disconnect();},100);
   }
   liveStage=soundstage(liveContext,liveBuffers);
-  liveStage.startBed(liveContext.currentTime+.018,state.time);
+  liveStage.startBed(liveContext.currentTime,state.time);
 }
 function start(overlook=false){
   state=freshLevel();automatic=overlook;carry=0;fallNotice=-10;
@@ -64,7 +64,7 @@ ui.reset.onclick=()=>{start();ui.reset.blur();};
 ui.sound.onclick=async()=>{
   ui.sound.disabled=true;
   try{
-    if(!liveContext) liveContext=new AudioContext();
+    if(!liveContext) liveContext=new AudioContext({latencyHint:'interactive'});
     if(!soundOn){
       await liveContext.resume();liveBuffers=await loadAudio(liveContext);
       replaceLiveStage();soundOn=true;
@@ -77,8 +77,8 @@ function advanceLive() {
   tickLevel(state,automatic?showcaseInput(state):keyboardIntent());
   pressed.clear();
   if(soundOn){
-    const clock=liveContext.currentTime+.018;
-    for(const event of state.events)liveStage.effect(event.kind,clock,event.surface);
+    const clock=liveContext.currentTime;
+    for(const event of state.events)liveStage.effect(event.kind,clock,event.surface,event.foot,event.weight);
   }
   state.events.length=0;
   if(state.falls>oldFalls)fallNotice=state.time;

@@ -30,11 +30,14 @@ python scene/sunspan/build.py --reference-audio
 python scene/sunspan/verify.py
 python scene/sunspan/film.py --reference-audio
 python scene/sunspan/film.py --showcase --reference-audio
+python scene/sunspan/verify_footfalls.py
 ```
 
 `--reference-audio` 使用本机缓存 `.local/sunspan-audio/reference.json`。如需重新生成，执行 `python scene/sunspan/build.py --reference 'output/sunspan/XDown.app_wKxbcDKqZW2lziXj_1080p.mp4'`，需要 NumPy 和带 libopus 的 FFmpeg。省略声音参数可制作纯合成配乐版本。两种试玩均可离线使用。Antigravity 调整后的原始成片和试玩已保存在本机 `output/sunspan/archive/antigravity-audio/`，更早的参考混音在 `output/sunspan/archive/cad3018/`。
 
-本次仅调整画面。交付 MP4 直接复用 Antigravity 版对应路线的 AAC。需要逐字节重建声音时，先核对两版的输入路线、帧数和时长，再用 FFmpeg 的 `-map 0:v:0 -map 1:a:0 -c copy` 合并新画面与存档音轨，输出到单独文件。核对视频和音频码流哈希并完整解码后再替换本机成片。
+脚步同步版使用相同的 Antigravity 配乐与声样。跑步和收步按左右靴底与实际踏面的首次接触发声，落地事件独立发声一次。脚步的直接声音更突出，鞋底摩擦声和混响尾音较轻。当前成片按本版事件重新混音；此前存档里的 AAC 对应旧的脚步时序。交付文件另存于本机 `output/sunspan/footfall-sync/`，便于区分同名旧版。
+
+`verify_footfalls.py` 需要 NumPy，以及已按上述顺序生成的参考声包试玩和两支 MP4。它逐帧绘制每只靴子的实际轮廓，读取踏面上一行像素，检查漏响与重复触发；同时比对编码画面的人物区域，从解码 AAC 中扣除其余配乐和音效，再核对触地主峰是否落在同一帧。2026-12-08 的两条路线分别有 51 次与 49 次跑步、收步和落地触地，主峰都在触地帧内。
 
 `verify.py` 在断网 Edge 中用真实键盘事件走完整关，覆盖坠落复位、连续跃阶、到站、重置、声音和演示切换。它还检查支撑脚的世界位移、持轮时手与摇柄的距离、空中收放腿幅度及乱序重画。`film.py` 按游戏的 60 Hz 步进逐帧导出，完成解码验收后更新同名成片与预览。正式输出为本机 `output/sunspan/sunspan.html`、`sunspan.mp4` 和 `preview.jpg`。短片为 25 秒、1920×1080、60 fps、48 kHz 立体声 AAC。
 

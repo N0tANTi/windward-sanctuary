@@ -24,20 +24,20 @@ function courierFoley(ctx,output){
     src.connect(bp);envelope(bp,t,attack,duration,amp,pan);
     src.start(t,random()*.83);src.stop(t+duration);
   }
-  function step(t,landing){
+  function step(t,landing,weight=1){
     const side=(footfalls++%2?1:-1)*.12,pitch=.94+random()*.12;
-    knock(t,(landing?174:141)*pitch,74,landing?.17:.085,landing?.19:.105,side,'triangle');
-    brush(t+.011,landing?.16:.083,landing?.31:.18,1950*pitch,590,side);
-    brush(t+.041,landing?.12:.061,landing?.095:.065,3300,1250,side);
+    knock(t,(landing?174:141)*pitch,74,landing?.17:.085,(landing?.19:.105)*weight,side,'triangle');
+    brush(t+.011,landing?.16:.083,(landing?.31:.18)*weight,1950*pitch,590,side);
+    brush(t+.041,landing?.12:.061,(landing?.095:.065)*weight,3300,1250,side);
   }
   function gear(t,weight,pan){
     knock(t,360,171,.072,.11*weight,pan,'triangle');
     brush(t,.067,.34*weight,2900,940,pan,.003);
     knock(t+.013,1120,1080,.064,.038*weight,pan);
   }
-  return (kind,t)=>{
+  return (kind,t,weight=1)=>{
     switch(kind){
-      case 'step': step(t,false);break;
+      case 'step': step(t,false,weight);break;
       case 'land': step(t,true);break;
       case 'jump':
         brush(t,.13,.18,780,2600,-.08);
@@ -115,10 +115,13 @@ function soundstage(ctx,buffers) {
   mix.connect(ceiling);ceiling.connect(ctx.destination);
   const music=ctx.createGain();music.connect(mix);
   const sfxBus=ctx.createGain();sfxBus.connect(mix);
+  const feetBus=ctx.createGain();feetBus.connect(mix);
   if(!clean){
     const wet=ctx.createGain();wet.gain.value=.21;
     const rev=canyonReverb(ctx);
     sfxBus.connect(rev);rev.connect(wet);wet.connect(mix);
+    const footSend=ctx.createGain();footSend.gain.value=.23;
+    feetBus.connect(footSend);footSend.connect(rev);
   }
   const synth=clean?courierFoley(ctx,mix):null;
   let bed,footfalls=0;
@@ -137,22 +140,28 @@ function soundstage(ctx,buffers) {
     music.gain.setValueAtTime(level,t+hold);
     music.gain.linearRampToValueAtTime(1,t+hold+release);
   }
-  function playSample(key,t,gainVal=1,rate=1,pan=0,lpHz=0){
+  function playSample(key,t,gainVal=1,rate=1,pan=0,lpHz=0,footContact=false){
     if(!buffers[key]) return;
     const voice=ctx.createBufferSource(),gNode=ctx.createGain(),sp=ctx.createStereoPanner();
     voice.buffer=buffers[key];voice.playbackRate.value=rate;
     gNode.gain.value=gainVal;sp.pan.value=pan;
+    if(footContact){
+      // Keep the heel transient. The sampled scrape ~40–55 ms later should
+      // read as the tail of this contact instead of a second strike.
+      gNode.gain.setValueAtTime(gainVal,t+.014);
+      gNode.gain.exponentialRampToValueAtTime(gainVal*.28,t+.033);
+    }
     if(lpHz>0){
       const flt=ctx.createBiquadFilter();flt.type='lowpass';flt.frequency.value=lpHz;flt.Q.value=.65;
       voice.connect(flt);flt.connect(gNode);
     } else {
       voice.connect(gNode);
     }
-    gNode.connect(sp);sp.connect(sfxBus);
+    gNode.connect(sp);sp.connect(footContact?feetBus:sfxBus);
     voice.start(t);
   }
-  function surfaceBody(surface,t,pan,landing){
-    const scale=landing?1.45:1;
+  function surfaceBody(surface,t,pan,landing,weight=1){
+    const scale=(landing?1.45:1)*weight;
     if(surface==='bridge'){
       // Subtle hollow timber-and-bronze bridge deck thump & cavity resonance
       const osc=ctx.createOscillator(),og=ctx.createGain(),sp=ctx.createStereoPanner();
@@ -162,7 +171,7 @@ function soundstage(ctx,buffers) {
       og.gain.setValueAtTime(.0001,t);
       og.gain.linearRampToValueAtTime(.034*scale,t+.006);
       og.gain.exponentialRampToValueAtTime(.0001,t+(landing?.115:.078));
-      sp.pan.value=pan;osc.connect(og);og.connect(sp);sp.connect(sfxBus);
+      sp.pan.value=pan;osc.connect(og);og.connect(sp);sp.connect(feetBus);
       osc.start(t);osc.stop(t+(landing?.12:.082));
       const res=ctx.createOscillator(),rg=ctx.createGain();
       res.type='sine';res.frequency.setValueAtTime(310,t);res.frequency.exponentialRampToValueAtTime(245,t+.065);
@@ -176,16 +185,16 @@ function soundstage(ctx,buffers) {
         osc.type='sine';osc.frequency.setValueAtTime(hz,t);
         og.gain.setValueAtTime(.0001,t);og.gain.linearRampToValueAtTime(amp,t+.004);
         og.gain.exponentialRampToValueAtTime(.0001,t+dur);
-        sp.pan.value=pan;osc.connect(og);og.connect(sp);sp.connect(sfxBus);
+        sp.pan.value=pan;osc.connect(og);og.connect(sp);sp.connect(feetBus);
         osc.start(t);osc.stop(t+dur+.005);
       }
     }
   }
-  function effect(kind,t,surface='stone'){
+  function effect(kind,t,surface='stone',foot=footfalls%2,weight=1){
     if(clean){
       const hold={ratchet:1.94,lock:.16,align:.28,splash:.36,home:.46}[kind];
       if(hold) duckMusic(t,.73,hold,.28);
-      synth(kind,t);return;
+      synth(kind,t,weight);return;
     }
     if(kind==='splash'){
       duckMusic(t,.82,.42,.35);
@@ -217,20 +226,20 @@ function soundstage(ctx,buffers) {
       return;
     }
     if(kind==='step'){
-      const key=footfalls%2?'sole2':'sole1';
-      const pan=(footfalls%2?1:-1)*.08;
+      const key=foot?'sole2':'sole1';
+      const pan=(foot?1:-1)*.08;
       const baseRate=[.965,1.035,1.015,.98][footfalls++%4];
       const rateMult=surface==='bridge'?.88:(surface==='slab'?1.13:1.0);
-      const gainVal=surface==='bridge'?.46:(surface==='slab'?.44:.40);
-      const lpHz=surface==='bridge'?1750:(surface==='slab'?4800:2300);
-      playSample(key,t,gainVal,baseRate*rateMult,pan,lpHz);
-      surfaceBody(surface,t,pan,false);
+      const gainVal=surface==='bridge'?1.23:(surface==='slab'?1.14:1.32);
+      const lpHz=surface==='bridge'?3200:(surface==='slab'?5500:4700);
+      playSample(key,t,gainVal*weight,baseRate*rateMult,pan,lpHz,true);
+      surfaceBody(surface,t,pan,false,weight);
       return;
     }
     if(kind==='land'){
       const rateMult=surface==='bridge'?.88:(surface==='slab'?1.12:1.0);
       const lpHz=surface==='bridge'?1850:(surface==='slab'?4600:2600);
-      playSample('land',t,.66,rateMult,0,lpHz);
+      playSample('land',t,1.32,rateMult,0,lpHz,true);
       surfaceBody(surface,t,0,true);
       return;
     }
@@ -263,7 +272,7 @@ async function filmSound(events,duration) {
   const sr=48000,context=new OfflineAudioContext(2,Math.round(duration*sr),sr);
   const stage=soundstage(context,await loadAudio(context));
   stage.startBed(0,0);
-  for(const e of events) if(e.t<duration) stage.effect(e.kind,e.t,e.surface);
+  for(const e of events) if(e.t<duration) stage.effect(e.kind,e.t,e.surface,e.foot,e.weight);
   stage.mix.gain.setValueAtTime(stage.mix.gain.value,duration-1.25);
   stage.mix.gain.linearRampToValueAtTime(0,duration-.008);
   const buffer=await context.startRendering(),len=buffer.length;

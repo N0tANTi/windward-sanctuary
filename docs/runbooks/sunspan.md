@@ -4,7 +4,7 @@
 
 ## 试玩
 
-双击 `output/sunspan/sunspan.html`。A、D 或左右方向键移动，Space、W 或上方向键跳跃，E 操作，R 从头开始。桌面左下角的猫爪键盘会显示实际操作，S 只显示按键。右上角可开启声音或观看自动演示。触屏布局在底角提供方向、跳跃和操作按钮。
+双击 `output/sunspan/sunspan.html`。A、D 或左右方向键移动，Space、W 或上方向键跳跃，E 操作，R 从头开始。桌面左下角显示 W、A、S、D、Space、E 六个键帽，按住时亮起，松开即恢复。S 保留在 WASD 布局中，仅显示按压。右上角可开启声音或观看自动演示。触屏布局在底角提供方向、跳跃和操作按钮。
 
 1. 走到第一只手轮旁按 E。日扇上升，同时桥面从左岸伸出。桥的碰撞面随实际伸展长度变化。
 2. 过桥后在第二只手轮旁按 E 转镜。观察出射光，再按一次，让光落到对岸圆盘上。三级石台随后升起。
@@ -34,11 +34,11 @@ python scene/sunspan/film.py --showcase
 
 `verify.py` 在断网 Edge 中用真实键盘事件走完整关，覆盖坠落复位、连续跃阶、到站、重置、声音和演示切换。它还检查支撑脚的世界位移、持轮时手与摇柄的距离、空中收放腿幅度及乱序重画。`film.py` 按游戏的 60 Hz 步进逐帧导出，完成解码验收后更新同名成片与预览。正式输出为本机 `output/sunspan/sunspan.html`、`sunspan.mp4` 和 `preview.jpg`。短片为 25 秒、1920×1080、60 fps、48 kHz 立体声 AAC。
 
-## 操作演示与猫爪键盘
+## 原速游玩与按键显示
 
-`--showcase` 输出独立的 37 秒 `sunspan-showcase.mp4`、`showcase-preview.jpg` 和四秒键盘近景 `keyboard-preview.gif`。开场两跳分别按 Space 和 W 起跳，在空中反向。对齐镜环后，巡桥员在台阶之间松开方向键，落水、回到镜轮，再连续跃阶通关。成片给开场折返和入水分别用三分之二速和半速，按键、猫爪、游戏事件、动作音效共用剪辑时间，背景音乐正常播放。试玩里的「看演示」按原速走同一条路线。
+`--showcase` 输出 24 秒的 `sunspan-showcase.mp4`、全景预览 `showcase-preview.jpg` 和供核对按键的四秒动图 `keyboard-preview.gif`。成片和试玩里的「看演示」使用同一组输入，在手动游玩的跟随镜头下全程原速播放。巡桥员开闸过桥，回一步站到镜轮边，分两次调镜。首次跃阶起跳过早，在 16.32 秒落水，16.67 秒回到镜轮。第二次助跑更靠近台阶边缘，连续两跳后在 22.07 秒抵达日塔。
 
-黑白键盘取自 ayangweb/BongoCat 的 standard 模型。离线 HTML 内嵌原版 `resources/cover.png` 及 `resources/left-keys/` 下的六个对应按键姿势。Canvas 保留封面的猫、鼠标和桌面，从原键帽取字，仅排出 W、A、S、D、Space、E 六键，字面朝向猫；击键时按下的键变为浅青色，原模型的对应猫爪伸向键位。播放器中已附上游许可及改编说明。见[固定版本的标准模型](https://github.com/ayangweb/BongoCat/tree/47a73ed1765b13fdd674ec356d51b5b16a6b5a5b/resources/models/standard/resources)与[随附许可](../../scene/sunspan/vendor/bongocat/LICENSE)。
+左下角只绘制键帽和键名。键色直接读取当前模拟帧的输入，方向键与空格可同时亮起。按键回放和绘制在 [showcase.js](../../scene/sunspan/showcase.js)。`verify.py` 检查六键按下和释放后的像素、成片与手动镜头的构图，以及落水、复位和终点时刻。早期 37 秒猫爪版的源码与许可保存在提交 `fedc51c`。
 
 ## 场景对照
 

@@ -1,6 +1,5 @@
 const filmSeconds=25;
 const showcaseFilm=location.hash==='#showcase';
-const showcaseEdit=showcaseFilm?makeShowcaseEdit():null;
 const capture=showcaseFilm || location.hash==='#capture',keys=new Set(),pressed=new Set();
 const ui={help:document.querySelector('#help'),demo:document.querySelector('#demo'),
   sound:document.querySelector('#sound'),reset:document.querySelector('#reset')};
@@ -89,7 +88,7 @@ function advanceLive() {
 }
 const coarsePointer=matchMedia('(pointer:coarse)');
 function drawLive(){
-  render(state,automatic,automatic,automatic || !coarsePointer.matches);
+  render(state,false,automatic || !coarsePointer.matches);
 }
 function frame(stamp){
   if(lastStamp) carry+=Math.min(.1,(stamp-lastStamp)/1000);
@@ -99,21 +98,19 @@ function frame(stamp){
 }
 if(capture) {
   for(const el of document.querySelectorAll('.bar,#help,#touch'))el.hidden=true;
+  const duration=showcaseFilm?playthroughSeconds:filmSeconds;
   window.sunspanFilm={
-    duration:showcaseEdit?.duration??filmSeconds,
+    duration,
     draw(frame,fps=30){
-      const time=frame/fps;
-      const target=Math.round((showcaseEdit?showcaseEdit.gameTime(time):time)*tickRate);
+      const target=Math.round(frame*tickRate/fps);
       if(target<state.tick) state=freshLevel();
       while(state.tick<target) tickLevel(state,showcaseFilm?showcaseInput(state):replayInput(state));
-      const speed=showcaseEdit?.cuts.find(c=>state.time>=c.from && state.time<c.to)?.label;
-      render(state,true,showcaseFilm,showcaseFilm,speed);
+      render(state,!showcaseFilm,showcaseFilm);
     },
     state:()=>({x:state.x,y:state.y,finish:state.finish,falls:state.falls,events:state.events}),
-    audio:()=>showcaseEdit?filmSound(state.events.map(e=>({...e,t:showcaseEdit.filmTime(e.t)})),showcaseEdit.duration):
-      filmSound(state.events,filmSeconds)
+    audio:()=>filmSound(state.events,duration)
   };
-  render(state,true,showcaseFilm,showcaseFilm);
+  render(state,!showcaseFilm,showcaseFilm);
 } else {
   function resize() {
     const bounds=screenCanvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;

@@ -1,7 +1,6 @@
 """Bundle the illustrated Sunspan level into a local, self-contained HTML."""
 from pathlib import Path
 import argparse
-import base64
 
 SOURCE = Path(__file__).resolve().parent
 OUTPUT = SOURCE.parents[1] / "output" / "sunspan"
@@ -16,15 +15,6 @@ def build():
     audio = AUDIO_PACK.read_text(encoding="ascii") if AUDIO_PACK.is_file() else "null"
     source = f"const referenceAudio = {audio};\n" + source
     template = (SOURCE / "page.html").read_text(encoding="utf-8")
-    art = SOURCE / "vendor" / "bongocat"
-    sprites = []
-    for name in ("cover", "KeyA", "KeyS", "KeyD", "KeyW", "KeyE", "Space"):
-        data = base64.b64encode((art / f"{name}.png").read_bytes()).decode("ascii")
-        sprites.append(f'<img id="bongo-{name}" alt="" src="data:image/png;base64,{data}">')
-    notice = (art / "LICENSE").read_text(encoding="utf-8")
-    template = template.replace("<!-- BONGO_SPRITES -->",
-        "<!-- Bongo Cat standard model artwork: ayangweb/BongoCat. Six-key Canvas adaptation.\n"
-        + notice + "\n-->\n" + "\n".join(sprites))
     PLAYER.write_text(template.replace("/* SUNSPAN_SCRIPTS */", source), encoding="utf-8")
     return PLAYER
 

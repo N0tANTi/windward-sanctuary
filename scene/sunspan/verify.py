@@ -8,45 +8,45 @@ def check_showcase(page):
     page.goto(PLAYER.as_uri()+"#showcase")
     page.reload()
     observed = page.evaluate("""() => {
-        const draw=(t)=>sunspanFilm.draw(Math.round(showcaseEdit.filmTime(t)*60),60);
         const k=screenCanvas.width/1280;
-        function lit(x,y,w,h){
-            const pixels=screenContext.getImageData(x*k,y*k,w*k,h*k).data;
-            let count=0;
-            for(let i=0;i<pixels.length;i+=4){
-                if(pixels[i+1]-pixels[i]>32 && pixels[i+2]-pixels[i]>28)count++;
+        const frames=[0,23,24,172,173,187,200,682,925,936,979,1000,1103,1150,1324];
+        const keys={24:'right',172:'right',187:'use',682:'left',925:'right space',
+            936:'right',1103:'right space',1150:'right space',1324:'right'};
+        let timing=true,highlights=true,wet=false,saved=false,cameraDiff=0;
+        function readCaps(){
+            return inputCaps.filter(([, ,x,y])=>{
+                const rgb=screenContext.getImageData((27+x+5)*k,(622+y+8)*k,1,1).data;
+                return rgb[0]>195 && rgb[1]>180;
+            }).map(([id])=>id).sort().join(' ');
+        }
+        for(const n of frames){
+            sunspanFilm.draw(n,60);
+            timing &&= state.tick===n && Math.abs(state.time-n/60)<1e-8;
+            highlights &&= readCaps()===(keys[n]||'');
+            if(n===979)wet=state.splashAt===state.time && state.y>waterLevel;
+            if(n===1000)saved=state.falls===1 && state.x===lens.wheel && state.stairs===1;
+            if(![23,925,979,1000,1150].includes(n))continue;
+            const width=screenCanvas.width,height=screenCanvas.height;
+            const pixels=()=>screenContext.getImageData(0,0,width,height).data;
+            const film=pixels();render(state);const play=pixels();
+            for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+                if(x>=25*k && x<=126*k && y>=620*k && y<=699*k)continue;
+                const i=(y*width+x)*4;
+                for(let ch=0;ch<3;ch++)cameraDiff=Math.max(cameraDiff,Math.abs(film[i+ch]-play[i+ch]));
             }
-            return count;
         }
-        draw(.8);
-        const idleSpace=lit(152,656,45,17),idleW=lit(213,682,25,21);
-        draw(1.95);
-        const space=state.controls.space && state.controls.right && !state.controls.up;
-        const spaceLight=lit(152,656,45,17)-idleSpace;
-        draw(2.4);
-        const left=!state.grounded && state.controls.left && state.vx<0;
-        draw(3.14);
-        const w=state.controls.up && !state.controls.space && state.controls.left;
-        const wLight=lit(213,682,25,21)-idleW;
-        draw(3.65);
-        const right=!state.grounded && state.controls.right && state.vx>0;
-        draw(23.44);
-        const wet=state.splashAt>0 && state.y>waterLevel && state.falls===0;
-        draw(24.5);
-        const saved=state.falls===1 && state.x===lens.wheel && state.aligned && state.stairs===1;
-        sunspanFilm.draw((sunspanFilm.duration-1)*60,60);
-        const events=state.events.filter(e=>e.kind!=='step').map(e=>e.kind);
-        let drift=0;
-        for(const event of state.events){
-            drift=Math.max(drift,Math.abs(showcaseEdit.gameTime(showcaseEdit.filmTime(event.t))-event.t));
+        sunspanFilm.draw(sunspanFilm.duration*60-1,60);
+        const finish=state.finish,falls=state.falls;
+        const idle=freshLevel();
+        for(const [id] of inputCaps){
+            idle.controls[id]=true;render(idle,false,true);highlights &&= readCaps()===id;
+            idle.controls[id]=false;render(idle,false,true);highlights &&= readCaps()==='';
         }
-        return {space,w,left,right,wet,saved,events,spaceLight,wLight,drift,
-            assets:Object.values(bongoImages).every(im=>im.complete && im.naturalWidth>0)};
+        return {timing,highlights,wet,saved,cameraDiff,finish,falls};
     }""")
-    assert all(observed[k] for k in ("space","w","left","right","wet","saved","assets")), observed
-    assert min(observed["spaceLight"],observed["wLight"]) > 30 and observed["drift"] < 1e-7, observed
-    assert observed["events"].count("splash")==1 and observed["events"][-1]=="home", observed
-    print("Keyboard, airborne reversals, water, checkpoint and retimed events passed", observed)
+    assert all(observed[k] for k in ("timing","highlights","wet","saved")), observed
+    assert observed["cameraDiff"] <= 2 and observed["finish"] > 0 and observed["falls"] == 1, observed
+    print("Real-time playthrough, normal camera and six input caps passed", observed)
 
 
 def check_daylight(page):

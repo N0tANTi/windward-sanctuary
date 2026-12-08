@@ -11,14 +11,12 @@ from playwright.sync_api import sync_playwright
 
 from build import OUTPUT, build
 
-CAT_CREDIT = "Six-key adaptation of the BongoCat standard model, https://github.com/ayangweb/BongoCat"
-
 def keyboard_preview(ffmpeg, movie, dest):
-    # Clip the corner of the encoded film, retaining the two different jump keys.
-    filters = ("fps=18,crop=450:266:0:814,split[pixels][colors];"
+    # Show a few seconds of overlapping key presses during the final run-up.
+    filters = ("fps=18,crop=184:136:24:920,split[pixels][colors];"
                "[colors]palettegen=stats_mode=diff[palette];"
                "[pixels][palette]paletteuse=dither=bayer")
-    subprocess.run([ffmpeg, "-v", "error", "-y", "-ss", "1.35", "-t", "4",
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-ss", "16.4", "-t", "4",
                     "-i", str(movie), "-vf", filters, "-loop", "0", str(dest)], check=True)
 
 
@@ -45,7 +43,7 @@ def export(showcase=False):
         assert result["falls"] == int(showcase) and 0 < result["finish"] < duration - 1, result
         if showcase:
             actions = [e["kind"] for e in result["events"] if e["kind"] != "step"]
-            assert actions == ["jump","land","jump","land","ratchet","lock","turn","turn","align",
+            assert actions == ["ratchet","lock","turn","turn","align",
                                "jump","splash","return","jump","land","jump","land","home"], actions
         audio = temp / "mix.pcm"
         audio.write_bytes(base64.b64decode(page.evaluate("sunspanFilm.audio()")))
@@ -57,8 +55,6 @@ def export(showcase=False):
                    "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-threads", "8",
                    "-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709",
                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
-        if showcase:
-            command += ["-metadata", "comment="+CAT_CREDIT]
         command.append(str(movie))
         with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
             for i in range(count):
@@ -81,7 +77,7 @@ def export(showcase=False):
         assert sound["codec_name"] == "aac" and (sound["sample_rate"], sound["channels"]) == ("48000", 2)
         assert all(abs(float(stream["duration"]) - duration) < .001 for stream in metadata)
         subprocess.run([ffmpeg, "-v", "error", "-xerror", "-i", str(movie), "-f", "null", "-"], check=True)
-        subprocess.run([ffmpeg, "-v", "error", "-y", "-ss", "2.55" if showcase else "9.35", "-i", str(movie),
+        subprocess.run([ffmpeg, "-v", "error", "-y", "-ss", "7.9" if showcase else "9.35", "-i", str(movie),
                         "-frames:v", "1", "-vf", "scale=1280:720", "-q:v", "2", str(temp / preview)], check=True)
         if showcase:
             keyboard_preview(ffmpeg, movie, temp / "keyboard-preview.gif")
@@ -93,5 +89,5 @@ def export(showcase=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--showcase", action="store_true", help="Export the annotated input and recovery demonstration")
+    parser.add_argument("--showcase", action="store_true", help="Export the real-time playthrough with key highlights")
     export(parser.parse_args().showcase)

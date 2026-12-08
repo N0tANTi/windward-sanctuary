@@ -110,20 +110,11 @@ function filmTitles(s) {
     g.restore();
   }
 }
-function render(s,film=false,showcase=false,showKeys=false,speed=''){
+function render(s,titles=false,showKeys=false){
   g=screenContext;
   g.setTransform(screenCanvas.width/1280,0,0,screenCanvas.height/720,0,0);
   g.lineJoin='round';g.lineCap='round';
-  let shot=s;
-  if(showcase && s.splashAt>=0 && s.time-s.splashAt<1.35){
-    const pan=smooth((s.time-s.splashAt-.55)/.8);
-    shot={...s,camera:mixValue(s.splashCam,s.camera,pan)};
-  }
-  field(shot);rect(0,0,1280,720,grain);
-  if(showcase)frameShowcase(shot);
-  if(film) filmTitles(s);
-  if(showKeys){
-    const caption=showcase?showcaseBeat(s):'';
-    drawKeyboard(s,speed?caption+'  ·  '+speed:caption);
-  }
+  field(s);rect(0,0,1280,720,grain);
+  if(titles)filmTitles(s);
+  if(showKeys)drawKeyboard(s.controls);
 }

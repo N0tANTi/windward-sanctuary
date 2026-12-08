@@ -12,7 +12,7 @@ def check_showcase(page):
         const frames=[0,23,24,172,173,187,200,682,925,936,979,1000,1103,1150,1324];
         const keys={24:'right',172:'right',187:'use',682:'left',925:'right space',
             936:'right',1103:'right space',1150:'right space',1324:'right'};
-        let timing=true,highlights=true,wet=false,saved=false,cameraDiff=0;
+        let timing=true,highlights=true,wet=false,saved=false,cameraDiff=0,credits=true;
         function readCaps(){
             return inputCaps.filter(([, ,x,y])=>{
                 const rgb=screenContext.getImageData((27+x+5)*k,(622+y+8)*k,1,1).data;
@@ -29,6 +29,17 @@ def check_showcase(page):
             const width=screenCanvas.width,height=screenCanvas.height;
             const pixels=()=>screenContext.getImageData(0,0,width,height).data;
             const film=pixels();render(state);const play=pixels();
+            if(n===23 || n===979){
+                field(state);rect(0,0,1280,720,grain);
+                const bare=pixels(),changed=(y0,y1)=>{
+                    let count=0;
+                    for(let y=Math.ceil(y0*k);y<y1*k;y++)for(let x=Math.ceil(25*k);x<218*k;x++){
+                        const i=(y*width+x)*4;if(Math.abs(film[i]-bare[i])>20)count++;
+                    }
+                    return count;
+                };
+                credits &&= changed(18,44)>50 && (n===23?changed(48,119)>200:changed(48,119)===0);
+            }
             for(let y=0;y<height;y++)for(let x=0;x<width;x++){
                 if(x>=25*k && x<=126*k && y>=620*k && y<=699*k)continue;
                 const i=(y*width+x)*4;
@@ -39,14 +50,42 @@ def check_showcase(page):
         const finish=state.finish,falls=state.falls;
         const idle=freshLevel();
         for(const [id] of inputCaps){
-            idle.controls[id]=true;render(idle,false,true);highlights &&= readCaps()===id;
-            idle.controls[id]=false;render(idle,false,true);highlights &&= readCaps()==='';
+            idle.controls[id]=true;render(idle,true);highlights &&= readCaps()===id;
+            idle.controls[id]=false;render(idle,true);highlights &&= readCaps()==='';
         }
-        return {timing,highlights,wet,saved,cameraDiff,finish,falls};
+        return {timing,highlights,wet,saved,cameraDiff,credits,finish,falls};
     }""")
-    assert all(observed[k] for k in ("timing","highlights","wet","saved")), observed
+    assert all(observed[k] for k in ("timing","highlights","wet","saved","credits")), observed
     assert observed["cameraDiff"] <= 2 and observed["finish"] > 0 and observed["falls"] == 1, observed
     print("Real-time playthrough, normal camera and six input caps passed", observed)
+
+
+def check_clean_audio(page):
+    if page.evaluate("Boolean(referenceAudio)"):
+        return
+    result = page.evaluate("""async () => {
+        const sr=48000,ctx=new OfflineAudioContext(2,3*sr,sr);
+        const {bed}=await loadAudio(ctx),stage=soundstage(ctx,{bed});
+        stage.effect('step',.5);stage.effect('splash',1.5);
+        const dry=await ctx.startRendering();
+        function peak(a,b){
+            let max=0;
+            for(let ch=0;ch<2;ch++)for(const v of dry.getChannelData(ch).subarray(a*sr,b*sr)){
+                max=Math.max(max,Math.abs(v));
+            }
+            return max;
+        }
+        let seam=0;
+        for(let ch=0;ch<2;ch++){
+            const samples=bed.getChannelData(ch);
+            seam=Math.max(seam,Math.abs(samples[0]-samples[samples.length-1]));
+        }
+        return {idle:Math.max(peak(0,.5),peak(.75,1.5),peak(2.1,3)),
+                foot:peak(.5,.61),water:peak(1.5,1.8),seam};
+    }""")
+    assert result["idle"] < 1e-5 and .02 < result["foot"] < result["water"] < .96, result
+    assert result["seam"] < .01, result
+    print("Dry event silence, footfall, water and music loop boundary passed", result)
 
 
 def check_daylight(page):
@@ -163,9 +202,11 @@ def verify():
         page.keyboard.press("r")
         page.locator("#sound").click()
         wait("soundOn && liveContext.state==='running'")
-        assert page.evaluate("""!referenceAudio ||
-            ([32,36].some(seconds=>Math.abs(liveBuffers.bed.duration-seconds)<.002) &&
-             ['sole1','sole2','ratchet','lock','land','home'].every(k=>liveBuffers[k].duration>.07))""")
+        assert page.evaluate("""referenceAudio
+            ? ([32,36].some(seconds=>Math.abs(liveBuffers.bed.duration-seconds)<.002) &&
+               ['sole1','sole2','ratchet','lock','land','home'].every(k=>liveBuffers[k].duration>.07))
+            : (Object.keys(liveBuffers).length===1 && liveBuffers.bed.duration===scoreSeconds &&
+               liveBuffers.bed.numberOfChannels===2)""")
         page.locator("#sound").click()
         wait("!soundOn && liveContext.state==='suspended'")
         page.keyboard.press("e")
@@ -232,6 +273,7 @@ def verify():
         check_estuary(page)
         check_daylight(page)
         check_showcase(page)
+        check_clean_audio(page)
         assert not errors and not external, (errors, external)
         browser.close()
         print(f"Offline route and audio passed. Replay max delta {difference[0]}/255, "

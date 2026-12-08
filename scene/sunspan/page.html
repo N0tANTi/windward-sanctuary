@@ -9,11 +9,7 @@ html,body{margin:0;width:100%;height:100%;background:#292b39;color:#3b3a47}
 body{display:grid;place-items:center;font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif}
 main{position:relative;width:min(100vw,177.7778vh);aspect-ratio:16/9;overflow:hidden;background:#8da0df}
 canvas{display:block;width:100%;height:100%}
-.bar{position:absolute;left:3.4%;right:3.4%;top:4.4%;display:flex;align-items:center;justify-content:space-between;gap:10px}
-.mark{display:flex;align-items:center;gap:10px;color:#313950}
-.seal{position:relative;width:23px;height:23px;border:1px solid;border-radius:50%;display:grid;place-items:center}
-.seal::before{content:"";width:9px;height:9px;border:1px solid;transform:rotate(45deg)}
-.mark strong{font:600 clamp(15px,1.5vw,23px) SimSun,"Songti SC",serif;letter-spacing:.17em}
+.bar{position:absolute;right:3.4%;top:4.4%}
 nav{display:flex;gap:5px}
 button{border:1px solid #46415150;border-radius:3px;background:#fcf0d8d9;color:#373746;
 font:inherit;font-size:clamp(11px,1vw,15px);padding:.42em .72em;cursor:pointer}
@@ -24,10 +20,10 @@ font-size:clamp(11px,1.14vw,16px);text-align:center;line-height:1.45;letter-spac
 #touch{position:absolute;bottom:3.5%;left:3%;right:3%;display:flex;justify-content:space-between;pointer-events:none}
 #touch span{display:flex;gap:5px}#touch button{touch-action:none;pointer-events:auto;min-width:42px;min-height:38px}
 @media(pointer:fine){#touch{display:none}}@media(pointer:coarse){#help{bottom:15%}}
-@media(max-height:410px){.bar{top:2.5%}.seal{width:16px;height:16px}#touch button{min-height:30px}}
+@media(max-height:410px){.bar{top:2.5%}#touch button{min-height:30px}}
 </style>
 <main><canvas width="1920" height="1080" aria-label="巡日桥，横向沙漠天文台机关关卡"></canvas>
-<header class="bar"><div class="mark"><span class="seal" aria-hidden="true"></span><strong>巡日桥</strong></div>
+<header class="bar">
 <nav aria-label="试玩控制"><button id="demo">看演示</button><button id="sound" aria-pressed="false">开启声音</button>
 <button id="reset">重来</button></nav></header>
 <div id="help" role="status"></div>

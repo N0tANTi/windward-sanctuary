@@ -20,8 +20,8 @@ def keyboard_preview(ffmpeg, movie, dest):
                     "-i", str(movie), "-vf", filters, "-loop", "0", str(dest)], check=True)
 
 
-def export(showcase=False):
-    url = build().as_uri() + ("#showcase" if showcase else "#capture")
+def export(showcase=False, use_reference=False):
+    url = build(use_reference=use_reference).as_uri() + ("#showcase" if showcase else "#capture")
     name = "sunspan-showcase.mp4" if showcase else "sunspan.mp4"
     preview = "showcase-preview.jpg" if showcase else "preview.jpg"
     ffmpeg = shutil.which("ffmpeg")
@@ -77,7 +77,7 @@ def export(showcase=False):
         assert sound["codec_name"] == "aac" and (sound["sample_rate"], sound["channels"]) == ("48000", 2)
         assert all(abs(float(stream["duration"]) - duration) < .001 for stream in metadata)
         subprocess.run([ffmpeg, "-v", "error", "-xerror", "-i", str(movie), "-f", "null", "-"], check=True)
-        subprocess.run([ffmpeg, "-v", "error", "-y", "-ss", "7.9" if showcase else "9.35", "-i", str(movie),
+        subprocess.run([ffmpeg, "-v", "error", "-y", "-ss", "1.15" if showcase else "9.35", "-i", str(movie),
                         "-frames:v", "1", "-vf", "scale=1280:720", "-q:v", "2", str(temp / preview)], check=True)
         if showcase:
             keyboard_preview(ffmpeg, movie, temp / "keyboard-preview.gif")
@@ -90,4 +90,6 @@ def export(showcase=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--showcase", action="store_true", help="Export the real-time playthrough with key highlights")
-    export(parser.parse_args().showcase)
+    parser.add_argument("--reference-audio", action="store_true", help="Use the saved historical reference mix")
+    args = parser.parse_args()
+    export(args.showcase, args.reference_audio)

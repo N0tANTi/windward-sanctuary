@@ -17,20 +17,21 @@
 - [角色动作](../../scene/sunspan/motion.js)按实际位移推进步态，支撑脚保持世界坐标，摆动脚沿曲线回收、送膝、落下。腾空姿势取决于上升速度和到下一台阶的距离，触地后髋部下沉再回弹。肩、肘、手和轮柄使用同一转角，围巾和行囊有各自的滞后。
 - [盐湾](../../scene/sunspan/estuary.js)在绘制人物和机关后截取当前画面，翻转、压缩并分段扰动倒影。两层云以不同速度漂移，移动云影受石构轮廓遮挡。植被与旗布响应同一阵风。水鸟在机关启动后错时离岸，涟漪跟随升闸、升阶、踩台与坠水时刻。裤腿、袖口及外套下摆用贴合关节的色面塑形。试验重点是固定侧视中的剪影和动作反馈。
 - [天光](../../scene/sunspan/daylight.js)随镜头从起点的蓝紫、桥心的晴蓝过渡到塔前的杏金。云带横过左侧日盘时，光晕、扇闸、岩壁和水面碎光随遮挡程度变弱。背景行星保留在右侧。[巡桥员](../../scene/sunspan/courier.js)站定时抬高髋部，握轮时再屈膝。披肩在领口固定，后摆随跑速和下落速度翻起，腰包绕背带摆动。脚边的投影随姿势和太阳高度变化，每一级踏面分别裁切。
-- 盐湾版以 1080p 关卡片的 4.15–36.15 秒制作 32 秒循环底乐，成片使用其中的 4.15–29.15 秒。原片为成品混音，先衰减突出的瞬态，再按本关的脚步、落地和机关事件触发从该片截取的十个短声样。音乐循环在末秒与开头交叉淡化。上一动作版的底乐来自 1440p 沙漠片。
+- [原创配乐](../../scene/sunspan/score.js)由拨弦、柔和的低音与木管音色组成。80 BPM 的八小节正好覆盖 24 秒游玩，试玩中循环播放。渲染乐句时先奏一小节，使上一轮的余响自然跨过循环点。
+- [动作音效](../../scene/sunspan/sound.js)按脚掌触地、转轮、落锁、跃阶、落水和到站等游戏事件合成。脚步左右交替，落水包含入水低响、两侧水花与水滴。开闸、对光、落水和到站时短暂降低音乐，结束后恢复。试玩和导出共用同一个混音器。
 
 ## 本机重建和验收
 
-在项目根目录执行。首次制作本机参考音轨需要 NumPy 和 FFmpeg（含 libopus）。录制和测试另需桌面 Edge、Python Playwright，以及带 libx264、AAC 和同目录 ffprobe 的 FFmpeg。
+在项目根目录执行。制作独立试玩只需 Python 标准库。录制和测试另需桌面 Edge、Python Playwright，以及带 libx264、AAC 和同目录 ffprobe 的 FFmpeg。
 
 ```powershell
-python scene/sunspan/build.py --reference 'D:/download/XDown.app_wKxbcDKqZW2lziXj_1080p.mp4'
+python scene/sunspan/build.py
 python scene/sunspan/verify.py
 python scene/sunspan/film.py
 python scene/sunspan/film.py --showcase
 ```
 
-`build.py` 后续默认复用 `.local/sunspan-audio/reference.json`，把声音嵌入 HTML。在全新检出中不传参考片时，标准库打包器使用首版的程序合成配乐和音效。两种模式均可离线试玩。
+默认构建将乐谱与音效合成器嵌入 HTML，可以断网播放。重建旧盐湾混音时，给 `build.py` 或 `film.py` 加上 `--reference-audio`，使用本机缓存 `.local/sunspan-audio/reference.json`。如需重新生成缓存，运行 `python scene/sunspan/build.py --reference 'D:/download/XDown.app_wKxbcDKqZW2lziXj_1080p.mp4'`，需要 NumPy 和带 libopus 的 FFmpeg。旧版取该参考片的 4.15–36.15 秒作循环底乐，并截取十个声样。上一个 24 秒成片与试玩已保存在本机 `output/sunspan/archive/cad3018/`。
 
 `verify.py` 在断网 Edge 中用真实键盘事件走完整关，覆盖坠落复位、连续跃阶、到站、重置、声音和演示切换。它还检查支撑脚的世界位移、持轮时手与摇柄的距离、空中收放腿幅度及乱序重画。`film.py` 按游戏的 60 Hz 步进逐帧导出，完成解码验收后更新同名成片与预览。正式输出为本机 `output/sunspan/sunspan.html`、`sunspan.mp4` 和 `preview.jpg`。短片为 25 秒、1920×1080、60 fps、48 kHz 立体声 AAC。
 
@@ -38,7 +39,7 @@ python scene/sunspan/film.py --showcase
 
 `--showcase` 输出 24 秒的 `sunspan-showcase.mp4`、全景预览 `showcase-preview.jpg` 和供核对按键的四秒动图 `keyboard-preview.gif`。成片和试玩里的「看演示」使用同一组输入，在手动游玩的跟随镜头下全程原速播放。巡桥员开闸过桥，回一步站到镜轮边，分两次调镜。首次跃阶起跳过早，在 16.32 秒落水，16.67 秒回到镜轮。第二次助跑更靠近台阶边缘，连续两跳后在 22.07 秒抵达日塔。
 
-左下角只绘制键帽和键名。键色直接读取当前模拟帧的输入，方向键与空格可同时亮起。按键回放和绘制在 [showcase.js](../../scene/sunspan/showcase.js)。`verify.py` 检查六键按下和释放后的像素、成片与手动镜头的构图，以及落水、复位和终点时刻。早期 37 秒猫爪版的源码与许可保存在提交 `fedc51c`。
+左上角显示「阿提（ANTi）」署名，开场片名《巡日桥 / SUNSPAN》在第 2 至 2.8 秒淡出。左下角只绘制键帽和键名。键色直接读取当前模拟帧的输入，方向键与空格可同时亮起。按键回放和绘制在 [showcase.js](../../scene/sunspan/showcase.js)。`verify.py` 检查按键高亮、片名与水印、常规镜头、落水复位和通关，也单独检查配乐循环接点与动作间的音效静音。早期 37 秒猫爪版的源码与许可保存在提交 `fedc51c`。
 
 ## 场景对照
 

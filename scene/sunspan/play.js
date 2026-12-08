@@ -4,7 +4,7 @@ const capture=showcaseFilm || location.hash==='#capture',keys=new Set(),pressed=
 const ui={help:document.querySelector('#help'),demo:document.querySelector('#demo'),
   sound:document.querySelector('#sound'),reset:document.querySelector('#reset')};
 const gameKeys=new Set(['KeyA','KeyD','ArrowLeft','ArrowRight','Space','ArrowUp','KeyW','KeyS','KeyE']);
-let state=freshLevel(),automatic=false,lastStamp=0,carry=0,liveContext,liveStage,barNumber=-1;
+let state=freshLevel(),automatic=false,lastStamp=0,carry=0,liveContext,liveStage;
 let soundOn=false,fallNotice=-10,liveBuffers;
 function replaceLiveStage(){
   if(liveStage){
@@ -13,11 +13,10 @@ function replaceLiveStage(){
     setTimeout(()=>{old.stop?.();old.mix.disconnect();},100);
   }
   liveStage=soundstage(liveContext,liveBuffers);
-  liveStage.startBed?.(liveContext.currentTime+.018,state.time);
-  barNumber=-1;
+  liveStage.startBed(liveContext.currentTime+.018,state.time);
 }
 function start(overlook=false){
-  state=freshLevel();automatic=overlook;carry=0;fallNotice=-10;barNumber=-1;
+  state=freshLevel();automatic=overlook;carry=0;fallNotice=-10;
   document.querySelector('#touch').hidden=automatic;
   if(soundOn) replaceLiveStage();
   keys.clear();pressed.clear();ui.demo.textContent=automatic?'开始试玩':'看演示';feedback();drawLive();
@@ -67,7 +66,7 @@ ui.sound.onclick=async()=>{
   try{
     if(!liveContext) liveContext=new AudioContext();
     if(!soundOn){
-      await liveContext.resume();liveBuffers=await decodeReference(liveContext);
+      await liveContext.resume();liveBuffers=await loadAudio(liveContext);
       replaceLiveStage();soundOn=true;
     } else {soundOn=false;await liveContext.suspend();}
     ui.sound.setAttribute('aria-pressed',String(soundOn));ui.sound.textContent=soundOn?'静音':'开启声音';
@@ -80,15 +79,13 @@ function advanceLive() {
   if(soundOn){
     const clock=liveContext.currentTime+.018;
     for(const event of state.events)liveStage.effect(event.kind,clock);
-    const bar=Math.floor(state.time/3.08);
-    if(liveStage.bar && bar!==barNumber){liveStage.bar(bar,clock);barNumber=bar;}
   }
   state.events.length=0;
   if(state.falls>oldFalls)fallNotice=state.time;
 }
 const coarsePointer=matchMedia('(pointer:coarse)');
 function drawLive(){
-  render(state,false,automatic || !coarsePointer.matches);
+  render(state,automatic || !coarsePointer.matches);
 }
 function frame(stamp){
   if(lastStamp) carry+=Math.min(.1,(stamp-lastStamp)/1000);
@@ -105,12 +102,12 @@ if(capture) {
       const target=Math.round(frame*tickRate/fps);
       if(target<state.tick) state=freshLevel();
       while(state.tick<target) tickLevel(state,showcaseFilm?showcaseInput(state):replayInput(state));
-      render(state,!showcaseFilm,showcaseFilm);
+      render(state,showcaseFilm);
     },
     state:()=>({x:state.x,y:state.y,finish:state.finish,falls:state.falls,events:state.events}),
     audio:()=>filmSound(state.events,duration)
   };
-  render(state,!showcaseFilm,showcaseFilm);
+  render(state,showcaseFilm);
 } else {
   function resize() {
     const bounds=screenCanvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;

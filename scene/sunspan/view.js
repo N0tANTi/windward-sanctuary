@@ -102,19 +102,24 @@ function field(s) {
   grassInWind(frontGrasses,cam*1.18,s.time);
 }
 function filmTitles(s) {
-  const a=smooth(s.time/.45)*(1-smooth((s.time-1.65)/.72));
-  if(a>.001){
-    g.save();g.globalAlpha=a;g.textAlign='left';
-    g.fillStyle='#38455e';g.font='42px SimSun, "Songti SC", serif';g.fillText('巡 日 桥',78,94);
-    g.font='13px Georgia, serif';g.fillText('S   U   N   S   P   A   N',80,121);
-    g.restore();
+  g.save();g.textAlign='left';g.textBaseline='alphabetic';
+  g.shadowColor='#222840ab';g.shadowBlur=2;g.shadowOffsetY=.8;
+  g.fillStyle='#fff3d9';g.globalAlpha=.85;
+  g.font='600 15px "Microsoft YaHei", sans-serif';g.fillText('阿提（ANTi）',35,39);
+  const opacity=(.65+.35*smooth(s.time/.35))*(1-smooth((s.time-2)/.8));
+  if(opacity>.001){
+    g.globalAlpha=opacity;
+    g.font='bold 44px SimSun, "Songti SC", serif';g.fillText('巡 日 桥',32,92);
+    g.shadowBlur=0;g.shadowOffsetY=0;g.fillStyle='#334263';
+    g.font='bold 13px Georgia, serif';g.fillText('S  U  N  S  P  A  N',36,114);
   }
+  g.restore();
 }
-function render(s,titles=false,showKeys=false){
+function render(s,showKeys=false){
   g=screenContext;
   g.setTransform(screenCanvas.width/1280,0,0,screenCanvas.height/720,0,0);
   g.lineJoin='round';g.lineCap='round';
   field(s);rect(0,0,1280,720,grain);
-  if(titles)filmTitles(s);
+  filmTitles(s);
   if(showKeys)drawKeyboard(s.controls);
 }

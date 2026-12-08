@@ -1,80 +1,126 @@
-// The live and offline mixes schedule the same oscillators and field recording
-// substitute: filtered, seeded noise for wind and sand.
-function soundstage(ctx,buffers) {
-  if(buffers) return referenceStage(ctx,buffers);
-  const mix=ctx.createGain();mix.gain.value=2.9;mix.connect(ctx.destination);
-  const echo=ctx.createDelay();echo.delayTime.value=.29;
-  const tail=ctx.createGain();tail.gain.value=.17;echo.connect(tail);tail.connect(mix);
-  const noise=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate),data=noise.getChannelData(0),r=seed(653);
-  for(let i=0;i<data.length;i++) data[i]=r()*2-1;
-  function tone(t,note,dur,amp,shape='sine',attack=.012,pan=0,wet=true) {
-    const osc=ctx.createOscillator(),vol=ctx.createGain(),sp=ctx.createStereoPanner();
-    osc.type=shape;osc.frequency.value=440*2**((note-69)/12);
-    vol.gain.setValueAtTime(.00001,t);vol.gain.exponentialRampToValueAtTime(amp,t+attack);
-    vol.gain.exponentialRampToValueAtTime(.00001,t+dur);
-    sp.pan.value=pan;osc.connect(vol);vol.connect(sp);sp.connect(mix);if(wet)sp.connect(echo);
-    osc.start(t);osc.stop(t+dur+.01);
+// Dry event sounds have their own bus. No recordings are used by the clean mix.
+function courierFoley(ctx,output){
+  const noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),random=seed(653);
+  const samples=noise.getChannelData(0);
+  for(let n=0;n<samples.length;n++)samples[n]=random()*2-1;
+  let footfalls=0;
+  function envelope(node,t,attack,duration,amp,pan){
+    const gain=ctx.createGain(),sp=ctx.createStereoPanner();
+    gain.gain.setValueAtTime(.00001,t);
+    gain.gain.exponentialRampToValueAtTime(amp,t+attack);
+    gain.gain.exponentialRampToValueAtTime(amp*.18,t+attack+(duration-attack)*.42);
+    gain.gain.exponentialRampToValueAtTime(.00001,t+duration);
+    sp.pan.value=pan;node.connect(gain);gain.connect(sp);sp.connect(output);
   }
-  function rustle(t,dur,amp,f,pan,attack=.015) {
-    const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),vol=ctx.createGain(),sp=ctx.createStereoPanner();
-    source.buffer=noise;source.loop=true;filter.type='bandpass';filter.frequency.value=f;filter.Q.value=.75;
-    vol.gain.setValueAtTime(.00001,t);vol.gain.exponentialRampToValueAtTime(amp,t+attack);
-    vol.gain.exponentialRampToValueAtTime(.00001,t+dur);sp.pan.value=pan;
-    source.connect(filter);filter.connect(vol);vol.connect(sp);sp.connect(mix);
-    source.start(t,(t*.73)%3);source.stop(t+dur);
+  function knock(t,from,to,duration,amp,pan=0,type='sine'){
+    const osc=ctx.createOscillator();osc.type=type;
+    osc.frequency.setValueAtTime(from,t);osc.frequency.exponentialRampToValueAtTime(to,t+duration);
+    envelope(osc,t,.005,duration,amp,pan);osc.start(t);osc.stop(t+duration);
   }
-  function bell(t,note,pan,amp=.13) {
-    tone(t,note,1.8,amp,'sine',.011,pan);
-    tone(t,note+19,1.06,amp*.35,'sine',.008,pan);
-    tone(t,note+28,.34,amp*.16,'sine',.006,pan);
+  function brush(t,duration,amp,from,to,pan=0,attack=.009){
+    const src=ctx.createBufferSource(),bp=ctx.createBiquadFilter();
+    src.buffer=noise;src.loop=true;bp.type='bandpass';bp.Q.value=.76;
+    bp.frequency.setValueAtTime(from,t);bp.frequency.exponentialRampToValueAtTime(to,t+duration);
+    src.connect(bp);envelope(bp,t,attack,duration,amp,pan);
+    src.start(t,random()*.83);src.stop(t+duration);
   }
-  function bar(i,t) {
-    const progression=[[50,57,64],[46,53,62],[53,60,67],[48,55,62],[50,57,65],[46,53,60],[48,55,64],[50,57,62]];
-    const notes=progression[i%8],melody=[74,69,72,67,77,74,72,69][i%8];
-    notes.forEach((n,j)=>tone(t+j*.041,n,3.65,.045-j*.006,'sine',.63,j*.45-.45,false));
-    tone(t+.28,melody,1.64,.065,'triangle',.18,.19);
-    bell(t+1.4,notes[2]+12,-.31,.052);
-    if(i%2===0) bell(t+2.13,notes[1]+12,.37,.048);
-    rustle(t,4.2,.09,690+i%3*170,i%2?.52:-.52,.81);
+  function step(t,landing){
+    const side=(footfalls++%2?1:-1)*.12,pitch=.94+random()*.12;
+    knock(t,(landing?174:141)*pitch,74,landing?.17:.085,landing?.19:.105,side,'triangle');
+    brush(t+.011,landing?.16:.083,landing?.31:.18,1950*pitch,590,side);
+    brush(t+.041,landing?.12:.061,landing?.095:.065,3300,1250,side);
   }
-  function effect(kind,t) {
-    if(kind==='step' || kind==='land'){
-      rustle(t,kind==='land'?.15:.084,kind==='land'?.18:.087,kind==='land'?750:1300,-.12);
-    } else if(kind==='ratchet'){
-      rustle(t,2.55,.26,530,0,.27);
-      for(let i=0;i<13;i++)tone(t+i*.17,57-i%3,.075,.07,'triangle',.008,i%2?.18:-.18);
-    } else if(kind==='turn'){bell(t,65,-.16,.10);}
-    else if(kind==='lock'){tone(t,40,.46,.22,'triangle');bell(t+.08,69,.12,.085);}
-    else if(kind==='align' || kind==='home'){
-      const chord=kind==='home'?[62,69,74,78]:[64,69,76];
-      chord.forEach((n,i)=>bell(t+i*.16,n,i*.20-.28,.12));
-    } else if(kind==='jump') {rustle(t,.17,.09,1800,.18);}
-    else if(kind==='splash') {rustle(t,.43,.24,1590,0,.013);tone(t,42,.19,.09,'sine');}
-    else if(kind==='return') {tone(t,48,.48,.07,'sine');}
+  function gear(t,weight,pan){
+    knock(t,360,171,.072,.11*weight,pan,'triangle');
+    brush(t,.067,.34*weight,2900,940,pan,.003);
+    knock(t+.013,1120,1080,.064,.038*weight,pan);
   }
-  return {bar,effect,mix};
+  return (kind,t)=>{
+    switch(kind){
+      case 'step': step(t,false);break;
+      case 'land': step(t,true);break;
+      case 'jump':
+        brush(t,.13,.18,780,2600,-.08);
+        knock(t,155,100,.071,.082,-.06,'triangle');break;
+      case 'ratchet':
+        for(let j=0;j<12;j++){
+          const at=t+.04+j*.208+.018*Math.sin(j*1.8);
+          gear(at,.67+.21*Math.cos(j*1.1),-.10);
+          if(j%3===0)brush(at+.025,.31,.15,610,330,-.16,.038);
+        }
+        break;
+      case 'lock':
+        knock(t,176,59,.23,.24,0,'triangle');gear(t+.025,1,.06);break;
+      case 'turn':
+        brush(t,.25,.26,1040,520,.12,.026);gear(t+.08,.82,.12);gear(t+.215,.64,.12);break;
+      case 'align':
+        knock(t+.08,880,880,.57,.072,.18);
+        knock(t+.21,1320,1320,.68,.044,-.17);break;
+      case 'splash':
+        knock(t,136,43,.34,.16);
+        brush(t,.44,.42,1120,340,0,.014);
+        brush(t+.032,.34,.32,4800,1380,-.30,.026);
+        brush(t+.084,.32,.23,3200,950,.38,.034);
+        for(const [dt,hz,pan] of [[.18,780,-.4],[.24,1050,.3],[.32,690,.15]]){
+          knock(t+dt,hz,hz*1.47,.072,.044,pan);
+        }
+        break;
+      case 'return': knock(t,370,440,.24,.044);break;
+      case 'home':
+        for(const [i,hz] of [587.33,739.99,880].entries()){
+          knock(t+i*.18,hz,hz,.98-i*.06,.085-i*.014,i*.17-.16);
+          knock(t+i*.18,hz*2.01,hz*2,.37,.021);
+        }
+        break;
+    }
+  };
 }
-let decodedReference;
-function decodeReference(ctx){
-  if(!referenceAudio) return Promise.resolve(null);
+let decodedReference,composedBed;
+function loadAudio(ctx){
+  if(!referenceAudio){
+    return composedBed??=composeScore().then(bed=>({bed}));
+  }
   if(!decodedReference) decodedReference=Promise.all(Object.entries(referenceAudio).map(async ([key,base64])=>{
     const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
     return [key,await ctx.decodeAudioData(bytes.buffer)];
   })).then(entries=>Object.fromEntries(entries));
   return decodedReference;
 }
-function referenceStage(ctx,buffers) {
-  const mix=ctx.createGain();mix.gain.value=1;mix.connect(ctx.destination);
+function soundstage(ctx,buffers) {
+  const clean=!buffers.sole1;
+  const mix=ctx.createGain();mix.gain.value=clean?2.15:1;
+  if(clean){
+    // Protect against coincident impacts in live play, leaving quiet signals linear.
+    const ceiling=ctx.createWaveShaper();
+    ceiling.curve=Float32Array.from({length:2049},(_,i)=>{
+      const x=i/1024-1,a=Math.abs(x);
+      return a<=.78?x:Math.sign(x)*(.78+.16*Math.tanh((a-.78)/.16));
+    });
+    mix.connect(ceiling);ceiling.connect(ctx.destination);
+  }else mix.connect(ctx.destination);
+  const music=ctx.createGain();music.connect(mix);
+  const synth=clean?courierFoley(ctx,mix):null;
   let bed,footfalls=0;
   function startBed(t,position){
     bed=ctx.createBufferSource();bed.buffer=buffers.bed;
-    bed.loop=true;bed.loopStart=1;bed.loopEnd=buffers.bed.duration;
+    bed.loop=true;bed.loopStart=clean?0:1;bed.loopEnd=buffers.bed.duration;
     const fade=ctx.createGain();fade.gain.setValueAtTime(0,t);
     fade.gain.linearRampToValueAtTime(1,t+.22);
-    bed.connect(fade);fade.connect(mix);
-    bed.start(t,position<bed.loopEnd?position:1+(position-1)%(bed.loopEnd-1));
+    bed.connect(fade);fade.connect(music);
+    const loop=bed.loopEnd-bed.loopStart;
+    bed.start(t,position<bed.loopEnd?position:bed.loopStart+(position-bed.loopStart)%loop);
   }
   function effect(kind,t){
+    if(clean){
+      const hold={ratchet:1.94,lock:.16,align:.28,splash:.36,home:.46}[kind];
+      if(hold){
+        music.gain.cancelAndHoldAtTime(t);
+        music.gain.linearRampToValueAtTime(.73,t+.055);
+        music.gain.setValueAtTime(.73,t+hold);
+        music.gain.linearRampToValueAtTime(1,t+hold+.28);
+      }
+      synth(kind,t);return;
+    }
     if(kind==='splash'){
       // Quick, low impact followed by two lighter sprays, using grains
       // from the same local foley pack as the footsteps and mechanism.
@@ -104,9 +150,8 @@ function referenceStage(ctx,buffers) {
 }
 async function filmSound(events,duration) {
   const sr=48000,context=new OfflineAudioContext(2,Math.round(duration*sr),sr);
-  const stage=soundstage(context,await decodeReference(context));
-  if(stage.startBed) stage.startBed(0,0);
-  else for(let i=0;i*3.08<duration-1.5;i++) stage.bar(i,i*3.08);
+  const stage=soundstage(context,await loadAudio(context));
+  stage.startBed(0,0);
   for(const e of events) if(e.t<duration) stage.effect(e.kind,e.t);
   stage.mix.gain.setValueAtTime(stage.mix.gain.value,duration-1.25);
   stage.mix.gain.linearRampToValueAtTime(0,duration-.008);

@@ -183,6 +183,30 @@ const body = puff(
   0.014,
   2.55,
 );
+// The two halves touch inside the standing silhouette. Close their medial
+// surfaces so that each foot still has a sole and an inside face as it swings
+// past the other in profile.
+bake("insideFoot", 0, 0.011, (s, mat, opts) => {
+  const width = (y, z) => 0.003 + 0.027 * Math.max(0, Math.min(1, -body.sd(0, y, z) / 0.135));
+  return s.solid(
+    [0, 0, 0],
+    0.8,
+    (x, y, z) => Math.max(body.sd(x, y, z), y + 0.125, Math.abs(x) - width(y, z)),
+    (res, emit) => {
+      for (let y = -0.66; y < -0.123; y += res * 0.78) {
+        for (let z = -0.33; z < 0.33; z += res * 0.78) {
+          if (body.sd(0, y, z) < 0) {
+            const x = width(y, z);
+            emit(-x, y, z);
+            emit(x, y, z);
+          }
+        }
+      }
+    },
+    mat,
+    opts,
+  );
+});
 puff(
   "paw",
   [
@@ -244,7 +268,31 @@ puff(
   0.007,
   2.2,
 );
-bake("tail", 0, 0.011, (s, m, o) => s.ball([0, 0, 0], [0.145, 0.139, 0.138], m, o));
+puff(
+  "tail",
+  [
+    [-0.155, -0.048],
+    [-0.158, 0.018],
+    [-0.12, 0.08],
+    [-0.086, 0.098],
+    [-0.066, 0.141],
+    [-0.026, 0.127],
+    [0.025, 0.165],
+    [0.058, 0.127],
+    [0.104, 0.121],
+    [0.126, 0.079],
+    [0.16, 0.038],
+    [0.157, -0.031],
+    [0.123, -0.093],
+    [0.05, -0.127],
+    [-0.045, -0.131],
+    [-0.115, -0.106],
+  ],
+  0.145,
+  0,
+  0.01,
+  2.15,
+);
 // Fit a continuous crossbody strap around the same torso distance field.
 const strap = Array.from({ length: 73 }, (_, i) => {
   const a = (TAU * i) / 72,
@@ -268,6 +316,7 @@ fs.writeFileSync(
   read("viewer.html")
     .replace("/* MODEL */", () => JSON.stringify(parts))
     .replace("/* STAGE */", () => read("stage.js"))
+    .replace("/* GAIT */", () => read("gait.js"))
     .replace("/* PLAYER */", () => read("player.js")),
 );
 console.log(parts.map((p) => p.name + " " + p.count).join(", "));

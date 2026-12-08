@@ -37,27 +37,33 @@ function program(vert, frag) {
 const surface = program(
   `
 layout(location=0)in vec3 place;layout(location=1)in vec3 normal;layout(location=2)in float pigment;
-uniform mat4 model;uniform vec3 right,up,back;uniform vec2 screen;uniform float floorY,scale,spacing,kind,stepPhase;
-out vec3 local,nWorld,localRight,localUp;out float radius,lightRank;
+uniform mat4 model,leftFoot,rightFoot;uniform vec3 right,up,back;uniform vec2 screen,knees;
+uniform float floorY,scale,spacing,kind,elbow;
+out vec3 local,nWorld,localRight,localUp;out float radius,lightRank,viewDepth;
 void main(){
   vec3 posed=place;
-  if(kind==6.){
-    float lower=1.-smoothstep(-.60,-.12,place.y);
-    float foot=(smoothstep(-.078,.078,place.x)*2.-1.)*stepPhase;
-    posed.z+=foot*.168*lower;
-    posed.y+=max(foot,0.)*.094*lower;
-    posed.x+=.014*foot*lower;
-  }
+  if(kind==9.)posed.z+=elbow*pow(max(0.,.095-place.y),2.);
   vec3 wp=(model*vec4(posed,1.)).xyz;mat3 basis=mat3(model);
+  if(kind==6.||kind==10.||kind==11.){
+    float lower=1.-smoothstep(-.53,-.13,place.y);
+    float side=kind==6.?step(0.,place.x):step(10.5,kind);
+    mat4 foot=leftFoot*(1.-side)+rightFoot*side;
+    wp=mix(wp,(foot*vec4(place,1.)).xyz,lower);
+    // The knee leads the recovering foot. Its displacement is zero at the
+    // hip and sole, so this bend cannot drag the contact point.
+    wp+=(model*vec4(0.,.18,1.,0.)).xyz*mix(knees.x,knees.y,side)*4.*lower*(1.-lower);
+    basis=basis*(1.-lower)+mat3(foot)*lower;
+  }
   nWorld=normalize(transpose(inverse(basis))*normal);
   float sz=max(2.,spacing*2.30*scale);
   radius=sz*.5/scale;localRight=inverse(basis)*right;localUp=inverse(basis)*up;
   vec2 xy=vec2(2.*dot(wp,right)*scale/screen.x,1.-2.*floorY/screen.y+2.*dot(wp,up)*scale/screen.y);
   gl_Position=vec4(xy,-dot(wp,back)*.125,1.);
+  viewDepth=dot(wp,back)*.28+.45;
   gl_PointSize=sz;local=place;lightRank=pigment;
 }`,
   `
-in vec3 local,nWorld,localRight,localUp;in float radius,lightRank;
+in vec3 local,nWorld,localRight,localUp;in float radius,lightRank,viewDepth;
 uniform float kind,group,blink;uniform sampler2D label;
 layout(location=0)out vec4 color;layout(location=1)out vec4 tag;
 float oval(vec2 p,vec2 center,vec2 r){
@@ -116,11 +122,25 @@ void main(){
   }
   if(kind==4.)c=mix(vec3(.416,.566,.271),vec3(.634,.755,.335),smoothstep(-.46,.25,d));
   if(kind==5.)c=mix(vec3(.911,.529,.153),vec3(1.,.674,.179),smoothstep(-.5,.2,d));
+  if(kind==7.){
+    c=mix(vec3(.38,.56,.33),vec3(.63,.76,.42),smoothstep(-.48,.25,d));
+    float vein=stroke(q.xy,vec2(-.076,-.024),vec2(.076,.026),.0035);
+    c=mix(c,vec3(.81,.84,.54),vein*.85);
+  }
+  if(kind==8.&&q.z<-.06){
+    float curl=stroke(q.xy,vec2(-.071,.010),vec2(-.047,.033),.0028);
+    curl=max(curl,stroke(q.xy,vec2(-.047,.033),vec2(-.033,.020),.0028));
+    c=mix(c,vec3(.81,.73,.64),curl);
+  }
   c+=(lightRank-.9)*.010;
   float neckline=1.;
   if(kind==1.)neckline=1.-smoothstep(-.045,.035,q.x)*(1.-smoothstep(.29,.38,q.x))
                       *(1.-smoothstep(-.34,-.25,q.y))*smoothstep(.03,.12,q.z);
-  color=vec4(c,1);tag=vec4(group/255.,neckline,0.,1.);
+  if(kind==9.)neckline=1.-smoothstep(-.008,.135,q.y);
+  float partGroup=group;
+  if((kind==6.||kind==10.||kind==11.)&&q.y<-.25)
+    partGroup=kind==6.?(local.x>0.?14.:13.):(kind==10.?13.:14.);
+  color=vec4(c,1);tag=vec4(partGroup/255.,neckline,viewDepth,1.);
 }`,
 );
 const composite = program(
@@ -137,17 +157,22 @@ const vec2 directions[8]=vec2[8](vec2(1,0),vec2(.707,.707),vec2(0,1),vec2(-.707,
 float noise(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float mark(vec2 uv){return floor(texture(ids,uv).r*255.+.5);}
 void main(){
-  vec2 at=gl_FragCoord.xy,uv=at/screen;float id=mark(uv);vec4 fill=texture(paint,uv);
+  vec2 at=gl_FragCoord.xy,uv=at/screen;vec3 center=texture(ids,uv).rgb;
+  float id=floor(center.r*255.+.5);vec4 fill=texture(paint,uv);
   float outer=0.,inner=0.;
   float wobble=1.+.13*sin(at.x*.051+at.y*.037)+.09*sin(at.x*.089-at.y*.062);
   for(int i=0;i<8;i++){
     vec2 stepUV=directions[i]*thickness*wobble/screen;
-    vec2 neighbor=texture(ids,uv+stepUV).rg;
+    vec3 neighbor=texture(ids,uv+stepUV).rgb;
     float other=floor(neighbor.r*255.+.5);
     if(other!=id){
       if(other==0.||id==0.)outer+=1.;
+      else if((id==2.&&other>=13.)||(other==2.&&id>=13.))continue;
+      else if(id>=13.&&other>=13.)inner+=.84*smoothstep(.012,.042,abs(center.b-neighbor.b));
       else if(id==1.&&other==2.)inner+=texture(ids,uv).g;
       else if(id==2.&&other==1.)inner+=neighbor.g;
+      else if(id==9.&&other==2.)inner+=texture(ids,uv).g*.75;
+      else if(id==2.&&other==9.)inner+=neighbor.g*.75;
       else inner+=1.;
     }
   }
@@ -240,8 +265,8 @@ function resize() {
   allocated = true;
 }
 
-// Column-major matrices. Limbs rotate about the shoulder or hip before being
-// attached to the body. The star inherits the paw transform at every pose.
+// Column-major matrices. The hands rotate around the shoulders, while the
+// lower body blends into the independent world-space foot transforms.
 const I = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 function mul(a, b) {
   const c = new Array(16).fill(0);
@@ -270,7 +295,8 @@ let yaw = 0.035,
   pz = 0,
   heading = 0,
   stride = 0,
-  phase = 0,
+  speed = 0,
+  gait = newGait(),
   time = 0,
   waveAt = -10,
   allocated = false;
@@ -278,7 +304,8 @@ function reset() {
   yaw = 0.035;
   pitch = 0.095;
   zoom = 1;
-  px = pz = heading = phase = stride = 0;
+  px = pz = heading = speed = stride = 0;
+  gait = newGait();
   time = 0;
   waveAt = -10;
   keys.clear();
@@ -286,16 +313,23 @@ function reset() {
 function tick(dt) {
   const horizontal = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
   const vertical = (keys.has("s") ? 1 : 0) - (keys.has("w") ? 1 : 0);
-  const walk = Math.hypot(horizontal, vertical);
-  stride += (Math.min(1, walk) - stride) * (1 - Math.exp(-dt * 12));
-  if (walk) {
-    const a = yaw + Math.atan2(horizontal, vertical),
-      distance = 0.64 * dt;
-    px = clamp(px + distance * Math.sin(a), -5, 5);
-    pz = clamp(pz + distance * Math.cos(a), -5, 5);
-    heading += Math.atan2(Math.sin(a - heading), Math.cos(a - heading)) * (1 - Math.exp(-dt * 13));
-  }
-  phase += dt * 7.25 * stride;
+  if (dt <= 0) return;
+  const walking = horizontal !== 0 || vertical !== 0;
+  const target = walking ? yaw + Math.atan2(horizontal, vertical) : heading;
+  const turn = angleBetween(heading, target);
+  const rotation = clamp(turn * (1 - Math.exp(-dt * 10)), -3.75 * dt, 3.75 * dt);
+  heading += rotation;
+  const targetSpeed = walking ? 0.72 * Math.max(0, Math.cos(turn)) : 0;
+  speed += clamp(targetSpeed - speed, -3.8 * dt, 2.8 * dt);
+  const oldX = px,
+    oldZ = pz;
+  px = clamp(px + dt * speed * Math.sin(heading), -5, 5);
+  pz = clamp(pz + dt * speed * Math.cos(heading), -5, 5);
+  const vx = (px - oldX) / dt,
+    vz = (pz - oldZ) / dt;
+  const movement = Math.min(1, Math.hypot(vx, vz) / 0.72 + Math.abs(rotation / dt) * 0.11);
+  stride += (movement - stride) * (1 - Math.exp(-dt * 12));
+  updateGait(gait, dt, px, pz, heading, vx, vz, rotation / dt, angleBetween(heading, target));
   time += dt;
 }
 function render() {
@@ -336,42 +370,75 @@ function render() {
     gl.uniform1f(u.spacing, shape.res);
     gl.drawArrays(gl.POINTS, 0, shape.count);
   }
-  const walk = Math.sin(phase),
-    breath = Math.sin(time * 2.1),
-    bob = 0.006 * breath + 0.028 * stride * (1 - Math.cos(phase * 2)) * 0.5;
-  const base = Ry(heading),
-    torso = chain(base, T(0.014 * walk * stride, 0.671 + bob, 0), Rz(0.021 * walk * stride + 0.008 * breath));
-  gl.uniform1f(u.stepPhase, walk * stride);
+  const breath = Math.sin(time * 1.72),
+    still = smooth(gait.idleAge / 0.85);
+  // A brief look to one side, separated by a longer quiet pause.
+  const glancePhase = gait.idleAge % 11;
+  const glance = smooth((glancePhase - 2.4) / 0.9) * (1 - smooth((glancePhase - 4.2) / 1.1));
+  const weight = 0.051 * gait.weight + 0.015 * still * (0.5 + 0.5 * Math.sin(time * 0.68));
+  const bob = 0.048 * gait.rise - 0.014 * gait.impact + 0.006 * breath * (1 - 0.68 * stride);
+  const twist = 0.093 * gait.lead,
+    lean = 0.086 * stride;
+  const base = Ry(heading);
+  const torso = chain(base, T(weight, restHeight + bob, 0), Ry(twist), Rz(-weight * 0.67), Rx(lean));
+  const steps = [];
+  for (const [i, f] of gait.feet.entries()) {
+    const mat = chain(
+      T(f.x - px, f.lift + Math.abs(Math.sin(f.pitch)) * 0.07, f.z - pz),
+      Ry(f.yaw),
+      Rx(f.pitch),
+      T(-f.side * footSpacing, restHeight, -0.012),
+    );
+    gl.uniformMatrix4fv(i === 0 ? u.leftFoot : u.rightFoot, false, mat);
+    steps.push([f.x, f.z, f.lift]);
+  }
+  gl.uniform2f(u.knees, gait.feet[0].lift * 0.74, gait.feet[1].lift * 0.74);
   part("body", torso, 6, 2);
+  part("insideFoot", torso, 10, 2);
+  part("insideFoot", torso, 11, 2);
   part("strap", torso, 5, 5);
-  part("tail", chain(torso, T(0.035, -0.14, -0.303)), 0, 4);
+  part(
+    "tail",
+    chain(torso, T(0.041, -0.177 + gait.rise * 0.014, -0.303), Rz(-0.13 - gait.sway * 0.68), Rx(gait.sway * 0.26)),
+    8,
+    4,
+  );
   const head = chain(
-    torso,
-    T(0.006, 0.781, 0.024),
-    Rz(0.018 + 0.021 * Math.sin(time * 1.45) + 0.019 * walk * stride),
-    Ry(0.039 * Math.sin(time * 1.17)),
-    Rx(-0.018 * breath),
+    base,
+    T(0.006 + weight * 0.65, restHeight + 0.781 + bob * 0.69, 0.024 + 0.052 * stride),
+    Ry(0.021 * Math.sin(time * 0.82) + 0.185 * glance + twist * 0.21),
+    Rz(0.017 - weight * 0.36 + 0.038 * glance),
+    Rx(-0.009 * breath + 0.023 * stride - 0.051 * glance + 0.014 * gait.impact),
   );
   part("head", head, 1, 1);
-  const bag = chain(torso, T(-0.398, -0.158, 0.232), Rz(0.18 + 0.037 * stride * walk), Ry(-0.2));
+  // A two-leaf ribbon sits on the back of one ear, on the curved fur surface.
+  const knot = chain(head, T(0.292, 0.267, -0.333), Ry(-0.62), Rx(0.29), Rz(gait.sway * 0.24));
+  part("leaf", chain(knot, T(0.046, 0.091, -0.01), Rz(0.88 + gait.sway * 0.17), S(1.29, 0.85, 0.9)), 7, 10);
+  part("leaf", chain(knot, T(0.1, -0.017, -0.008), Rz(-0.4 - gait.sway * 0.22), S(1.21, 0.77, 0.9)), 7, 11);
+  part("tail", chain(knot, T(0, 0, -0.029), S(0.24, 0.22, 0.26)), 5, 12);
+  const bag = chain(torso, T(-0.398, -0.158, 0.232), Rz(0.18 + gait.sway * 0.62), Ry(-0.2), Rx(-gait.sway * 0.45));
   part("bag", bag, 3, 6);
-  part("leaf", chain(bag, T(-0.034, 0.135, -0.012), Rz(0.14)), 4, 7);
-  const steps = [];
+  part("leaf", chain(bag, T(-0.091, 0.129, -0.015), Rz(0.23), S(0.81, 0.82, 0.9)), 4, 7);
+  part("star", chain(bag, T(0.022, 0.165, -0.008), Rz(-0.23 - gait.sway * 0.22), S(0.79, 0.79, 0.79)), 2, 8);
+  const sinceWave = time - waveAt;
+  const greet = smooth(sinceWave / 0.34) * (1 - smooth((sinceWave - 1.1) / 0.46));
   for (const side of [-1, 1]) {
-    const swing = walk * side;
-    const foot = chain(base, T(side * 0.29, 0, swing * 0.168 * stride + 0.012));
-    steps.push([px + foot[12], pz + foot[14]]);
-    const wv = time - waveAt,
-      wave = wv >= 0 && wv < 1.55 ? Math.sin((Math.PI * wv) / 1.55) * Math.sin(wv * 17) * 0.2 : 0;
+    const salute = side > 0 ? greet : 0;
+    const swing = -side * gait.lead * (side < 0 ? 0.41 : 0.61);
+    const abduction =
+      0.177 +
+      0.035 * stride +
+      0.017 * Math.sin(time * 1.17) * still +
+      salute * (2.32 + 0.18 * Math.sin(sinceWave * 16));
     const arm = chain(
       torso,
-      T(side * 0.353, side > 0 ? 0.148 : 0.105, 0),
-      Rz(-side * ((side > 0 ? 0.69 : 0.59) + 0.035 * breath + (side > 0 ? wave : 0) + 0.042 * swing * stride)),
-      Rx(0.16 - 0.49 * swing * stride),
-      T(0, 0.261, 0),
+      T(side * 0.369, 0.263, side < 0 ? -0.02 : 0.018),
+      Rz(side * abduction),
+      Rx(-0.11 - swing * (1 - salute) - 0.1 * salute),
+      T(0, -0.208, 0),
     );
-    part("paw", chain(arm, S(1, 1.46, 1)), 0, 2);
-    if (side < 0) part("star", chain(arm, T(-0.012, 0.324, 0.067), Rz(-0.665 - 0.06 * breath)), 2, 8);
+    gl.uniform1f(u.elbow, 0.38 + 0.65 * Math.max(0, swing) + 0.33 * salute);
+    part("paw", chain(arm, S(0.93, 1.15, 0.96)), 9, 9);
   }
   gl.disable(gl.DEPTH_TEST);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);

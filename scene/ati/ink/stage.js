@@ -164,9 +164,9 @@ function drawStage(cam, t, steps) {
     c.fillRect(-1, -1, 2, 2);
     c.restore();
   }
-  for (const foot of steps) {
-    const [x, y] = project(...foot);
-    shadow(x, y, s * 0.22, s * 0.038, 0.22);
+  for (const [worldX, worldZ, lift] of steps) {
+    const [x, y] = project(worldX, worldZ);
+    shadow(x, y, s * (0.22 + lift * 0.25), s * (0.038 + lift * 0.08), 0.25 * Math.exp(-6 * lift));
   }
   shadow(w * 0.5 + s * 0.07, cam.base + s * 0.01, s * 0.57, s * 0.087, 0.28);
   // Pollen drifts in an arc away from the body; the face stays unobstructed.

@@ -49,6 +49,7 @@ function soundstage(ctx,buffers) {
       const chord=kind==='home'?[62,69,74,78]:[64,69,76];
       chord.forEach((n,i)=>bell(t+i*.16,n,i*.20-.28,.12));
     } else if(kind==='jump') {rustle(t,.17,.09,1800,.18);}
+    else if(kind==='splash') {rustle(t,.43,.24,1590,0,.013);tone(t,42,.19,.09,'sine');}
     else if(kind==='return') {tone(t,48,.48,.07,'sine');}
   }
   return {bar,effect,mix};
@@ -74,6 +75,22 @@ function referenceStage(ctx,buffers) {
     bed.start(t,position<bed.loopEnd?position:1+(position-1)%(bed.loopEnd-1));
   }
   function effect(kind,t){
+    if(kind==='splash'){
+      // Quick, low impact followed by two lighter sprays, using grains
+      // from the same local foley pack as the footsteps and mechanism.
+      for(const [sample,offset,duration,delay,rate,cutoff,gain] of [
+        ['land',0,.23,0,.74,1350,1.2],['ratchet',.52,.25,.025,1.26,3600,.95],
+        ['sole2',0,.12,.18,.87,2050,.64]]){
+        const grain=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),env=ctx.createGain();
+        grain.buffer=buffers[sample];grain.playbackRate.value=rate;filter.type='lowpass';
+        const at=t+delay,end=at+duration/rate;
+        filter.frequency.setValueAtTime(cutoff,at);filter.frequency.exponentialRampToValueAtTime(cutoff*.31,end);
+        env.gain.setValueAtTime(0,at);env.gain.linearRampToValueAtTime(gain,at+.009);
+        env.gain.exponentialRampToValueAtTime(.002,end);
+        grain.connect(filter);filter.connect(env);env.connect(mix);grain.start(at,offset,duration);
+      }
+      return;
+    }
     let key=kind,rate=1;
     if(kind==='step'){
       key=footfalls%2?'sole2':'sole1';

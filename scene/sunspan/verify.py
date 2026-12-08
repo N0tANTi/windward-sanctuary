@@ -4,6 +4,51 @@ from playwright.sync_api import sync_playwright
 from build import PLAYER
 
 
+def check_showcase(page):
+    page.goto(PLAYER.as_uri()+"#showcase")
+    page.reload()
+    observed = page.evaluate("""() => {
+        const draw=(t)=>sunspanFilm.draw(Math.round(showcaseEdit.filmTime(t)*60),60);
+        const k=screenCanvas.width/1280;
+        function lit(x,y,w,h){
+            const pixels=screenContext.getImageData(x*k,y*k,w*k,h*k).data;
+            let count=0;
+            for(let i=0;i<pixels.length;i+=4){
+                if(pixels[i+1]-pixels[i]>32 && pixels[i+2]-pixels[i]>28)count++;
+            }
+            return count;
+        }
+        draw(.8);
+        const idleSpace=lit(152,656,45,17),idleW=lit(213,682,25,21);
+        draw(1.95);
+        const space=state.controls.space && state.controls.right && !state.controls.up;
+        const spaceLight=lit(152,656,45,17)-idleSpace;
+        draw(2.4);
+        const left=!state.grounded && state.controls.left && state.vx<0;
+        draw(3.14);
+        const w=state.controls.up && !state.controls.space && state.controls.left;
+        const wLight=lit(213,682,25,21)-idleW;
+        draw(3.65);
+        const right=!state.grounded && state.controls.right && state.vx>0;
+        draw(23.44);
+        const wet=state.splashAt>0 && state.y>waterLevel && state.falls===0;
+        draw(24.5);
+        const saved=state.falls===1 && state.x===lens.wheel && state.aligned && state.stairs===1;
+        sunspanFilm.draw((sunspanFilm.duration-1)*60,60);
+        const events=state.events.filter(e=>e.kind!=='step').map(e=>e.kind);
+        let drift=0;
+        for(const event of state.events){
+            drift=Math.max(drift,Math.abs(showcaseEdit.gameTime(showcaseEdit.filmTime(event.t))-event.t));
+        }
+        return {space,w,left,right,wet,saved,events,spaceLight,wLight,drift,
+            assets:Object.values(bongoImages).every(im=>im.complete && im.naturalWidth>0)};
+    }""")
+    assert all(observed[k] for k in ("space","w","left","right","wet","saved","assets")), observed
+    assert min(observed["spaceLight"],observed["wLight"]) > 30 and observed["drift"] < 1e-7, observed
+    assert observed["events"].count("splash")==1 and observed["events"][-1]=="home", observed
+    print("Keyboard, airborne reversals, water, checkpoint and retimed events passed", observed)
+
+
 def check_daylight(page):
     result = page.evaluate("""() => {
         const s=freshLevel(), k=screenCanvas.width/1280;
@@ -109,6 +154,13 @@ def verify():
             page.keyboard.up("d")
             wait("state.vx===0")
 
+        page.keyboard.down("s")
+        wait("state.controls.down && state.grounded && state.vx===0")
+        page.keyboard.up("s")
+        page.keyboard.down("w")
+        wait("state.controls.up && !state.controls.space && !state.grounded")
+        page.keyboard.up("w")
+        page.keyboard.press("r")
         page.locator("#sound").click()
         wait("soundOn && liveContext.state==='running'")
         assert page.evaluate("""!referenceAudio ||
@@ -179,6 +231,7 @@ def verify():
         check_motion(page)
         check_estuary(page)
         check_daylight(page)
+        check_showcase(page)
         assert not errors and not external, (errors, external)
         browser.close()
         print(f"Offline route and audio passed. Replay max delta {difference[0]}/255, "

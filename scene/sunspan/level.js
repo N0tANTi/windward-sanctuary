@@ -12,8 +12,9 @@ function freshLevel() {
   return {x: 155, y: 500, vx: 0, vy: 0, dir: 1, grounded: true, grace: 5,
     gateOn: false, gateAt: -1, lift: 0, detent: 0, angle: 0, aligned: false, alignedAt: -1, stairs: 0,
     time: 0, tick: 0, checkpoint: 155, falls: 0, finish: -1,
-    lastUse: -2, impactAt: -1, impactX: 0, splashAt: -1, splashX: 0,
-    camera: 0, events: [], motion:freshMotion(155)};
+    lastUse: -2, impactAt: -1, impactX: 0, splashAt: -1, splashX: 0, splashCam: 0,
+    camera: 0, events: [], motion:freshMotion(155),
+    controls:{left:false,right:false,up:false,down:false,space:false,use:false,upAt:-2,spaceAt:-2,useAt:-2}};
 }
 function surfaces(s) {
   const spans = [[-150,gate.left,500],[gate.right,lens.left,500],[lens.right,3300,435]];
@@ -36,6 +37,14 @@ function emit(s, kind) { s.events.push({t:s.time, kind}); }
 function tickLevel(s, input) {
   const dt = 1/tickRate;
   s.time = ++s.tick/tickRate;
+  const c=s.controls;
+  c.left=input.left ?? input.axis<0;c.right=input.right ?? input.axis>0;
+  c.up=Boolean(input.up);c.down=Boolean(input.down);
+  c.space=input.space ?? Boolean(input.jump && !input.up);
+  c.use=Boolean(input.use || input.useHeld);
+  if(input.jump && c.up)c.upAt=s.time;
+  if(input.jump && c.space)c.spaceAt=s.time;
+  if(input.use)c.useAt=s.time;
   const use = station(s);
   if (input.use && use && s.time-s.lastUse > .36) {
     s.lastUse = s.time;
@@ -82,7 +91,7 @@ function tickLevel(s, input) {
     if(tread) {s.impactAt=s.time;s.impactX=(tread[0]+tread[1])/2;}
   }
   if(!s.grounded && oldY<=waterLevel && s.y>waterLevel){
-    s.splashAt=s.time;s.splashX=s.x;
+    s.splashAt=s.time;s.splashX=s.x;s.splashCam=s.camera;emit(s,'splash');
   }
   if (s.y>826) {
     s.x=s.checkpoint; s.y=500; s.vx=s.vy=0; s.grounded=true; s.falls++; emit(s,'return');

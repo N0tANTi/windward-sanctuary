@@ -157,18 +157,43 @@ function tideRing(x,y,age,k) {
   g.beginPath();g.ellipse(x,y,rx*.85,rx*.105,0,3.5,6);paint(null,'#eff1cc',1);
   g.restore();
 }
+const spray=(()=>{
+  const r=seed(895);
+  return Array.from({length:21},()=>({vx:(r()-.5)*161,vy:43+86*r(),delay:.035+r()*.09,
+    radius:.7+r()*1.25}));
+})();
 function splash(s) {
   if(s.splashAt<0)return;
   const age=s.time-s.splashAt,x=s.splashX-s.camera;
   tideRing(x,waterLevel+5,age,1.05);
   tideRing(x,waterLevel+5,age-.23,.72);
+  // Two sheets of brine lift away from the boots, curl and collapse back
+  // into the first spreading ring.
+  if(age<.53){
+    const rise=Math.sin(Math.PI*smooth(age/.53)),spread=7+age*54;
+    g.save();g.globalAlpha=(.65+.35*rise)*(1-smooth((age-.35)/.18));
+    for(const side of [-1,1]){
+      g.save();g.translate(x,waterLevel+4);g.scale(side,1);
+      const h=rise*(side>0?33:19);
+      g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(spread*.5,-2,spread*.89,-h*.73);
+      g.quadraticCurveTo(spread*1.2,-h*1.25,spread*1.55,-h*.87);
+      g.quadraticCurveTo(spread*1.16,-h*.84,spread*1.09,-h*.40);
+      g.quadraticCurveTo(spread*.96,1,spread*1.46,2);g.quadraticCurveTo(spread*.4,5,0,0);
+      paint('#dce8cb','#86b6b2',.85);
+      g.beginPath();g.moveTo(spread*.72,-h*.39);g.quadraticCurveTo(spread*1.16,-h*1.19,spread*1.49,-h*.86);
+      paint(null,'#fff3d3',1.9);g.restore();
+    }
+    g.restore();
+  }
   if(age>.72)return;
-  for(let i=0;i<13;i++){
-    const vx=(i-6)*9.4,vy=53+(i*37)%79;
-    const y=waterLevel+2-vy*age+112*age*age;
+  for(const drop of spray){
+    const flight=age-drop.delay;
+    if(flight<0)continue;
+    const y=waterLevel+1-drop.vy*flight+153*flight*flight;
     if(y>waterLevel+4)continue;
-    const amount=1-age/.72;
-    ellipse(x+vx*age,y,1.2*amount+.4,2.2*amount+.5,'#fff1cc','#b3c8b6',.5);
+    const radius=drop.radius*(1-.7*age/.72);
+    ellipse(x+drop.vx*(flight+.10),y,radius,radius*(1.15+.7*Math.abs(1-3*flight)),
+      '#fff1cc','#a9c7b8',.48);
   }
 }
 function saltShelf(x,y,k,t) {

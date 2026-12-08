@@ -1,8 +1,10 @@
 const filmSeconds=25;
-const capture=location.hash==='#capture',keys=new Set(),pressed=new Set();
+const showcaseFilm=location.hash==='#showcase';
+const showcaseEdit=showcaseFilm?makeShowcaseEdit():null;
+const capture=showcaseFilm || location.hash==='#capture',keys=new Set(),pressed=new Set();
 const ui={help:document.querySelector('#help'),demo:document.querySelector('#demo'),
   sound:document.querySelector('#sound'),reset:document.querySelector('#reset')};
-const gameKeys=new Set(['KeyA','KeyD','ArrowLeft','ArrowRight','Space','ArrowUp','KeyW','KeyE']);
+const gameKeys=new Set(['KeyA','KeyD','ArrowLeft','ArrowRight','Space','ArrowUp','KeyW','KeyS','KeyE']);
 let state=freshLevel(),automatic=false,lastStamp=0,carry=0,liveContext,liveStage,barNumber=-1;
 let soundOn=false,fallNotice=-10,liveBuffers;
 function replaceLiveStage(){
@@ -17,14 +19,15 @@ function replaceLiveStage(){
 }
 function start(overlook=false){
   state=freshLevel();automatic=overlook;carry=0;fallNotice=-10;barNumber=-1;
+  document.querySelector('#touch').hidden=automatic;
   if(soundOn) replaceLiveStage();
-  keys.clear();pressed.clear();ui.demo.textContent=automatic?'开始试玩':'看演示';feedback();render(state,automatic);
+  keys.clear();pressed.clear();ui.demo.textContent=automatic?'开始试玩':'看演示';feedback();drawLive();
 }
 function feedback() {
   let msg='';
-  if(automatic) msg=state.finish>=0?'已抵达日塔　·　开始试玩可自己走一遍':'自动通关中';
+  if(automatic) msg=state.finish>=0?'已抵达日塔　·　开始试玩可自己走一遍':'';
   else if(state.finish>=0) msg='已抵达日塔　·　巡日桥全线接通';
-  else if(state.time-fallNotice<2.2) msg='已回到最近的手轮';
+  else if(state.time-fallNotice<2.2) msg=state.gateOn?'已回到存档手轮':'已回到出发点';
   else if(station(state)==='gate') msg='E　转动手轮，升起日扇';
   else if(station(state)==='lens') msg='E　转动镜环，让光束照中对岸的金色圆盘';
   else if(state.gateOn && state.lift<1) msg='日扇正在升起';
@@ -38,8 +41,11 @@ function feedback() {
   ui.help.hidden=!msg;
 }
 function keyboardIntent(){
-  return {axis:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),
-    jump:pressed.has('Space')||pressed.has('KeyW')||pressed.has('ArrowUp'),use:pressed.has('KeyE')};
+  const left=keys.has('KeyA')||keys.has('ArrowLeft'),right=keys.has('KeyD')||keys.has('ArrowRight');
+  return {axis:Number(right)-Number(left),left,right,
+    jump:pressed.has('Space')||pressed.has('KeyW')||pressed.has('ArrowUp'),use:pressed.has('KeyE'),
+    up:keys.has('KeyW')||keys.has('ArrowUp')||pressed.has('KeyW')||pressed.has('ArrowUp'),
+    down:keys.has('KeyS')||pressed.has('KeyS'),space:keys.has('Space')||pressed.has('Space'),useHeld:keys.has('KeyE')};
 }
 function press(code) {if(!keys.has(code)) pressed.add(code);keys.add(code);}
 window.addEventListener('keydown',e=>{
@@ -70,7 +76,7 @@ ui.sound.onclick=async()=>{
 };
 function advanceLive() {
   const oldFalls=state.falls;
-  tickLevel(state,automatic?replayInput(state):keyboardIntent());
+  tickLevel(state,automatic?showcaseInput(state):keyboardIntent());
   pressed.clear();
   if(soundOn){
     const clock=liveContext.currentTime+.018;
@@ -81,26 +87,33 @@ function advanceLive() {
   state.events.length=0;
   if(state.falls>oldFalls)fallNotice=state.time;
 }
+const coarsePointer=matchMedia('(pointer:coarse)');
+function drawLive(){
+  render(state,automatic,automatic,automatic || !coarsePointer.matches);
+}
 function frame(stamp){
   if(lastStamp) carry+=Math.min(.1,(stamp-lastStamp)/1000);
   lastStamp=stamp;
   while(carry>=1/tickRate){advanceLive();carry-=1/tickRate;}
-  render(state,automatic);feedback();requestAnimationFrame(frame);
+  drawLive();feedback();requestAnimationFrame(frame);
 }
 if(capture) {
   for(const el of document.querySelectorAll('.bar,#help,#touch'))el.hidden=true;
   window.sunspanFilm={
-    duration:filmSeconds,
+    duration:showcaseEdit?.duration??filmSeconds,
     draw(frame,fps=30){
-      const target=Math.round(frame*tickRate/fps);
+      const time=frame/fps;
+      const target=Math.round((showcaseEdit?showcaseEdit.gameTime(time):time)*tickRate);
       if(target<state.tick) state=freshLevel();
-      while(state.tick<target) tickLevel(state,replayInput(state));
-      render(state,true);
+      while(state.tick<target) tickLevel(state,showcaseFilm?showcaseInput(state):replayInput(state));
+      const speed=showcaseEdit?.cuts.find(c=>state.time>=c.from && state.time<c.to)?.label;
+      render(state,true,showcaseFilm,showcaseFilm,speed);
     },
     state:()=>({x:state.x,y:state.y,finish:state.finish,falls:state.falls,events:state.events}),
-    audio:()=>filmSound(state.events,filmSeconds)
+    audio:()=>showcaseEdit?filmSound(state.events.map(e=>({...e,t:showcaseEdit.filmTime(e.t)})),showcaseEdit.duration):
+      filmSound(state.events,filmSeconds)
   };
-  render(state,true);
+  render(state,true,showcaseFilm,showcaseFilm);
 } else {
   function resize() {
     const bounds=screenCanvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;

@@ -4,6 +4,34 @@ from playwright.sync_api import sync_playwright
 from build import PLAYER
 
 
+def check_daylight(page):
+    result = page.evaluate("""() => {
+        const s=freshLevel(), k=screenCanvas.width/1280;
+        function sample(x,y) {
+            return Array.from(screenContext.getImageData(Math.round(k*x),Math.round(k*y),1,1).data).slice(0,3);
+        }
+        // Sample an empty patch above the clouds at three points on the route.
+        const sky=[0,820,1900].map(cam=>{
+            s.camera=cam;render(s);return sample(550,22);
+        });
+        s.camera=0;
+        function stoneAt(t){
+            s.time=t;render(s);return sample(483,511);
+        }
+        // One ground-shadow period later this patch has the same local shade,
+        // while the high cloud has cleared the solar disk.
+        const shaded=stoneAt(5.8),sunlit=stoneAt(5.8+1150/16);
+        const standing=courierPose(s).hipY;
+        s.motion.grip=1;
+        return {sky,shaded,sunlit,workingDrop:courierPose(s).hipY-standing};
+    }""")
+    cool, clear, late = result["sky"]
+    assert clear[1] > cool[1]+16 and late[0] > clear[0]+35, result
+    assert result["sunlit"][0] > result["shaded"][0]+5, result
+    assert 8 < result["workingDrop"] < 13, result
+    print("Daylight samples and standing-to-cranking hip travel", result)
+
+
 def check_estuary(page):
     measured = page.evaluate("""() => {
         const s=freshLevel(), k=screenCanvas.width/1280;
@@ -150,6 +178,7 @@ def verify():
         assert actions == ["ratchet", "lock", "turn", "turn", "align", "jump", "land", "jump", "land", "home"]
         check_motion(page)
         check_estuary(page)
+        check_daylight(page)
         assert not errors and not external, (errors, external)
         browser.close()
         print(f"Offline route and audio passed. Replay max delta {difference[0]}/255, "

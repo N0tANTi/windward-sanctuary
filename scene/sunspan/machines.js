@@ -17,7 +17,7 @@ function banner(x,y,h,t,scale=1){
     });
   });
 }
-function canopy(s) {
+function canopy(s,l) {
   const u=smooth(s.lift),cx=(gate.left+gate.right)/2,cy=494-164*u,r=172;
   // An alabaster fan with an engraved map of the local sky.
   local(cx,cy,1,()=>{
@@ -44,6 +44,10 @@ function canopy(s) {
       line([[Math.cos(a)*(r-13),Math.sin(a)*(r-13)],[Math.cos(a)*(r-(i%6===0?21:16)),Math.sin(a)*(r-(i%6===0?21:16))]],'#987e77',.65);
     }
     rngLines(-r,-r,2*r,r,730,rand,'#cfb39e');
+    const sunlit=g.createLinearGradient(-r,-r,75,4);
+    sunlit.addColorStop(0,'#fff0ae96');sunlit.addColorStop(.56,'#ffe2a420');
+    sunlit.addColorStop(1,'#685c8616');
+    g.globalAlpha=.30+.62*l.sun;rect(-r,-r,r*2,r,sunlit);
     g.restore();
     hatchArc(0,0,r-6,r,Math.PI,TAU,'#d39673',ink);
     path([[-r-3,0],[r+3,0],[r+1,5],[-r,5]],teal,ink);

@@ -16,6 +16,7 @@
 - JavaScript 与 Canvas 2D 绘制侧视场景。天空、远景、谷底、石构与近景分别画到离屏画布，镜头按各层距离平移。日扇、镜环、桥面、人物关节、布旗和飞行物实时绘制。画面全部由几何路径与种子纹理生成。
 - [角色动作](../../scene/sunspan/motion.js)按实际位移推进步态，支撑脚保持世界坐标，摆动脚沿曲线回收、送膝、落下。腾空姿势取决于上升速度和到下一台阶的距离，触地后髋部下沉再回弹。肩、肘、手和轮柄使用同一转角，围巾和行囊有各自的滞后。
 - [盐湾](../../scene/sunspan/estuary.js)在绘制人物和机关后截取当前画面，翻转、压缩并分段扰动倒影。两层云以不同速度漂移，移动云影受石构轮廓遮挡。植被与旗布响应同一阵风。水鸟在机关启动后错时离岸，涟漪跟随升闸、升阶、踩台与坠水时刻。裤腿、袖口及外套下摆用贴合关节的色面塑形。试验重点是固定侧视中的剪影和动作反馈。
+- [天光](../../scene/sunspan/daylight.js)随镜头从起点的蓝紫、桥心的晴蓝过渡到塔前的杏金。云带横过左侧日盘时，光晕、扇闸、岩壁和水面碎光随遮挡程度变弱。背景行星保留在右侧。[巡桥员](../../scene/sunspan/courier.js)站定时抬高髋部，握轮时再屈膝。披肩在领口固定，后摆随跑速和下落速度翻起，腰包绕背带摆动。脚边的投影随姿势和太阳高度变化，每一级踏面分别裁切。
 - 盐湾版以 1080p 关卡片的 4.15–36.15 秒制作 32 秒循环底乐，成片使用其中的 4.15–29.15 秒。原片为成品混音，先衰减突出的瞬态，再按本关的脚步、落地和机关事件触发从该片截取的十个短声样。音乐循环在末秒与开头交叉淡化。上一动作版的底乐来自 1440p 沙漠片。
 
 ## 本机重建和验收
@@ -34,8 +35,14 @@ python scene/sunspan/film.py
 
 ## 场景对照
 
-本机 `scene-comparison.mp4` 依次展示升闸、过桥与调镜。左栏为关卡参考，中栏为提交 `3107d84` 对应的动作版，右栏为盐湾版，声音来自右栏。对照长 9 秒，1920×404，60 fps。重建需要 Pillow、Windows 微软雅黑字体和两份本地视频。以下第二个路径是本轮渲染前保存的上一版成片。
+本机 `scene-comparison.mp4` 依次展示升闸、过桥与调镜。左栏为关卡参考，中栏为提交 `3107d84` 对应的动作版，右栏为盐湾版，声音来自右栏。对照长 9 秒，1920×404，60 fps。重建需要 Pillow、Windows 微软雅黑字体，以及参考片、动作版和盐湾版三份本地视频。
 
 ```powershell
-python scene/sunspan/compare_scene.py 'D:/download/XDown.app_wKxbcDKqZW2lziXj_1080p.mp4' '.local/sunspan-tide/previous-sunspan.mp4'
+python scene/sunspan/compare_scene.py 'D:/download/XDown.app_wKxbcDKqZW2lziXj_1080p.mp4' '.local/sunspan-tide/previous-sunspan.mp4' --current '.local/sunspan-light/saltbay-sunspan.mp4'
+```
+
+本机 `light-comparison.mp4` 并排显示盐湾版和天光版的同帧回放，含起点、转轮近景、桥面、跃阶近景和塔前。两栏的机位、裁切和速度一致。重建时传入保存的盐湾版，右栏默认使用当前成片。
+
+```powershell
+python scene/sunspan/compare_scene.py --light '.local/sunspan-light/saltbay-sunspan.mp4'
 ```

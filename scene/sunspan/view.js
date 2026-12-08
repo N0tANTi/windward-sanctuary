@@ -1,7 +1,8 @@
 const screenCanvas=document.querySelector('canvas');
 const screenContext=screenCanvas.getContext('2d',{alpha:false,willReadFrequently:location.hash==='#capture'});
-const skyLayer=makePlate(1610,720,sky);
+const moonLayer=makePlate(154,154,moon);
 const clouds=makePlate(1800,265,cloudBank);
+const amberClouds=makePlate(1800,265,()=>cloudBank(true));
 const wisps=makePlate(1800,231,highWisps);
 const farLayer=makePlate(1900,720,distant);
 const middleLayer=makePlate(2510,720,()=>{middle();farInlet();});
@@ -18,14 +19,31 @@ function paper(){
   ctx.putImageData(data,0,0);return screenContext.createPattern(c,'repeat');
 }
 const grain=paper();
-function shadow(s){
-  const floor=surfaces(s).filter(([a,b,y])=>s.x>=a && s.x<=b && y>=s.y-2)
-    .sort((a,b)=>a[2]-b[2])[0];
-  if(!floor)return;
-  const k=limit(1-(floor[2]-s.y)/215,.18,1),x=s.x,y=floor[2];
-  g.save();g.globalAlpha=.22*k;
-  path([[x-5,y],[x+7,y],[x+30*k+6,y-6],[x+35*k,y-10],[x+28*k,y-11],[x+19*k,y-7]],'#6a5d73');
-  g.restore();
+function shadow(s,p,l){
+  const shear=.36+.31*l.late,dy=.078,feet=[bootGeometry(s,0),bootGeometry(s,1)];
+  // Project onto each tread separately so the gap stays empty on takeoff.
+  for(const [a,b,y] of surfaces(s)){
+    const height=y-s.y;
+    if(height < -2 || height>170 || s.x+shear*(height+82)+32<a || s.x-36>b)continue;
+    g.save();g.beginPath();g.rect(a,y-20,b-a,21);g.clip();
+    for(const f of feet){
+      const sole=s.y+f.y;
+      if(Math.abs(sole-y)<2.7)
+        ellipse(s.x+f.x*s.dir-2*s.dir,y-.6,6.8,1.3,'#4d435653');
+    }
+    g.globalAlpha=(.17+.20*l.sun)*(1-.0032*height);
+    const project=([x,h])=>[s.x+x*s.dir+shear*(height-h),y-dy*(height-h)-.7];
+    const hip=project([p.hipX,p.hipY]),neck=project(bodyPoint(p,0,-55));
+    // Stroke a single path so overlapping limbs do not darken at the joints.
+    g.beginPath();
+    for(const f of feet){
+      const knee=hinge([p.hipX,p.hipY],f.ankle,19,18.7,1);
+      g.moveTo(...project([f.x,f.y]));g.lineTo(...project(knee));g.lineTo(...hip);
+    }
+    g.lineTo(...neck);g.lineTo(...project(bodyPoint(p,2,-66)));
+    g.strokeStyle='#5f5269';g.lineWidth=4.2;g.stroke();
+    g.restore();
+  }
 }
 function swifts(x,y,k,t) {
   for(let i=0;i<7;i++){
@@ -36,18 +54,24 @@ function swifts(x,y,k,t) {
   }
 }
 function field(s) {
-  const cam=s.camera;
-  showPlate(skyLayer,-cam*.078);
-  driftingPlate(clouds,cam*.105+s.time*2.8);
+  const cam=s.camera,l=daylight(s),p=courierPose(s);
+  drawSky(s,l,moonLayer);
+  const drift=cam*.105+s.time*2.8;
+  if(l.late<1) driftingPlate(clouds,drift);
+  if(l.late>0){
+    g.save();g.globalAlpha=l.late;driftingPlate(amberClouds,drift);g.restore();
+  }
   driftingPlate(wisps,cam*.065+s.time*1.1);
   showPlate(farLayer,-cam*.235);
+  ridgeHaze(l);
   airship(474-cam*.30+s.time*1.85,195,.49,s.time);
   showPlate(middleLayer,-cam*.45);
   inletRipples(cam,s.time);
   swifts(797-cam*.51-s.time*2,237,.80,s.time);
   swifts(1490-cam*.55-s.time*2.6,191,.68,s.time+1.2);
+  sunColumns(l);
   showPlate(stoneLayer,-cam);
-  cloudShade(stoneLayer,cam,s.time);
+  cloudShade(stoneLayer,cam,s.time,l);
   grassInWind(bankGrasses,cam,s.time);
   g.save();g.translate(-cam,0);
   // The arrival standard and the bridge pennant lean in the prevailing wind.
@@ -57,14 +81,14 @@ function field(s) {
   }
   shoreBirds(s);
   if(cam<gate.right+90){
-    canopy(s);
+    canopy(s,l);
     wheel(gate.wheel,498,1.01,wheelRotation(s,gate));
   }
   if(cam+1280>lens.wheel-530){
     optical(s);wheel(lens.wheel,498,1,wheelRotation(s,lens));
   }
   lantern(summit+45,435,s);
-  shadow(s);courier(s);
+  shadow(s,p,l);courier(s,p,l);
   // Fine windborne seeds travel across the plate at different depths.
   for(let i=0;i<32;i++){
     const x=(i*131.71+s.time*(9+i%6))%3330;
@@ -73,7 +97,7 @@ function field(s) {
     line([[x,y],[x+1.5,y-.6]],'#fff3d8',1.22);
   }
   g.restore();
-  estuary(s);
+  estuary(s,l);
   showPlate(frontLayer,-cam*1.18);
   grassInWind(frontGrasses,cam*1.18,s.time);
 }

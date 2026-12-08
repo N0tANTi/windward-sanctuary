@@ -10,7 +10,7 @@ AUDIO_PACK = SOURCE.parents[1] / ".local" / "sunspan-audio" / "reference.json"
 
 def build():
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    scripts = ("level", "motion", "atlas", "stonework", "machines", "courier", "estuary", "view", "sound", "play")
+    scripts = ("level", "motion", "atlas", "stonework", "machines", "courier", "estuary", "daylight", "view", "sound", "play")
     source = "\n".join((SOURCE / f"{name}.js").read_text(encoding="utf-8") for name in scripts)
     audio = AUDIO_PACK.read_text(encoding="ascii") if AUDIO_PACK.is_file() else "null"
     source = f"const referenceAudio = {audio};\n" + source

@@ -24,17 +24,24 @@ function grassInWind(plants,cam,t) {
 const shadeCanvas=document.createElement('canvas');
 shadeCanvas.width=480;shadeCanvas.height=216;
 const shadeContext=shadeCanvas.getContext('2d');
-function cloudShade(stone,cam,t) {
+function cloudShade(stone,cam,t,l) {
   // The shape of the cached stonework masks the moving penumbra; open arches
   // and the sky retain their own light. Work below display resolution here.
   const c=shadeContext,w=shadeCanvas.width,h=shadeCanvas.height;
   c.setTransform(w/1280,0,0,h/576,0,0);
   c.clearRect(0,0,1280,576);
+  const sunlight=c.createLinearGradient(l.x-150,210,l.x+790,520);
+  sunlight.addColorStop(0,'#ffdf9f');sunlight.addColorStop(.55,'#ffe0a9a0');
+  sunlight.addColorStop(1,'#e8b49c20');
+  c.globalAlpha=.06+l.sun*(.13+.15*l.late);
+  c.fillStyle=sunlight;c.fillRect(0,0,1280,576);
+  c.globalAlpha=(1-l.sun)*.13;c.fillStyle='#777ba0';c.fillRect(0,0,1280,576);
+  c.globalAlpha=1;
   const shift=((t*16+cam*.81)%1150+1150)%1150;
   for(let x=-shift-140;x<1500;x+=1150) {
     c.save();c.translate(x,382);c.transform(1,-.18,.38,1,0,0);c.scale(1,.57);
     const wash=c.createRadialGradient(0,0,26,0,0,360);
-    wash.addColorStop(0,'#594d7837');wash.addColorStop(.48,'#6750792c');
+    wash.addColorStop(0,'#594d7849');wash.addColorStop(.48,'#67507933');
     wash.addColorStop(1,'#78608a00');c.fillStyle=wash;c.fillRect(-360,-360,720,720);
     c.restore();
   }
@@ -188,7 +195,26 @@ function saltShelf(x,y,k,t) {
     }
   });
 }
-function estuary(s) {
+const sunFlecks=(()=>{
+  const random=seed(2109);
+  return Array.from({length:147},()=>({depth:random(),side:random()+random()-1,
+    phase:random()*TAU,rate:.95+random()*1.15,length:2+random()*11}));
+})();
+function reflectedSun(l,t) {
+  const imageY=waterLevel+(waterLevel-l.y)*mirrorDepth;
+  g.save();
+  for(const f of sunFlecks){
+    const y=imageY-32+f.depth*48,phase=t*f.rate+f.phase;
+    if(y>722)continue;
+    const x=l.x+f.side*(31+145*f.depth)+Math.sin(phase*.71)*6;
+    const crest=.5+.5*Math.cos(phase);
+    g.globalAlpha=(.12+.60*l.sun)*crest*(1-.62*Math.abs(f.side));
+    const len=f.length*(.4+f.depth)*(.6+crest);
+    line([[x-len,y],[x,y-.5],[x+len,y]],'#fff2bd',.8+f.depth);
+  }
+  g.restore();
+}
+function estuary(s,l) {
   const t=s.time,cam=s.camera;
   // Copy only the dry scene. A flipped snapshot prevents read-after-write
   // feedback and keeps the player's reflection in sync with a manual jump.
@@ -200,7 +226,9 @@ function estuary(s) {
   for(let x=-8;x<=1288;x+=8) bank.push([x,shoreY(x+cam,t)]);
   g.save();path([...bank,[1288,724],[-8,724]]);g.clip();
   const water=g.createLinearGradient(0,537,0,720);
-  water.addColorStop(0,'#bbd2bc');water.addColorStop(.46,'#8bc6ba');water.addColorStop(1,'#79b5b2');
+  water.addColorStop(0,skyColor(0xb1c9c6,0xbfd9c0,0xeacba9,l));
+  water.addColorStop(.46,skyColor(0x8db9bf,0x82c5bd,0xbab7ad,l));
+  water.addColorStop(1,skyColor(0x799fb7,0x73b6bd,0x9697b3,l));
   rect(0,535,1280,190,water);
   const stretch=reflection.height/525;
   for(let y=552;y<720;){
@@ -235,6 +263,7 @@ function estuary(s) {
       fleck.bright?'#fcf0cd':'#5f9f9d',.75+d*.9);
   }
   g.globalAlpha=1;
+  reflectedSun(l,t);
   for(const [x,y,k] of [[85,646,.69],[392,701,1.2],[855,570,.39],[1042,672,1.05],
     [1476,628,.75],[1840,695,1.3],[2170,585,.45],[2524,651,.92],[2966,697,1.13]]){
     if(x-cam>-115 && x-cam<1395) saltShelf(x-cam,y,k,t);

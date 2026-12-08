@@ -114,7 +114,10 @@ function animateMotion(s,dx,impactSpeed) {
       for(const [i,f] of m.feet.entries()){
         const u=(m.phase+i*.5)%1;
         if(u>=supportPart){swingFoot(f,s,u,s.dir);continue;}
-        if(f.mode==='swing' && !m.airborne) emit(s,'step');
+        if(f.mode==='swing' && !m.airborne){
+          emit(s,'step',surfaceAt(f.x));
+          if(Math.abs(s.vx)>110) addPuff(s,'step',f.x,s.y);
+        }
         f.mode='support';f.y=0;
         const support=u/supportPart;
         f.roll=-.29*(1-smooth(support/.27))+.75*smooth((support-.51)/.49);

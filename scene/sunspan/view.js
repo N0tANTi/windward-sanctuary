@@ -1,5 +1,5 @@
 const screenCanvas=document.querySelector('canvas');
-const screenContext=screenCanvas.getContext('2d',{alpha:false,willReadFrequently:location.hash==='#capture'});
+const screenContext=screenCanvas.getContext('2d',{alpha:false,willReadFrequently:location.hash==='#capture'||location.hash==='#showcase'});
 const moonLayer=makePlate(154,154,moon);
 const clouds=makePlate(1800,265,cloudBank);
 const amberClouds=makePlate(1800,265,()=>cloudBank(true));
@@ -53,6 +53,41 @@ function swifts(x,y,k,t) {
     line([[a-4*k,b-flap*k],[a-2*k,b-.6*k],[a,b+.7*k],[a+1*k,b-.3*k],[a+4*k,b+(-1-flap)*k]],'#82788c',.88);
   }
 }
+function drawPuffs(s) {
+  for(const p of s.puffs){
+    const age=s.time-p.t, maxAge=p.kind==='step'?.34:.52;
+    if(age<0 || age>maxAge) continue;
+    const u=age/maxAge, count=p.kind==='land'?5:p.kind==='jump'?4:2;
+    for(let i=0;i<count;i++){
+      const spread=p.kind==='land'?(i-(count-1)/2)*13:(p.kind==='jump'?(i-1.5)*9:-p.dir*(4+i*7));
+      const px=p.x+spread*(.35+.85*u)-p.dir*u*(p.kind==='step'?10:4);
+      const py=p.y-2-(p.kind==='land'?10:7)*Math.sin(Math.PI*Math.min(1,u*1.15))-(i%2)*3*u;
+      const r=(p.kind==='land'?5.2:p.kind==='jump'?4.2:3.0)*(.45+.75*u)*(1-u*.35);
+      g.save();g.globalAlpha=(1-u)**1.4*(p.kind==='step'?.32:.52);
+      ellipse(px,py,r*1.35,r*.78,'#f7e2c2');
+      g.restore();
+    }
+  }
+}
+function drawRespawn(s) {
+  const age=s.time-s.returnAt;
+  if(age<0 || age>.58) return;
+  const u=age/.58, fade=(1-u)**1.4, x=s.returnX, y=500;
+  g.save();
+  const glow=g.createRadialGradient(x,y-36,4,x,y-36,56+u*28);
+  glow.addColorStop(0,'#fff8d6d8');glow.addColorStop(.45,'#ffe6a566');glow.addColorStop(1,'#ffe6a500');
+  g.globalAlpha=fade*.85;ellipse(x,y-36,84,84,glow);
+  g.globalAlpha=fade*.72;
+  ellipse(x,y-36,14+u*36,28+u*32,null,'#fff2c2',1.6*(1-u*.5));
+  for(let i=0;i<10;i++){
+    const ang=i*TAU/10+u*1.4;
+    const dist=(1-u*.65)*(16+(i%3)*9);
+    const mx=x+Math.cos(ang)*dist, my=y-36+Math.sin(ang)*dist*1.4-u*22;
+    g.globalAlpha=fade*.9;
+    ellipse(mx,my,1.7,1.7,'#fff9d6');
+  }
+  g.restore();
+}
 function field(s) {
   const cam=s.camera,l=daylight(s),p=courierPose(s);
   drawSky(s,l,moonLayer);
@@ -80,15 +115,17 @@ function field(s) {
     ellipse(x-4*k,y-12*k,1.9,2.6,gold,ink);banner(x,y,h,s.time,k);
   }
   shoreBirds(s);
+  const nearGate=!s.gateOn?smooth(1-Math.abs(s.x-gate.wheel)/145):0;
+  const nearLens=!s.aligned?smooth(1-Math.abs(s.x-lens.wheel)/145):0;
   if(cam<gate.right+90){
     canopy(s,l);
-    wheel(gate.wheel,498,1.01,wheelRotation(s,gate));
+    wheel(gate.wheel,498,1.01,wheelRotation(s,gate),nearGate,s.time);
   }
   if(cam+1280>lens.wheel-530){
-    optical(s);wheel(lens.wheel,498,1,wheelRotation(s,lens));
+    optical(s);wheel(lens.wheel,498,1,wheelRotation(s,lens),nearLens,s.time);
   }
   lantern(summit+45,435,s);
-  shadow(s,p,l);courier(s,p,l);
+  shadow(s,p,l);drawPuffs(s);courier(s,p,l);drawRespawn(s);
   // Fine windborne seeds travel across the plate at different depths.
   for(let i=0;i<32;i++){
     const x=(i*131.71+s.time*(9+i%6))%3330;
@@ -100,17 +137,24 @@ function field(s) {
   estuary(s,l);
   showPlate(frontLayer,-cam*1.18);
   grassInWind(frontGrasses,cam*1.18,s.time);
+  if(s.finish>=0){
+    const warm=smooth((s.time-s.finish)/1.35);
+    const bx=summit+45-cam, by=337;
+    const wash=g.createRadialGradient(bx,by,20,bx,by,780);
+    wash.addColorStop(0,'#fff3c442');wash.addColorStop(.5,'#ffdfa21c');wash.addColorStop(1,'#ffdfa200');
+    g.save();g.globalAlpha=warm;rect(0,0,1280,720,wash);g.restore();
+  }
 }
 function filmTitles(s) {
   g.save();g.textAlign='left';g.textBaseline='alphabetic';
   g.shadowColor='#222840ab';g.shadowBlur=2;g.shadowOffsetY=.8;
-  g.fillStyle='#fff3d9';g.globalAlpha=.85;
+  g.fillStyle='#fff3d9';g.globalAlpha=.88;
   g.font='600 15px "Microsoft YaHei", sans-serif';g.fillText('阿提（ANTi）',35,39);
   const opacity=(.65+.35*smooth(s.time/.35))*(1-smooth((s.time-2)/.8));
   if(opacity>.001){
     g.globalAlpha=opacity;
     g.font='bold 44px SimSun, "Songti SC", serif';g.fillText('巡 日 桥',32,92);
-    g.shadowBlur=0;g.shadowOffsetY=0;g.fillStyle='#334263';
+    g.shadowColor='#2b2f4ab8';g.shadowBlur=3;g.shadowOffsetY=1;g.fillStyle='#f8e8c8';
     g.font='bold 13px Georgia, serif';g.fillText('S  U  N  S  P  A  N',36,114);
   }
   g.restore();

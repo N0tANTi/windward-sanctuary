@@ -86,65 +86,176 @@ function loadAudio(ctx){
   })).then(entries=>Object.fromEntries(entries));
   return decodedReference;
 }
+function canyonReverb(ctx) {
+  const len = Math.round(ctx.sampleRate * 1.15), buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  const rand = seed(917);
+  for (let ch = 0; ch < 2; ch++) {
+    const out = buf.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const u = i / len;
+      const env = Math.pow(1 - u, 2.7) * Math.min(1, i / (ctx.sampleRate * .014));
+      lp = lp * .68 + (rand() * 2 - 1) * .32;
+      out[i] = lp * env;
+    }
+  }
+  const conv = ctx.createConvolver();
+  conv.buffer = buf;
+  return conv;
+}
 function soundstage(ctx,buffers) {
   const clean=!buffers.sole1;
-  const mix=ctx.createGain();mix.gain.value=clean?2.15:1;
-  if(clean){
-    // Protect against coincident impacts in live play, leaving quiet signals linear.
-    const ceiling=ctx.createWaveShaper();
-    ceiling.curve=Float32Array.from({length:2049},(_,i)=>{
-      const x=i/1024-1,a=Math.abs(x);
-      return a<=.78?x:Math.sign(x)*(.78+.16*Math.tanh((a-.78)/.16));
-    });
-    mix.connect(ceiling);ceiling.connect(ctx.destination);
-  }else mix.connect(ctx.destination);
+  const mix=ctx.createGain();mix.gain.value=clean?2.15:1.08;
+  // Soft ceiling protects against coincident impacts while leaving normal signals linear.
+  const ceiling=ctx.createWaveShaper();
+  ceiling.curve=Float32Array.from({length:2049},(_,i)=>{
+    const x=i/1024-1,a=Math.abs(x);
+    return a<=.82?x:Math.sign(x)*(.82+.14*Math.tanh((a-.82)/.14));
+  });
+  mix.connect(ceiling);ceiling.connect(ctx.destination);
   const music=ctx.createGain();music.connect(mix);
+  const sfxBus=ctx.createGain();sfxBus.connect(mix);
+  if(!clean){
+    const wet=ctx.createGain();wet.gain.value=.21;
+    const rev=canyonReverb(ctx);
+    sfxBus.connect(rev);rev.connect(wet);wet.connect(mix);
+  }
   const synth=clean?courierFoley(ctx,mix):null;
   let bed,footfalls=0;
   function startBed(t,position){
     bed=ctx.createBufferSource();bed.buffer=buffers.bed;
     bed.loop=true;bed.loopStart=clean?0:1;bed.loopEnd=buffers.bed.duration;
     const fade=ctx.createGain();fade.gain.setValueAtTime(0,t);
-    fade.gain.linearRampToValueAtTime(1,t+.22);
+    fade.gain.linearRampToValueAtTime(1,t+.28);
     bed.connect(fade);fade.connect(music);
     const loop=bed.loopEnd-bed.loopStart;
     bed.start(t,position<bed.loopEnd?position:bed.loopStart+(position-bed.loopStart)%loop);
   }
-  function effect(kind,t){
+  function duckMusic(t,level,hold,release=.34){
+    music.gain.cancelAndHoldAtTime(t);
+    music.gain.linearRampToValueAtTime(level,t+.055);
+    music.gain.setValueAtTime(level,t+hold);
+    music.gain.linearRampToValueAtTime(1,t+hold+release);
+  }
+  function playSample(key,t,gainVal=1,rate=1,pan=0,lpHz=0){
+    if(!buffers[key]) return;
+    const voice=ctx.createBufferSource(),gNode=ctx.createGain(),sp=ctx.createStereoPanner();
+    voice.buffer=buffers[key];voice.playbackRate.value=rate;
+    gNode.gain.value=gainVal;sp.pan.value=pan;
+    if(lpHz>0){
+      const flt=ctx.createBiquadFilter();flt.type='lowpass';flt.frequency.value=lpHz;flt.Q.value=.65;
+      voice.connect(flt);flt.connect(gNode);
+    } else {
+      voice.connect(gNode);
+    }
+    gNode.connect(sp);sp.connect(sfxBus);
+    voice.start(t);
+  }
+  function surfaceBody(surface,t,pan,landing){
+    const scale=landing?1.45:1;
+    if(surface==='bridge'){
+      // Subtle hollow timber-and-bronze bridge deck thump & cavity resonance
+      const osc=ctx.createOscillator(),og=ctx.createGain(),sp=ctx.createStereoPanner();
+      osc.type='triangle';
+      osc.frequency.setValueAtTime(landing?142:168,t);
+      osc.frequency.exponentialRampToValueAtTime(landing?78:96,t+(landing?.11:.072));
+      og.gain.setValueAtTime(.0001,t);
+      og.gain.linearRampToValueAtTime(.034*scale,t+.006);
+      og.gain.exponentialRampToValueAtTime(.0001,t+(landing?.115:.078));
+      sp.pan.value=pan;osc.connect(og);og.connect(sp);sp.connect(sfxBus);
+      osc.start(t);osc.stop(t+(landing?.12:.082));
+      const res=ctx.createOscillator(),rg=ctx.createGain();
+      res.type='sine';res.frequency.setValueAtTime(310,t);res.frequency.exponentialRampToValueAtTime(245,t+.065);
+      rg.gain.setValueAtTime(.0001,t);rg.gain.linearRampToValueAtTime(.014*scale,t+.005);
+      rg.gain.exponentialRampToValueAtTime(.0001,t+.068);
+      res.connect(rg);rg.connect(sp);res.start(t);res.stop(t+.072);
+    } else if(surface==='slab'){
+      // Crisp carved-stone & delicate brass-rim resonance on elevated stepping stones
+      for(const [hz,amp,dur] of [[784,.014*scale,landing?.17:.095],[1175,.009*scale,landing?.14:.075]]){
+        const osc=ctx.createOscillator(),og=ctx.createGain(),sp=ctx.createStereoPanner();
+        osc.type='sine';osc.frequency.setValueAtTime(hz,t);
+        og.gain.setValueAtTime(.0001,t);og.gain.linearRampToValueAtTime(amp,t+.004);
+        og.gain.exponentialRampToValueAtTime(.0001,t+dur);
+        sp.pan.value=pan;osc.connect(og);og.connect(sp);sp.connect(sfxBus);
+        osc.start(t);osc.stop(t+dur+.005);
+      }
+    }
+  }
+  function effect(kind,t,surface='stone'){
     if(clean){
       const hold={ratchet:1.94,lock:.16,align:.28,splash:.36,home:.46}[kind];
-      if(hold){
-        music.gain.cancelAndHoldAtTime(t);
-        music.gain.linearRampToValueAtTime(.73,t+.055);
-        music.gain.setValueAtTime(.73,t+hold);
-        music.gain.linearRampToValueAtTime(1,t+hold+.28);
-      }
+      if(hold) duckMusic(t,.73,hold,.28);
       synth(kind,t);return;
     }
     if(kind==='splash'){
-      // Quick, low impact followed by two lighter sprays, using grains
-      // from the same local foley pack as the footsteps and mechanism.
-      for(const [sample,offset,duration,delay,rate,cutoff,gain] of [
-        ['land',0,.23,0,.74,1350,1.2],['ratchet',.52,.25,.025,1.26,3600,.95],
-        ['sole2',0,.12,.18,.87,2050,.64]]){
-        const grain=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),env=ctx.createGain();
-        grain.buffer=buffers[sample];grain.playbackRate.value=rate;filter.type='lowpass';
+      duckMusic(t,.82,.42,.35);
+      // Warm low plunge + crisp spray grains + subtle upward bubble drops
+      const plunge=ctx.createOscillator(),pg=ctx.createGain();
+      plunge.type='sine';plunge.frequency.setValueAtTime(132,t);
+      plunge.frequency.exponentialRampToValueAtTime(46,t+.28);
+      pg.gain.setValueAtTime(.0001,t);pg.gain.linearRampToValueAtTime(.14,t+.012);
+      pg.gain.exponentialRampToValueAtTime(.0001,t+.30);
+      plunge.connect(pg);pg.connect(sfxBus);plunge.start(t);plunge.stop(t+.31);
+      for(const [sample,offset,duration,delay,rate,cutoff,gain,pan] of [
+        ['land',0,.22,0,.72,1320,1.05,0],['ratchet',.52,.24,.025,1.28,3400,.72,-.18],
+        ['sole2',0,.12,.16,.86,2100,.52,.22]]){
+        const grain=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),env=ctx.createGain(),sp=ctx.createStereoPanner();
+        grain.buffer=buffers[sample];grain.playbackRate.value=rate;filter.type='lowpass';sp.pan.value=pan;
         const at=t+delay,end=at+duration/rate;
-        filter.frequency.setValueAtTime(cutoff,at);filter.frequency.exponentialRampToValueAtTime(cutoff*.31,end);
-        env.gain.setValueAtTime(0,at);env.gain.linearRampToValueAtTime(gain,at+.009);
+        filter.frequency.setValueAtTime(cutoff,at);filter.frequency.exponentialRampToValueAtTime(cutoff*.30,end);
+        env.gain.setValueAtTime(0,at);env.gain.linearRampToValueAtTime(gain,at+.010);
         env.gain.exponentialRampToValueAtTime(.002,end);
-        grain.connect(filter);filter.connect(env);env.connect(mix);grain.start(at,offset,duration);
+        grain.connect(filter);filter.connect(env);env.connect(sp);sp.connect(sfxBus);grain.start(at,offset,duration);
+      }
+      for(const [dt,hz,pan] of [[.16,640,-.25],[.25,880,.22],[.34,720,-.10]]){
+        const b=ctx.createOscillator(),bg=ctx.createGain(),sp=ctx.createStereoPanner();
+        b.type='sine';b.frequency.setValueAtTime(hz,t+dt);b.frequency.exponentialRampToValueAtTime(hz*1.42,t+dt+.07);
+        bg.gain.setValueAtTime(.0001,t+dt);bg.gain.linearRampToValueAtTime(.026,t+dt+.008);
+        bg.gain.exponentialRampToValueAtTime(.0001,t+dt+.075);
+        sp.pan.value=pan;b.connect(bg);bg.connect(sp);sp.connect(sfxBus);b.start(t+dt);b.stop(t+dt+.08);
       }
       return;
     }
-    let key=kind,rate=1;
     if(kind==='step'){
-      key=footfalls%2?'sole2':'sole1';
-      rate=[.97,1.035,1.015,.98][footfalls++%4];
+      const key=footfalls%2?'sole2':'sole1';
+      const pan=(footfalls%2?1:-1)*.08;
+      const baseRate=[.965,1.035,1.015,.98][footfalls++%4];
+      const rateMult=surface==='bridge'?.88:(surface==='slab'?1.13:1.0);
+      const gainVal=surface==='bridge'?.46:(surface==='slab'?.44:.40);
+      const lpHz=surface==='bridge'?1750:(surface==='slab'?4800:2300);
+      playSample(key,t,gainVal,baseRate*rateMult,pan,lpHz);
+      surfaceBody(surface,t,pan,false);
+      return;
     }
-    const voice=ctx.createBufferSource();
-    voice.buffer=buffers[key];voice.playbackRate.value=rate;
-    voice.connect(mix);voice.start(t);
+    if(kind==='land'){
+      const rateMult=surface==='bridge'?.88:(surface==='slab'?1.12:1.0);
+      const lpHz=surface==='bridge'?1850:(surface==='slab'?4600:2600);
+      playSample('land',t,.66,rateMult,0,lpHz);
+      surfaceBody(surface,t,0,true);
+      return;
+    }
+    if(kind==='ratchet'){
+      duckMusic(t,.84,2.45,.45);
+      playSample('ratchet',t,1.02,1,-.06);
+      // Synced to the two shore herons launching at gateAt + 0.20s and + 0.84s
+      playSample('heron',t+.20,.58,1.02,.24);
+      playSample('heron',t+.84,.44,1.14,.36);
+      return;
+    }
+    if(kind==='align'){
+      duckMusic(t,.88,.95,.40);
+      playSample('align',t,1.15,1,.10);
+      // Third shore heron launches at alignedAt + 0.55s
+      playSample('heron',t+.55,.52,1.06,.28);
+      return;
+    }
+    if(kind==='home'){
+      playSample('home',t,1.18,1,0);
+      return;
+    }
+    const gains={lock:1.05,turn:.92,jump:.88,land:.96,return:.95};
+    const pans={lock:.04,turn:.08,jump:-.04,land:0,return:-.06};
+    playSample(kind,t,gains[kind]??1,1,pans[kind]??0);
   }
   return {startBed,effect,mix,stop:()=>{if(bed)bed.stop();}};
 }
@@ -152,7 +263,7 @@ async function filmSound(events,duration) {
   const sr=48000,context=new OfflineAudioContext(2,Math.round(duration*sr),sr);
   const stage=soundstage(context,await loadAudio(context));
   stage.startBed(0,0);
-  for(const e of events) if(e.t<duration) stage.effect(e.kind,e.t);
+  for(const e of events) if(e.t<duration) stage.effect(e.kind,e.t,e.surface);
   stage.mix.gain.setValueAtTime(stage.mix.gain.value,duration-1.25);
   stage.mix.gain.linearRampToValueAtTime(0,duration-.008);
   const buffer=await context.startRendering(),len=buffer.length;

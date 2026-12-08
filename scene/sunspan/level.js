@@ -12,7 +12,8 @@ function freshLevel() {
   return {x: 155, y: 500, vx: 0, vy: 0, dir: 1, grounded: true, grace: 5,
     gateOn: false, gateAt: -1, lift: 0, detent: 0, angle: 0, aligned: false, alignedAt: -1, stairs: 0,
     time: 0, tick: 0, checkpoint: 155, falls: 0, finish: -1,
-    lastUse: -2, impactAt: -1, impactX: 0, splashAt: -1, splashX: 0,
+    lastUse: -2, impactAt: -1, impactX: 0, impactStep: -1, splashAt: -1, splashX: 0,
+    returnAt: -10, returnX: 155, puffs: [],
     camera: 0, events: [], motion:freshMotion(155),
     controls:{left:false,right:false,up:false,down:false,space:false,use:false}};
 }
@@ -33,7 +34,18 @@ function station(s) {
   if (Math.abs(s.x-lens.wheel)<64 && !s.aligned) return 'lens';
   return '';
 }
-function emit(s, kind) { s.events.push({t:s.time, kind}); }
+function surfaceAt(x) {
+  if (x > gate.left && x < gate.right) return 'bridge';
+  if (x > lens.left && x < lens.right) return 'slab';
+  return 'stone';
+}
+function emit(s, kind, surface) {
+  s.events.push(surface ? {t:s.time, kind, surface} : {t:s.time, kind});
+}
+function addPuff(s, kind, x=s.x, y=s.y) {
+  s.puffs.push({t:s.time, x, y, dir:s.dir, kind});
+  if(s.puffs.length>10) s.puffs.shift();
+}
 function tickLevel(s, input) {
   const dt = 1/tickRate;
   s.time = ++s.tick/tickRate;
@@ -67,6 +79,7 @@ function tickLevel(s, input) {
   else if(Math.abs(s.vx)>1) s.dir=Math.sign(s.vx);
   if (input.jump && s.grace>0 && s.finish<0) {
     s.vy = -412; s.grace = 0; s.grounded = false; emit(s,'jump');
+    addPuff(s,'jump');
   }
   const oldY = s.y,oldX=s.x;
   const wasGrounded = s.grounded;
@@ -83,21 +96,32 @@ function tickLevel(s, input) {
   }
   s.grace = s.grounded ? 5 : Math.max(0,s.grace-1);
   if (s.grounded && !wasGrounded) {
-    emit(s,'land');
-    const tread=steps.find(([a,b])=>s.x>=a-3 && s.x<=b+3);
-    if(tread) {s.impactAt=s.time;s.impactX=(tread[0]+tread[1])/2;}
+    emit(s,'land',surfaceAt(s.x));
+    addPuff(s,'land');
+    const treadIdx=steps.findIndex(([a,b])=>s.x>=a-3 && s.x<=b+3);
+    if(treadIdx>=0) {
+      const tread=steps[treadIdx];
+      s.impactAt=s.time;s.impactX=(tread[0]+tread[1])/2;s.impactStep=treadIdx;
+    }
   }
   if(!s.grounded && oldY<=waterLevel && s.y>waterLevel){
     s.splashAt=s.time;s.splashX=s.x;emit(s,'splash');
   }
   if (s.y>826) {
     s.x=s.checkpoint; s.y=500; s.vx=s.vy=0; s.grounded=true; s.falls++; emit(s,'return');
+    s.returnAt=s.time; s.returnX=s.x;
     s.motion=freshMotion(s.x);
   } else animateMotion(s,s.x-oldX,impactSpeed);
+  while(s.puffs.length && s.time-s.puffs[0].t>.62) s.puffs.shift();
   if (s.x>=summit && s.aligned && s.lift===1 && s.finish<0) {
     s.finish=s.time; emit(s,'home');
   }
-  const aim = limit(s.x-442 + 37*s.dir,0,1900);
+  // Subtle cinematic framing bias during major mechanism beats and the tower arrival.
+  let lookBias = 37*s.dir;
+  if (s.gateOn && s.lift<1 && Math.abs(s.x-gate.wheel)<120) lookBias += 68;
+  else if (s.detent>0 && s.stairs<1 && Math.abs(s.x-lens.wheel)<130) lookBias += 98;
+  else if (s.finish>=0) lookBias += 38*smooth((s.time-s.finish)/1.1);
+  const aim = limit(s.x-442 + lookBias,0,1900);
   s.camera += (aim-s.camera)*(1-Math.exp(-4.0*dt));
 }
 // A replay supplies the same four buttons as the keyboard. Obstacles and gravity

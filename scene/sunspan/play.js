@@ -78,7 +78,7 @@ function advanceLive() {
   pressed.clear();
   if(soundOn){
     const clock=liveContext.currentTime+.018;
-    for(const event of state.events)liveStage.effect(event.kind,clock);
+    for(const event of state.events)liveStage.effect(event.kind,clock,event.surface);
   }
   state.events.length=0;
   if(state.falls>oldFalls)fallNotice=state.time;

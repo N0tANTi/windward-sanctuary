@@ -109,9 +109,9 @@ function farInlet() {
     coast.push([x,459+9*Math.sin(x*.010)+4*Math.sin(x*.038)+2*Math.sin(x*.073)]);
   }
   g.save();path([...coast,[2504,720],[-8,720]]);g.clip();
-  const water=g.createLinearGradient(0,443,0,613);
-  water.addColorStop(0,'#e6d1b7');water.addColorStop(.38,'#c6d3bd');
-  water.addColorStop(.73,'#aecabb');water.addColorStop(1,'#a3c6bc');
+  const water=g.createLinearGradient(0,443,0,595);
+  water.addColorStop(0,'#e6d1b7');water.addColorStop(.34,'#c6d5be');
+  water.addColorStop(.68,'#b0cdc0');water.addColorStop(1,'#a7c8be');
   rect(0,438,2508,282,water);
   const r=seed(4223);
   for(let i=0;i<450;i++){
@@ -311,4 +311,13 @@ function estuary(s,l) {
     else if(contact.length){line(contact,'#f8e4bcbe',1.5);contact=[];}
   }
   if(contact.length)line(contact,'#f8e4bcbe',1.5);
+  // Feather the horizon seam inside open water cuts so the far inlet blends into the foreground water.
+  for(const [a,b] of [[gate.left,gate.right],[lens.left,lens.right]]){
+    const x0=a-cam,x1=b-cam;
+    if(x1<0 || x0>1280) continue;
+    const seam=g.createLinearGradient(0,waterLevel-18,0,waterLevel+16);
+    seam.addColorStop(0,'#c6dad000');seam.addColorStop(.52,skyColor(0xb8d0c7,0xc7ddc4,0xe8d0b1,l)+'88');
+    seam.addColorStop(1,'#b8d0c700');
+    rect(Math.max(0,x0),waterLevel-18,Math.min(1280,x1)-Math.max(0,x0),34,seam);
+  }
 }

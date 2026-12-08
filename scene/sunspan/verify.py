@@ -4,6 +4,30 @@ from playwright.sync_api import sync_playwright
 from build import PLAYER
 
 
+def check_estuary(page):
+    measured = page.evaluate("""() => {
+        const s=freshLevel(), k=screenCanvas.width/1280;
+        const area=(x,y,w,h)=>screenContext.getImageData(x*k,y*k,w*k,h*k).data;
+        function changed(a,b) {
+            let count=0;
+            for(let i=0;i<a.length;i+=4){
+                if(Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]))>6) count++;
+            }
+            return count/(a.length/4);
+        }
+        s.time=1;render(s);
+        const sky=area(0,38,1280,179),water=area(55,585,1170,105);
+        s.time=2;render(s);
+        const skyChange=changed(sky,area(0,38,1280,179));
+        const waterChange=changed(water,area(55,585,1170,105));
+        const mirroredBoots=area(119,591,74,42);
+        s.x+=100;s.motion=freshMotion(s.x);render(s);
+        return [skyChange,waterChange,changed(mirroredBoots,area(119,591,74,42))];
+    }""")
+    assert measured[0] > .001 and measured[1] > .04 and measured[2] > .01, measured
+    print("Fixed-camera sky, water and reflected courier change:", measured)
+
+
 def check_motion(page):
     measurements = page.evaluate("""() => {
         const s=freshLevel();
@@ -60,7 +84,7 @@ def verify():
         page.locator("#sound").click()
         wait("soundOn && liveContext.state==='running'")
         assert page.evaluate("""!referenceAudio ||
-            (Math.abs(liveBuffers.bed.duration-36)<.002 &&
+            ([32,36].some(seconds=>Math.abs(liveBuffers.bed.duration-seconds)<.002) &&
              ['sole1','sole2','ratchet','lock','land','home'].every(k=>liveBuffers[k].duration>.07))""")
         page.locator("#sound").click()
         wait("!soundOn && liveContext.state==='suspended'")
@@ -68,7 +92,7 @@ def verify():
         page.keyboard.down("ArrowRight")
         wait("state.falls===1")
         page.keyboard.up("ArrowRight")
-        assert page.evaluate("!state.gateOn && state.x<230")
+        assert page.evaluate("!state.gateOn && state.x<230 && state.splashAt>0 && state.splashX>gate.left")
         page.locator("#reset").click()
         move_to(602)
         page.keyboard.press("e")
@@ -108,23 +132,28 @@ def verify():
                 poses.append(page.evaluate("JSON.stringify(state)"))
                 difference = page.evaluate("""() => {
                     const pixels=screenContext.getImageData(0,0,screenCanvas.width,screenCanvas.height).data;
-                    if(!window.firstDraw){window.firstDraw=pixels;return 0;}
-                    let largest=0;
-                    for(let k=0;k<pixels.length;k++)
-                        largest=Math.max(largest,Math.abs(pixels[k]-window.firstDraw[k]));
-                    return largest;
+                    if(!window.firstDraw){window.firstDraw=pixels;return [0,0];}
+                    let largest=0,changed=0;
+                    for(let k=0;k<pixels.length;k++){
+                        const diff=Math.abs(pixels[k]-window.firstDraw[k]);
+                        largest=Math.max(largest,diff);
+                        if(diff)changed++;
+                    }
+                    return [largest,changed/pixels.length];
                 }""")
         assert poses[0] == poses[1]
-        # Canvas anti-aliasing can round a channel one level differently on readback.
-        assert difference <= 1, difference
+        # Check both the size and the extent of 8-bit readback rounding.
+        assert difference[0] <= 2 and difference[1] < .0001, difference
         result = page.evaluate("sunspanFilm.state()")
         assert result["falls"] == 0 and result["finish"] > 0
         actions = [event["kind"] for event in result["events"] if event["kind"] != "step"]
         assert actions == ["ratchet", "lock", "turn", "turn", "align", "jump", "land", "jump", "land", "home"]
         check_motion(page)
+        check_estuary(page)
         assert not errors and not external, (errors, external)
         browser.close()
-        print(f"Offline keyboard route, checkpoints, reset, demo and audio passed. Replay pixel delta {difference}/255.")
+        print(f"Offline route and audio passed. Replay max delta {difference[0]}/255, "
+              f"changed channels {difference[1]:.6%}.")
 
 
 if __name__ == "__main__":

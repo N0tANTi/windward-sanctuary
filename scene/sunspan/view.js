@@ -1,10 +1,13 @@
 const screenCanvas=document.querySelector('canvas');
 const screenContext=screenCanvas.getContext('2d',{alpha:false,willReadFrequently:location.hash==='#capture'});
 const skyLayer=makePlate(1610,720,sky);
+const clouds=makePlate(1800,265,cloudBank);
+const wisps=makePlate(1800,231,highWisps);
 const farLayer=makePlate(1900,720,distant);
-const middleLayer=makePlate(2510,720,middle);
+const middleLayer=makePlate(2510,720,()=>{middle();farInlet();});
 const stoneLayer=makePlate(3310,720,landscape);
 const frontLayer=makePlate(3690,720,foreground);
+const bankGrasses=grassSprites(bankPlants), frontGrasses=grassSprites(frontPlants);
 function paper(){
   const c=document.createElement('canvas');c.width=188;c.height=188;
   const ctx=c.getContext('2d'),data=ctx.createImageData(c.width,c.height),r=seed(17);
@@ -35,18 +38,24 @@ function swifts(x,y,k,t) {
 function field(s) {
   const cam=s.camera;
   showPlate(skyLayer,-cam*.078);
+  driftingPlate(clouds,cam*.105+s.time*2.8);
+  driftingPlate(wisps,cam*.065+s.time*1.1);
   showPlate(farLayer,-cam*.235);
   airship(474-cam*.30+s.time*1.85,195,.49,s.time);
   showPlate(middleLayer,-cam*.45);
+  inletRipples(cam,s.time);
   swifts(797-cam*.51-s.time*2,237,.80,s.time);
   swifts(1490-cam*.55-s.time*2.6,191,.68,s.time+1.2);
+  showPlate(stoneLayer,-cam);
+  cloudShade(stoneLayer,cam,s.time);
+  grassInWind(bankGrasses,cam,s.time);
   g.save();g.translate(-cam,0);
-  showPlate(stoneLayer,0);
   // The arrival standard and the bridge pennant lean in the prevailing wind.
   for(const [x,y,h,k] of [[343,364,51,.81],[1157,336,63,.84],[2476,237,77,1.03],[2689,280,59,.88]]){
     line([[x-4*k,y-10*k],[x-4*k,(x>2200?421:482)]],ink,1.15);
     ellipse(x-4*k,y-12*k,1.9,2.6,gold,ink);banner(x,y,h,s.time,k);
   }
+  shoreBirds(s);
   if(cam<gate.right+90){
     canopy(s);
     wheel(gate.wheel,498,1.01,wheelRotation(s,gate));
@@ -64,7 +73,9 @@ function field(s) {
     line([[x,y],[x+1.5,y-.6]],'#fff3d8',1.22);
   }
   g.restore();
+  estuary(s);
   showPlate(frontLayer,-cam*1.18);
+  grassInWind(frontGrasses,cam*1.18,s.time);
 }
 function filmTitles(s) {
   const a=smooth(s.time/.45)*(1-smooth((s.time-1.65)/.72));

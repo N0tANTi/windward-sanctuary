@@ -15,14 +15,15 @@
 - [关卡模拟](../../scene/sunspan/level.js)以固定 60 Hz 更新加速、重力、落脚、机关与存档点。自动回放向同一模拟发送移动、跳跃与操作输入。
 - JavaScript 与 Canvas 2D 绘制侧视场景。天空、远景、谷底、石构与近景分别画到离屏画布，镜头按各层距离平移。日扇、镜环、桥面、人物关节、布旗和飞行物实时绘制。画面全部由几何路径与种子纹理生成。
 - [角色动作](../../scene/sunspan/motion.js)按实际位移推进步态，支撑脚保持世界坐标，摆动脚沿曲线回收、送膝、落下。腾空姿势取决于上升速度和到下一台阶的距离，触地后髋部下沉再回弹。肩、肘、手和轮柄使用同一转角，围巾和行囊有各自的滞后。
-- 本机原声版用第二段沙漠参考片的 22–58 秒制作循环底乐。25 秒短片采用其中连续的 22–47 秒。第一段关卡参考片提供脚步、棘轮、锁止与到站等短声样，处理时抑制邻近的持续音乐。这些是从成品混音中剪取的声音。Web Audio 按支撑脚触地及机关事件播放，导出时用同一事件表混音。
+- [盐湾](../../scene/sunspan/estuary.js)在绘制人物和机关后截取当前画面，翻转、压缩并分段扰动倒影。两层云以不同速度漂移，移动云影受石构轮廓遮挡。植被与旗布响应同一阵风。水鸟在机关启动后错时离岸，涟漪跟随升闸、升阶、踩台与坠水时刻。裤腿、袖口及外套下摆用贴合关节的色面塑形。试验重点是固定侧视中的剪影和动作反馈。
+- 盐湾版以 1080p 关卡片的 4.15–36.15 秒制作 32 秒循环底乐，成片使用其中的 4.15–29.15 秒。原片为成品混音，先衰减突出的瞬态，再按本关的脚步、落地和机关事件触发从该片截取的十个短声样。音乐循环在末秒与开头交叉淡化。上一动作版的底乐来自 1440p 沙漠片。
 
 ## 本机重建和验收
 
 在项目根目录执行。首次制作本机参考音轨需要 NumPy 和 FFmpeg（含 libopus）。录制和测试另需桌面 Edge、Python Playwright，以及带 libx264、AAC 和同目录 ffprobe 的 FFmpeg。
 
 ```powershell
-python scene/sunspan/build.py --music 'D:/download/XDown.app_oiGzwp-VFyzjyT0v_1440p.mp4' --foley 'D:/download/XDown.app_wKxbcDKqZW2lziXj_1080p.mp4'
+python scene/sunspan/build.py --reference 'D:/download/XDown.app_wKxbcDKqZW2lziXj_1080p.mp4'
 python scene/sunspan/verify.py
 python scene/sunspan/film.py
 ```
@@ -30,3 +31,11 @@ python scene/sunspan/film.py
 `build.py` 后续默认复用 `.local/sunspan-audio/reference.json`，把声音嵌入 HTML。在全新检出中不传参考片时，标准库打包器使用首版的程序合成配乐和音效。两种模式均可离线试玩。
 
 `verify.py` 在断网 Edge 中用真实键盘事件走完整关，覆盖坠落复位、连续跃阶、到站、重置、声音和演示切换。它还检查支撑脚的世界位移、持轮时手与摇柄的距离、空中收放腿幅度及乱序重画。`film.py` 按游戏的 60 Hz 步进逐帧导出，完成解码验收后更新同名成片与预览。正式输出为本机 `output/sunspan/sunspan.html`、`sunspan.mp4` 和 `preview.jpg`。短片为 25 秒、1920×1080、60 fps、48 kHz 立体声 AAC。
+
+## 场景对照
+
+本机 `scene-comparison.mp4` 依次展示升闸、过桥与调镜。左栏为关卡参考，中栏为提交 `3107d84` 对应的动作版，右栏为盐湾版，声音来自右栏。对照长 9 秒，1920×404，60 fps。重建需要 Pillow、Windows 微软雅黑字体和两份本地视频。以下第二个路径是本轮渲染前保存的上一版成片。
+
+```powershell
+python scene/sunspan/compare_scene.py 'D:/download/XDown.app_wKxbcDKqZW2lziXj_1080p.mp4' '.local/sunspan-tide/previous-sunspan.mp4'
+```

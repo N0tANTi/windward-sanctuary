@@ -205,6 +205,7 @@ function windTower(x,y,k){
     line([[0,-222],[0,-239]],'#a98a92');rngLines(-28,-49,54,43,45,r,'#c3a0a0');
   });
 }
+const bankPlants=[];
 function landscape() {
   windTower(-15,477,1.63);windTower(1392,476,1.09);windTower(2920,446,1.38);
   arcade(-162,478,8,1.23,'#efd1b5',lightInk);
@@ -216,7 +217,7 @@ function landscape() {
   const r=seed(812);
   for(const [a,b,y] of [[-60,535,500],[1160,1560,500],[2260,2440,435],[2700,3180,435]]){
     for(let x=a;x<b;x+=69+r()*95){
-      brush(x+16,y-15,.46+r()*.33,Math.floor(r()*1e5));
+      bankPlants.push({x:x+16,y:y-15,k:.46+r()*.33,seed:Math.floor(r()*1e5)});
       rock(x-9,y-15,.3+r()*.51,r);
     }
   }

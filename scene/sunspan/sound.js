@@ -67,11 +67,11 @@ function referenceStage(ctx,buffers) {
   let bed,footfalls=0;
   function startBed(t,position){
     bed=ctx.createBufferSource();bed.buffer=buffers.bed;
-    bed.loop=true;bed.loopStart=1;bed.loopEnd=36;
+    bed.loop=true;bed.loopStart=1;bed.loopEnd=buffers.bed.duration;
     const fade=ctx.createGain();fade.gain.setValueAtTime(0,t);
     fade.gain.linearRampToValueAtTime(1,t+.22);
     bed.connect(fade);fade.connect(mix);
-    bed.start(t,position<36?position:1+(position-1)%35);
+    bed.start(t,position<bed.loopEnd?position:1+(position-1)%(bed.loopEnd-1));
   }
   function effect(kind,t){
     let key=kind,rate=1;

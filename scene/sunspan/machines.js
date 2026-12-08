@@ -1,8 +1,9 @@
 function banner(x,y,h,t,scale=1){
   local(x,y,scale,()=>{
     line([[-11,-6],[37,-6]],ink,2);ellipse(38,-6,2.5,2.5,gold,ink);
-    const flow=(d)=>Math.sin(t*2.3-d*.064+x)*2.6*d/h+d/h*4;
-    const f=(u,v)=>[u+flow(v),v];
+    const wind=windAt(x,t);
+    const flow=d=>-(3+11*wind)*(d/h)**2+Math.sin(t*3.3-d*.074+x)*3.8*d/h;
+    const f=(u,v)=>[u+flow(v),v-(u/30)*Math.sin(t*3.3-v*.074+x)*2.5*v/h];
     const points=[[0,-5],[30,-5]];
     for(let i=0;i<=8;i++) points.push(f(30,i*h/8));
     points.push(f(17,h-6),f(0,h+3));
@@ -102,6 +103,12 @@ function optical(s) {
   line([[cx-530,cy-365],[cx,cy],[endX,endY]],'#ffedbc65',10);
   line([[cx-530,cy-365],[cx,cy],[endX,endY]],'#fff1cbbd',3.7);
   line([[cx-530,cy-365],[cx,cy],[endX,endY]],'#fffbe3',1.1);
+  // Hot highlights travel along the optical path and terminate at the receptor.
+  for(let i=0;i<4;i++){
+    const u=(s.time*.38+i*.25)%1,tail=Math.max(0,u-.07);
+    const pt=v=>[mixValue(cx,endX,v),mixValue(cy,endY,v)];
+    line([pt(tail),pt(u)],'#fff8dca6',4.6);
+  }
   g.restore();
   local(cx,cy,1,()=>{
     ellipse(0,0,54,54,null,ink,4.2);ellipse(0,0,54,54,null,'#e1b477',2.5);
@@ -114,7 +121,12 @@ function optical(s) {
   });
   tower(rx-5,420,29,123,35);
   medallion(rx,ry,16,s.aligned?'#fff1ab':'#d5b48d',ink,16);
-  if(s.aligned) ellipse(rx,ry,6,6,'#fffbe0');
+  if(caught) {
+    const radius=28+6*Math.sin(s.time*2.4);
+    const light=g.createRadialGradient(rx,ry,1,rx,ry,radius);
+    light.addColorStop(0,'#fff8cbea');light.addColorStop(.33,'#fff3bd83');light.addColorStop(1,'#ffe8a200');
+    ellipse(rx,ry,radius,radius,light);ellipse(rx,ry,6,6,'#fffbe0');
+  }
   for (const [i,[a,b,y]] of steps.entries()) {
     const rise=smooth(s.stairs*1.6-i*.3);
     const h=y+132*(1-rise),w=b-a;

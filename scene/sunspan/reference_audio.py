@@ -58,10 +58,37 @@ def short_effect(recording, start, seconds, peak):
     return encode_bytes(sink.getvalue())
 
 
-def prepare(music: Path, foley: Path, destination: Path):
-    # Keep the 25 s film inside one continuous phrase. The last second of the
-    # 36 s interactive loop overlaps the beginning before wrapping to second 1.
-    bed = decode(music, 22, 36).copy()
+def soften_baked_impacts(bed):
+    """Lower isolated impacts in the stereo mix before scheduling the live foley."""
+    size, hop = 2048, 512
+    window = np.hanning(size)
+    padded = np.pad(bed, ((size, size), (0, 0)))
+    frames = np.lib.stride_tricks.sliding_window_view(padded, size, axis=0)[::hop]
+    out = np.zeros_like(padded)
+    weights = np.zeros(len(padded))
+    for start in range(0, len(frames), 96):
+        stop = min(start+96, len(frames))
+        # Use one gain for both channels to retain the original stereo image.
+        indices = np.clip(np.arange(start-7, stop+7), 0, len(frames)-1)
+        bins = np.fft.rfft(frames[indices]*window, axis=-1)
+        level = np.abs(bins).mean(axis=1)
+        sustained = np.median(np.lib.stride_tricks.sliding_window_view(level, 15, axis=0), axis=-1)
+        gain = np.clip(1.6*sustained/np.maximum(level[7:-7], 1e-6), .31, 1)
+        clean = np.fft.irfft(bins[7:-7]*gain[:, None, :])*window
+        for i, frame in enumerate(clean, start):
+            at = i*hop
+            out[at:at+size] += frame.T
+            weights[at:at+size] += window**2
+    return out[size:size+len(bed)]/weights[size:size+len(bed), None]
+
+
+def prepare(music: Path, foley: Path, destination: Path, *, single_reference=False):
+    # The original wheel starts at 9.06 s. A 4.15 s offset places it alongside
+    # the replay's first crank. The last second crossfades into the loop head.
+    if single_reference:
+        bed = soften_baked_impacts(decode(music, 4.15, 32))
+    else:
+        bed = decode(music, 22, 36).copy()
     ramp = np.linspace(0, np.pi/2, SR)[:, None]
     bed[-SR:] = bed[-SR:]*np.cos(ramp) + bed[:SR]*np.sin(ramp)
     bed *= min(.073/np.sqrt(np.mean(bed**2)), .78/np.max(np.abs(bed)))

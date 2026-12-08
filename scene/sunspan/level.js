@@ -4,14 +4,16 @@ const gate = { wheel: 624, left: 736, right: 1116, floor: 500 };
 const lens = { wheel: 1670, left: 1792, right: 2196, floor: 500 };
 const steps = [[1792, 1914, 500], [1956, 2058, 466], [2102, 2196, 435]];
 const summit = 2580;
+const waterLevel = 568;
 const tickRate = 60;
 const limit = (v, low, high) => Math.max(low, Math.min(high, v));
 function smooth(x) { x = limit(x, 0, 1); return x*x*(3-2*x); }
 function freshLevel() {
   return {x: 155, y: 500, vx: 0, vy: 0, dir: 1, grounded: true, grace: 5,
-    gateOn: false, lift: 0, detent: 0, angle: 0, aligned: false, stairs: 0,
+    gateOn: false, gateAt: -1, lift: 0, detent: 0, angle: 0, aligned: false, alignedAt: -1, stairs: 0,
     time: 0, tick: 0, checkpoint: 155, falls: 0, finish: -1,
-    lastUse: -2, camera: 0, events: [], motion:freshMotion(155)};
+    lastUse: -2, impactAt: -1, impactX: 0, splashAt: -1, splashX: 0,
+    camera: 0, events: [], motion:freshMotion(155)};
 }
 function surfaces(s) {
   const spans = [[-150,gate.left,500],[gate.right,lens.left,500],[lens.right,3300,435]];
@@ -39,10 +41,10 @@ function tickLevel(s, input) {
     s.lastUse = s.time;
     startCranking(s,use);
     if (use === 'gate') {
-      s.gateOn = true; s.checkpoint = gate.wheel; emit(s,'ratchet');
+      s.gateOn = true; s.gateAt=s.time; s.checkpoint = gate.wheel; emit(s,'ratchet');
     } else {
       s.detent++; emit(s,'turn');
-      if (s.detent === 2) { s.aligned = true; s.checkpoint = lens.wheel; emit(s,'align'); }
+      if (s.detent === 2) { s.aligned = true; s.alignedAt=s.time; s.checkpoint = lens.wheel; emit(s,'align'); }
     }
   }
   const lastLift = s.lift;
@@ -74,7 +76,14 @@ function tickLevel(s, input) {
     }
   }
   s.grace = s.grounded ? 5 : Math.max(0,s.grace-1);
-  if (s.grounded && !wasGrounded) emit(s,'land');
+  if (s.grounded && !wasGrounded) {
+    emit(s,'land');
+    const tread=steps.find(([a,b])=>s.x>=a-3 && s.x<=b+3);
+    if(tread) {s.impactAt=s.time;s.impactX=(tread[0]+tread[1])/2;}
+  }
+  if(!s.grounded && oldY<=waterLevel && s.y>waterLevel){
+    s.splashAt=s.time;s.splashX=s.x;
+  }
   if (s.y>826) {
     s.x=s.checkpoint; s.y=500; s.vx=s.vy=0; s.grounded=true; s.falls++; emit(s,'return');
     s.motion=freshMotion(s.x);

@@ -49,10 +49,10 @@ function field(s) {
   }
   if(cam<gate.right+90){
     canopy(s);
-    wheel(gate.wheel,498,1.01,s.lift*Math.PI*3.5);
+    wheel(gate.wheel,498,1.01,wheelRotation(s,gate));
   }
   if(cam+1280>lens.wheel-530){
-    optical(s);wheel(lens.wheel,498,1,s.angle*Math.PI*.75);
+    optical(s);wheel(lens.wheel,498,1,wheelRotation(s,lens));
   }
   lantern(summit+45,435,s);
   shadow(s);courier(s);

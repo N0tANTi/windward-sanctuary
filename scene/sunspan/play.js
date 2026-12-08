@@ -4,15 +4,20 @@ const ui={help:document.querySelector('#help'),demo:document.querySelector('#dem
   sound:document.querySelector('#sound'),reset:document.querySelector('#reset')};
 const gameKeys=new Set(['KeyA','KeyD','ArrowLeft','ArrowRight','Space','ArrowUp','KeyW','KeyE']);
 let state=freshLevel(),automatic=false,lastStamp=0,carry=0,liveContext,liveStage,barNumber=-1;
-let soundOn=false,fallNotice=-10;
-function start(overlook=false){
+let soundOn=false,fallNotice=-10,liveBuffers;
+function replaceLiveStage(){
   if(liveStage){
-    const oldMix=liveStage.mix;
-    oldMix.gain.setTargetAtTime(0,liveContext.currentTime,.025);
-    setTimeout(()=>oldMix.disconnect(),180);
-    liveStage=soundstage(liveContext);
+    const old=liveStage;
+    old.mix.gain.setTargetAtTime(0,liveContext.currentTime,.015);
+    setTimeout(()=>{old.stop?.();old.mix.disconnect();},100);
   }
+  liveStage=soundstage(liveContext,liveBuffers);
+  liveStage.startBed?.(liveContext.currentTime+.018,state.time);
+  barNumber=-1;
+}
+function start(overlook=false){
   state=freshLevel();automatic=overlook;carry=0;fallNotice=-10;barNumber=-1;
+  if(soundOn) replaceLiveStage();
   keys.clear();pressed.clear();ui.demo.textContent=automatic?'开始试玩':'看演示';feedback();render(state,automatic);
 }
 function feedback() {
@@ -53,11 +58,15 @@ for(const b of document.querySelectorAll('[data-key]')){
 ui.demo.onclick=()=>{start(!automatic);ui.demo.blur();};
 ui.reset.onclick=()=>{start();ui.reset.blur();};
 ui.sound.onclick=async()=>{
-  if(!liveContext){liveContext=new AudioContext();liveStage=soundstage(liveContext);}
-  soundOn=!soundOn;
-  if(soundOn){await liveContext.resume();barNumber=-1;}
-  else await liveContext.suspend();
-  ui.sound.setAttribute('aria-pressed',String(soundOn));ui.sound.textContent=soundOn?'静音':'开启声音';ui.sound.blur();
+  ui.sound.disabled=true;
+  try{
+    if(!liveContext) liveContext=new AudioContext();
+    if(!soundOn){
+      await liveContext.resume();liveBuffers=await decodeReference(liveContext);
+      replaceLiveStage();soundOn=true;
+    } else {soundOn=false;await liveContext.suspend();}
+    ui.sound.setAttribute('aria-pressed',String(soundOn));ui.sound.textContent=soundOn?'静音':'开启声音';
+  } finally {ui.sound.disabled=false;ui.sound.blur();}
 };
 function advanceLive() {
   const oldFalls=state.falls;
@@ -67,7 +76,7 @@ function advanceLive() {
     const clock=liveContext.currentTime+.018;
     for(const event of state.events)liveStage.effect(event.kind,clock);
     const bar=Math.floor(state.time/3.08);
-    if(bar!==barNumber){liveStage.bar(bar,clock);barNumber=bar;}
+    if(liveStage.bar && bar!==barNumber){liveStage.bar(bar,clock);barNumber=bar;}
   }
   state.events.length=0;
   if(state.falls>oldFalls)fallNotice=state.time;

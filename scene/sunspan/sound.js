@@ -1,6 +1,7 @@
 // The live and offline mixes schedule the same oscillators and field recording
 // substitute: filtered, seeded noise for wind and sand.
-function soundstage(ctx) {
+function soundstage(ctx,buffers) {
+  if(buffers) return referenceStage(ctx,buffers);
   const mix=ctx.createGain();mix.gain.value=2.9;mix.connect(ctx.destination);
   const echo=ctx.createDelay();echo.delayTime.value=.29;
   const tail=ctx.createGain();tail.gain.value=.17;echo.connect(tail);tail.connect(mix);
@@ -52,9 +53,43 @@ function soundstage(ctx) {
   }
   return {bar,effect,mix};
 }
+let decodedReference;
+function decodeReference(ctx){
+  if(!referenceAudio) return Promise.resolve(null);
+  if(!decodedReference) decodedReference=Promise.all(Object.entries(referenceAudio).map(async ([key,base64])=>{
+    const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+    return [key,await ctx.decodeAudioData(bytes.buffer)];
+  })).then(entries=>Object.fromEntries(entries));
+  return decodedReference;
+}
+function referenceStage(ctx,buffers) {
+  const mix=ctx.createGain();mix.gain.value=1;mix.connect(ctx.destination);
+  let bed,footfalls=0;
+  function startBed(t,position){
+    bed=ctx.createBufferSource();bed.buffer=buffers.bed;
+    bed.loop=true;bed.loopStart=1;bed.loopEnd=36;
+    const fade=ctx.createGain();fade.gain.setValueAtTime(0,t);
+    fade.gain.linearRampToValueAtTime(1,t+.22);
+    bed.connect(fade);fade.connect(mix);
+    bed.start(t,position<36?position:1+(position-1)%35);
+  }
+  function effect(kind,t){
+    let key=kind,rate=1;
+    if(kind==='step'){
+      key=footfalls%2?'sole2':'sole1';
+      rate=[.97,1.035,1.015,.98][footfalls++%4];
+    }
+    const voice=ctx.createBufferSource();
+    voice.buffer=buffers[key];voice.playbackRate.value=rate;
+    voice.connect(mix);voice.start(t);
+  }
+  return {startBed,effect,mix,stop:()=>{if(bed)bed.stop();}};
+}
 async function filmSound(events,duration) {
-  const sr=48000,context=new OfflineAudioContext(2,Math.round(duration*sr),sr),stage=soundstage(context);
-  for(let i=0;i*3.08<duration-1.5;i++) stage.bar(i,i*3.08);
+  const sr=48000,context=new OfflineAudioContext(2,Math.round(duration*sr),sr);
+  const stage=soundstage(context,await decodeReference(context));
+  if(stage.startBed) stage.startBed(0,0);
+  else for(let i=0;i*3.08<duration-1.5;i++) stage.bar(i,i*3.08);
   for(const e of events) if(e.t<duration) stage.effect(e.kind,e.t);
   stage.mix.gain.setValueAtTime(stage.mix.gain.value,duration-1.25);
   stage.mix.gain.linearRampToValueAtTime(0,duration-.008);

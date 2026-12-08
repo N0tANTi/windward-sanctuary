@@ -1,6 +1,6 @@
 # Windward Sanctuary
 
-- 《巡日桥》使用 `scene/sunspan/` 的 Canvas 2D 与 Web Audio。按 `docs/runbooks/sunspan.md` 重建和验收。参考片只在本机观察，试玩、成片和剧照保存在 `output/sunspan/`。
+- 《巡日桥》使用 `scene/sunspan/` 的 Canvas 2D 与 Web Audio。按 `docs/runbooks/sunspan.md` 重建和验收。用户同意取两段参考片的音频用于本机试玩和短片。取样缓存留在 `.local/sunspan-audio/`，含音频的试玩、成片与动作对照留在 `output/sunspan/`。
 
 - 《折光邮路》是独立的阿提兔人横版关卡。源码在 `scene/sunpost/`，按 `docs/runbooks/sunpost.md` 重建和实跑。离线试玩、短片和抽帧仅存本机 `output/sunpost/`。
 

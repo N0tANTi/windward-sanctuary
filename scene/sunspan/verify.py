@@ -4,6 +4,39 @@ from playwright.sync_api import sync_playwright
 from build import PLAYER
 
 
+def check_motion(page):
+    measurements = page.evaluate("""() => {
+        const s=freshLevel();
+        let slip=0, supports=0, handError=0, grips=0, maxToeTravel=0;
+        const flight=[];
+        for(let i=0;i<1500;i++){
+            const feet=s.motion.feet.map(f=>({...f}));
+            tickLevel(s,replayInput(s));
+            s.motion.feet.forEach((f,j)=>{
+                const prev=feet[j];
+                maxToeTravel=Math.max(maxToeTravel,Math.hypot(f.x-prev.x,f.y-prev.y));
+                if(f.mode==='support' && prev.mode==='support'){
+                    supports++;slip=Math.max(slip,Math.abs(f.x-prev.x));
+                }
+            });
+            if(s.motion.grip>.995){
+                const mech=s.motion.work==='gate'?gate:lens, scale=mech===gate?1.01:1;
+                const angle=wheelRotation(s,mech),hand=armPose(s,courierPose(s),false).hand;
+                handError=Math.max(handError,Math.hypot(
+                    s.x+s.dir*hand[0]-mech.wheel-12.8*scale*Math.cos(angle),
+                    s.y+hand[1]-498+38*scale-12.8*scale*Math.sin(angle)));
+                grips++;
+            }
+            if(!s.grounded && s.time<18.75) flight.push(s.motion.feet[s.motion.lead].y);
+        }
+        return {slip,supports,handError,grips,maxToeTravel,tuck:Math.max(...flight)-Math.min(...flight)};
+    }""")
+    assert measurements["supports"] > 400 and measurements["slip"] < .01, measurements
+    assert measurements["grips"] > 160 and measurements["handError"] < .3, measurements
+    assert measurements["maxToeTravel"] < 13 and measurements["tuck"] > 18, measurements
+    print("Motion measurements", measurements)
+
+
 def verify():
     url = PLAYER.as_uri()
     with sync_playwright() as pw:
@@ -26,6 +59,9 @@ def verify():
 
         page.locator("#sound").click()
         wait("soundOn && liveContext.state==='running'")
+        assert page.evaluate("""!referenceAudio ||
+            (Math.abs(liveBuffers.bed.duration-36)<.002 &&
+             ['sole1','sole2','ratchet','lock','land','home'].every(k=>liveBuffers[k].duration>.07))""")
         page.locator("#sound").click()
         wait("!soundOn && liveContext.state==='suspended'")
         page.keyboard.press("e")
@@ -85,6 +121,7 @@ def verify():
         assert result["falls"] == 0 and result["finish"] > 0
         actions = [event["kind"] for event in result["events"] if event["kind"] != "step"]
         assert actions == ["ratchet", "lock", "turn", "turn", "align", "jump", "land", "jump", "land", "home"]
+        check_motion(page)
         assert not errors and not external, (errors, external)
         browser.close()
         print(f"Offline keyboard route, checkpoints, reset, demo and audio passed. Replay pixel delta {difference}/255.")

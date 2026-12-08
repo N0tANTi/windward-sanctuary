@@ -10,8 +10,8 @@ function smooth(x) { x = limit(x, 0, 1); return x*x*(3-2*x); }
 function freshLevel() {
   return {x: 155, y: 500, vx: 0, vy: 0, dir: 1, grounded: true, grace: 5,
     gateOn: false, lift: 0, detent: 0, angle: 0, aligned: false, stairs: 0,
-    time: 0, tick: 0, stride: 0, checkpoint: 155, falls: 0, finish: -1,
-    lastUse: -2, lastStep: 0, camera: 0, events: [], landing: 0};
+    time: 0, tick: 0, checkpoint: 155, falls: 0, finish: -1,
+    lastUse: -2, camera: 0, events: [], motion:freshMotion(155)};
 }
 function surfaces(s) {
   const spans = [[-150,gate.left,500],[gate.right,lens.left,500],[lens.right,3300,435]];
@@ -37,6 +37,7 @@ function tickLevel(s, input) {
   const use = station(s);
   if (input.use && use && s.time-s.lastUse > .36) {
     s.lastUse = s.time;
+    startCranking(s,use);
     if (use === 'gate') {
       s.gateOn = true; s.checkpoint = gate.wheel; emit(s,'ratchet');
     } else {
@@ -50,16 +51,20 @@ function tickLevel(s, input) {
   s.angle += (s.detent-s.angle)*.11;
   if (s.aligned) s.stairs = Math.min(1, s.stairs+dt/2.0);
   const axis = s.finish < 0 ? input.axis || 0 : 0;
-  const target = axis*188;
+  if(input.jump || (axis && s.time-s.lastUse>.43)) s.motion.workEnd=-1;
+  const cranking=s.time<s.motion.workEnd;
+  const target = cranking?crankApproach(s):axis*188;
   s.vx += limit(target-s.vx,-(axis?830:1350)*dt,(axis?830:1350)*dt);
-  if (axis) s.dir = Math.sign(axis);
+  if(cranking) s.dir=s.motion.side;
+  else if(Math.abs(s.vx)>1) s.dir=Math.sign(s.vx);
   if (input.jump && s.grace>0 && s.finish<0) {
     s.vy = -412; s.grace = 0; s.grounded = false; emit(s,'jump');
   }
-  const oldY = s.y;
+  const oldY = s.y,oldX=s.x;
   const wasGrounded = s.grounded;
   s.x = limit(s.x+s.vx*dt,30,3020);
   s.vy = Math.min(820,s.vy+1060*dt);
+  const impactSpeed=s.vy;
   s.y += s.vy*dt;
   s.grounded = false;
   for (const [a,b,y] of surfaces(s)) {
@@ -69,14 +74,11 @@ function tickLevel(s, input) {
     }
   }
   s.grace = s.grounded ? 5 : Math.max(0,s.grace-1);
-  s.landing = Math.max(0,s.landing-dt*4);
-  if (s.grounded && !wasGrounded) {s.landing=1; emit(s,'land');}
-  if (s.grounded) s.stride+=Math.abs(s.vx)*dt/52*Math.PI*2;
-  const beat = Math.floor(s.stride/Math.PI);
-  if (beat!==s.lastStep) {s.lastStep=beat; emit(s,'step');}
+  if (s.grounded && !wasGrounded) emit(s,'land');
   if (s.y>826) {
     s.x=s.checkpoint; s.y=500; s.vx=s.vy=0; s.grounded=true; s.falls++; emit(s,'return');
-  }
+    s.motion=freshMotion(s.x);
+  } else animateMotion(s,s.x-oldX,impactSpeed);
   if (s.x>=summit && s.aligned && s.lift===1 && s.finish<0) {
     s.finish=s.time; emit(s,'home');
   }
@@ -88,9 +90,9 @@ function tickLevel(s, input) {
 function replayInput(s) {
   const right={axis:1};
   if (s.time<2.3 || s.finish>=0) return {};
-  if (!s.gateOn && s.x>=gate.wheel-22) return Math.abs(s.vx)<1 ? {use:true} : {};
+  if (!s.gateOn && s.x>=gate.wheel-30) return Math.abs(s.vx)<1 ? {use:true} : {};
   if (s.gateOn && s.lift<1) return {};
-  if (s.x>=lens.wheel-21 && !s.aligned) {
+  if (s.x>=lens.wheel-30 && !s.aligned) {
     return Math.abs(s.vx)<1 && s.time-s.lastUse>1.25 ? {use:true} : {};
   }
   if (s.aligned && s.stairs<1) return {};

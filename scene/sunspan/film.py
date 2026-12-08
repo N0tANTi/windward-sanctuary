@@ -24,10 +24,10 @@ def export():
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))
         page.goto(url)
-        fps = 30
+        fps = 60
         duration = page.evaluate("sunspanFilm.duration")
         count = fps * duration
-        page.evaluate("i => sunspanFilm.draw(i)", count - 1)
+        page.evaluate("([i,fps]) => sunspanFilm.draw(i,fps)", [count - 1, fps])
         result = page.evaluate("sunspanFilm.state()")
         assert result["falls"] == 0 and 0 < result["finish"] < duration - 1, result
         audio = temp / "mix.pcm"
@@ -42,10 +42,10 @@ def export():
                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(movie)]
         with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
             for i in range(count):
-                jpg = page.evaluate("""i => {
-                    sunspanFilm.draw(i);
+                jpg = page.evaluate("""([i,fps]) => {
+                    sunspanFilm.draw(i,fps);
                     return screenCanvas.toDataURL('image/jpeg', .96).split(',')[1];
-                }""", i)
+                }""", [i, fps])
                 encoder.stdin.write(base64.b64decode(jpg))
                 if i % 150 == 0:
                     print(f"{i}/{count}", flush=True)
@@ -56,7 +56,7 @@ def export():
             str(probe), "-v", "error", "-count_frames", "-show_streams", "-of", "json", str(movie)
         ]))["streams"]
         video, sound = metadata
-        assert (video["width"], video["height"], video["r_frame_rate"]) == (1920, 1080, "30/1")
+        assert (video["width"], video["height"], video["r_frame_rate"]) == (1920, 1080, f"{fps}/1")
         assert int(video["nb_read_frames"]) == count and video["codec_name"] == "h264"
         assert sound["codec_name"] == "aac" and (sound["sample_rate"], sound["channels"]) == ("48000", 2)
         assert all(abs(float(stream["duration"]) - duration) < .001 for stream in metadata)

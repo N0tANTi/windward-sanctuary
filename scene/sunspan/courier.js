@@ -1,51 +1,122 @@
-function courier(s) {
-  const speed=Math.min(1,Math.abs(s.vx)/155),run=s.stride,air=!s.grounded;
-  const working=s.time-s.lastUse<.75, idle=Math.sin(s.time*2.7);
-  const bob=air?0:Math.cos(run*2)*1.35*speed+s.landing*3+idle*.40*(1-speed);
-  const phase=air?-.85:run;
-  g.save();g.translate(s.x,s.y);g.scale(s.dir,1);
-  function leg(p,far) {
-    const hip=[far?-2:2,-33+bob],swing=Math.sin(p);
-    const fx=air?(far?-13:13):swing*14*speed+(far?-5:4)*(1-speed);
-    const fy=air?(far?-12:-9):-Math.max(0,Math.cos(p))*9*speed;
-    const dx=fx-hip[0],dy=fy-hip[1]-3,d=Math.hypot(dx,dy);
-    const bend=Math.sqrt(Math.max(0,18.1**2-(d/2)**2));
-    const kx=(hip[0]+fx)/2+bend*dy/d,ky=(hip[1]+fy-3)/2-bend*dx/d;
-    line([hip,[kx,ky],[fx,fy-4]],ink,far?7.7:8.3);
-    line([hip,[kx,ky],[fx,fy-4]],far?'#aaa1a0':'#f0d7b4',far?5.8:6.4);
-    line([[fx*.7+kx*.3,fy*.7+ky*.3-2],[fx,fy-2]],far?'#424b59':'#405866',6.5);
-    path([[fx-3.5,fy-5],[fx+2,fy-5],[fx+4,fy-2.2],[fx+8.2,fy-1.8],[fx+8.2,fy],[fx-3.5,fy]],'#394557',ink);
-    if(!far) line([[kx-2,ky],[kx+2.2,ky-.6]],'#ae8d84',1);
+// Two-link chains keep knees and elbows articulated when the sole or hand is fixed.
+function hinge(a,b,upper,lower,direction) {
+  const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.max(.01,Math.hypot(dx,dy));
+  const reach=limit(length,Math.abs(upper-lower)+.001,upper+lower);
+  const along=(reach*reach+upper*upper-lower*lower)/(2*reach);
+  const bend=direction*Math.sqrt(Math.max(0,upper*upper-along*along));
+  return [a[0]+(dx*along+dy*bend)/length,a[1]+(dy*along-dx*bend)/length];
+}
+function bodyPoint(p,x,y){
+  const cs=Math.cos(p.lean),sn=Math.sin(p.lean);
+  return [p.hipX+x*cs-(y+33)*sn,p.hipY+x*sn+(y+33)*cs];
+}
+function courierPose(s) {
+  const m=s.motion, speed=m.speed, a=m.phase*TAU;
+  const sinceLand=s.time-m.landAt;
+  const compression=m.impact*smooth(sinceLand/.069)*(1-smooth((sinceLand-.069)/.18));
+  const breath=Math.sin(s.time*2.65), gait=m.airborne?0:speed;
+  // The pelvis yields just after impact, the head rides over the weight change.
+  const crank=wheelRotation(s,m.work==='gate'?gate:lens);
+  const grip=m.grip, sin=Math.sin(crank), cos=Math.cos(crank);
+  const look=s.finish<0?0:smooth((s.time-s.finish-.15)/.52);
+  const hipX=.8*Math.sin(a)*gait+grip*(2+2*cos);
+  const hipY=-34.6+breath*(1-speed)*.7+3.15*Math.cos(2*a-1.48)*gait+
+    7.6*compression+grip*(4.1+3.2*sin);
+  const lean=m.lean+(m.airborne?.07:0)+.036*Math.cos(2*a)*gait+
+    .12*compression+grip*(.23+.10*cos)-look*.045;
+  return {hipX,hipY,lean,compression,breath,look,grip,a,crank};
+}
+function bootGeometry(s,i){
+  const f=s.motion.feet[i],x=(f.x-s.x)*s.dir,roll=f.roll;
+  const cs=Math.cos(roll),sn=Math.sin(roll);
+  // The rear edge bears weight on a heel strike; the toe takes over at push-off.
+  const y=f.y-Math.max(-8*sn,2*sn);
+  return {x,y,roll,ankle:[x-4*cs+5*sn,y-4*sn-5*cs]};
+}
+function drawLeg(s,p,i) {
+  const far=i===1, foot=bootGeometry(s,i);
+  const hip=[p.hipX+(far?-2.8:1.4),p.hipY+.7],ankle=foot.ankle;
+  const knee=hinge(hip,ankle,19,18.7,1);
+  const trouser=far?'#ada6a1':'#f1dbb8',boot=far?'#43505d':'#395864';
+  line([hip,knee,ankle],ink,far?7.5:8.2);
+  line([hip,knee,ankle],trouser,far?5.8:6.3);
+  line([hip,[mixValue(hip[0],knee[0],.69),mixValue(hip[1],knee[1],.69)]],trouser,far?7:7.8);
+  line([[mixValue(ankle[0],knee[0],.47),mixValue(ankle[1],knee[1],.47)],ankle],boot,6.4);
+  if(!far)line([[knee[0]-2,knee[1]+.3],[knee[0]+1,knee[1]+1.5]],'#b59b8e',.86);
+  g.save();g.translate(foot.x,foot.y);g.rotate(foot.roll);
+  path([[-8,-1],[-8,-5],[-5,-7],[-2,-5],[-1,-3],[3,-2],[4,-1],[2,0],[-8,0]],boot,ink,.85);
+  line([[-7,-.7],[1,-.7]],far?'#6a7074':'#aa9989',1);g.restore();
+}
+function armPose(s,p,far) {
+  const m=s.motion,side=far?-1:1;
+  const shoulder=bodyPoint(p,far?2:-1,-52);
+  const swing=side*Math.sin(p.a-.82);
+  let hand=[shoulder[0]+3+15*swing*m.speed,
+    shoulder[1]+21-9*m.speed-9*Math.max(0,swing)*m.speed];
+  if(m.airborne){
+    const lift=smooth((s.vy+385)/385),down=smooth(s.vy/280);
+    const leading=(m.lead===0)!==far, forward=leading?-1:1;
+    const k=smooth(m.airAge/.13);
+    hand=[mixValue(hand[0],shoulder[0]+forward*(16-8*down)+3*down,k),
+      mixValue(hand[1],shoulder[1]+(leading?14:-2)-9*lift+8*down,k)];
   }
-  leg(phase+Math.PI,true);
-  leg(phase,false);
-  g.translate(0,bob);
-  const lean=air?.11:speed*.075;
-  g.rotate(lean);
-  const flap=3*Math.sin(s.time*8.2)+speed*3.5;
-  path([[-4,-54],[-13,-54],[-21-speed*4,-49+flap*.4],[-29-speed*5,-52+flap],
-    [-37-speed*4,-48+flap],[-29,-48+flap*.6],[-31,-44+flap],[-21,-45+flap*.4],[-11,-48],[-4,-51]],'#be4939',ink,.9);
-  path([[-8,-53],[-15,-51],[-22,-48+flap*.4],[-30,-50+flap]],null,'#f7ac6c',.8,false);
+  if(p.grip>.0001) {
+    const mech=m.work==='gate'?gate:lens, scale=mech===gate?1.01:1;
+    const angle=p.crank+(far?Math.PI:0),rad=(far?12:12.8)*scale;
+    const x=(mech.wheel+rad*Math.cos(angle)-s.x)*s.dir;
+    const y=498-38*scale+rad*Math.sin(angle)-s.y;
+    hand=[mixValue(hand[0],x,p.grip),mixValue(hand[1],y,p.grip)];
+  }
+  if(!far && p.look){
+    const salute=p.look*(1-smooth((s.time-s.finish-2.0)/.8));
+    const brow=bodyPoint(p,10,-65);
+    hand=[mixValue(hand[0],brow[0],salute),mixValue(hand[1],brow[1],salute)];
+  }
+  return {shoulder,hand,elbow:hinge(shoulder,hand,13.5,14,-1)};
+}
+function drawArm(s,p,far) {
+  const {shoulder,elbow,hand}=armPose(s,p,far);
+  line([shoulder,elbow,hand],ink,far?6.3:7.1);
+  line([shoulder,elbow,hand],far?'#b97043':'#ee914c',far?4.8:5.5);
+  line([[mixValue(elbow[0],hand[0],.74),mixValue(elbow[1],hand[1],.74)],hand],
+    far?'#645550':'#5f5050',5.7);
+  if(!far) line([[shoulder[0]-1,shoulder[1]+2],[shoulder[0]+2,shoulder[1]+2.8]],'#ffe1a5',2);
+}
+function scarf(s,p){
+  const m=s.motion,left=[],right=[];
+  for(let i=0;i<=10;i++){
+    const u=i/10,flutter=Math.sin(s.time*6.8-6*u)*2.4+Math.sin(s.time*4.3-3.2*u)*1.7;
+    const x=-6-(22+17*m.cloth)*u;
+    const y=-55+(16-13*m.cloth-13*m.fallWind)*u*u+(flutter+p.compression*4)*u;
+    left.push([x,y]);right.push([x-1.8*u,y+(1-u)*3.4+.8]);
+  }
+  path(left.concat(right.reverse()),'#bd4939',ink,.85);
+  line(left.slice(2,8),'#f1a36d',.75);
+}
+function courier(s) {
+  const p=courierPose(s),m=s.motion;
+  g.save();g.translate(s.x,s.y);g.scale(s.dir,1);
+  drawLeg(s,p,1);drawArm(s,p,true);drawLeg(s,p,0);
+  g.save();g.translate(p.hipX,p.hipY);g.rotate(p.lean);g.translate(0,33);
+  scarf(s,p);
   path([[-4,-57],[4,-56],[8,-52],[10,-39],[6,-32],[-7,-32],[-10,-38],[-9,-48]],'#eb813f',ink,1.4);
   path([[-8,-51],[-6,-43],[-8,-36],[1,-34],[-7,-33],[-10,-38]],'#be5b42');
   path([[-7,-35],[8,-37],[8,-33],[-5,-31]],'#625456',ink,.7);
   path([[-10,-54],[-5,-60],[4,-59],[7,-55],[2,-52],[-6,-51]],'#f5a34e',ink,.9);
   line([[0,-52],[5,-38]],'#f6be78',1);
-  // Rolled blanket and field pouch follow the torso.
+  // The blanket swings below its upper strap after the body takes weight.
+  g.save();g.translate(-9,-51);
+  g.rotate(.08*Math.sin(p.a*2-.9)*m.speed+.10*m.fallWind+.12*p.compression);
+  g.translate(9,51);
   path([[-9,-52],[-13,-52],[-15,-48],[-14,-38],[-10,-35],[-6,-38],[-7,-49]],'#778a83',ink,1);
   ellipse(-12,-49,3.1,4,'#bac2a2',ink,.65);
   line([[-13,-41],[-8,-42]],'#d5b58a',1.4);
+  g.restore();
   path([[-7,-52],[-4,-54],[5,-37],[2,-36]],'#5b5c5d');
   path([[-1,-39],[6,-41],[8,-35],[1,-33]],'#ba855d',ink,.85);
-  let elbow=[3-Math.sin(phase)*6*speed,-44-Math.sin(phase)*1.5*speed];
-  let hand=[5-Math.sin(phase)*13*speed,-36-Math.max(0,-Math.sin(phase))*9*speed];
-  if(working){elbow=[10,-46]; hand=[17,-46+Math.sin((s.time-s.lastUse)*11)*4];}
-  if(air){elbow=[-2,-48];hand=[10,-51];}
-  line([[-1,-52],elbow,hand],ink,7);line([[-1,-52],elbow,hand],'#ee914c',5.4);
-  line([[hand[0]*.8+elbow[0]*.2,hand[1]*.8+elbow[1]*.2],hand],'#655554',5.5);
-  line([[-3,-50],[.7,-50]],'#ffe1a5',2.2);
-  // The pilot's helmet has a separate visor, brow, ear cup and neck guard.
-  g.translate(2,-63);
+
+  g.save();g.translate(2,-63);
+  g.rotate(-p.lean*.58+.045*Math.sin(p.a)*m.speed-.31*p.look+.12*p.grip*Math.sin(p.crank));
   path([[-8,3],[-9,-2],[-7,-8],[-3,-11],[3,-11],[8,-7],[10,-3],[10,2],
     [6,7],[2,8],[-5,7]],'#fff0ce',ink,1.25);
   path([[-6,-6],[-2,-10],[4,-9],[6,-7],[1,-7],[-5,-2]],'#fff9df');
@@ -54,6 +125,9 @@ function courier(s) {
   path([[1,5],[7,4],[5,8],[1,9],[-4,5]],'#e5c5a3',ink,.7);
   ellipse(-5,1,3.4,4,'#d3b899',ink,.8);ellipse(-5,1,1.6,2,'#887b78');
   line([[-7,5],[-3,7]],'#b29488',.8);
+
+  g.restore();g.restore();
+  drawArm(s,p,false);
   g.restore();
 }
 function airship(x,y,k,t) {

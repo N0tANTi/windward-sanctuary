@@ -14,16 +14,19 @@
 
 - [关卡模拟](../../scene/sunspan/level.js)以固定 60 Hz 更新加速、重力、落脚、机关与存档点。自动回放向同一模拟发送移动、跳跃与操作输入。
 - JavaScript 与 Canvas 2D 绘制侧视场景。天空、远景、谷底、石构与近景分别画到离屏画布，镜头按各层距离平移。日扇、镜环、桥面、人物关节、布旗和飞行物实时绘制。画面全部由几何路径与种子纹理生成。
-- Web Audio 合成风声、乐句、脚步、棘轮和到站声。导出时按回放的物理事件时间离线混音。Python 逐帧读取同一画布，将画面与 48 kHz 双声道音频送入 FFmpeg。
+- [角色动作](../../scene/sunspan/motion.js)按实际位移推进步态，支撑脚保持世界坐标，摆动脚沿曲线回收、送膝、落下。腾空姿势取决于上升速度和到下一台阶的距离，触地后髋部下沉再回弹。肩、肘、手和轮柄使用同一转角，围巾和行囊有各自的滞后。
+- 本机原声版用第二段沙漠参考片的 22–58 秒制作循环底乐。25 秒短片采用其中连续的 22–47 秒。第一段关卡参考片提供脚步、棘轮、锁止与到站等短声样，处理时抑制邻近的持续音乐。这些是从成品混音中剪取的声音。Web Audio 按支撑脚触地及机关事件播放，导出时用同一事件表混音。
 
 ## 本机重建和验收
 
-在项目根目录执行。打包 HTML 只需 Python 标准库。录制和测试另需桌面 Edge、Python Playwright，以及 PATH 中带 libx264、AAC 和同目录 ffprobe 的 FFmpeg。
+在项目根目录执行。首次制作本机参考音轨需要 NumPy 和 FFmpeg（含 libopus）。录制和测试另需桌面 Edge、Python Playwright，以及带 libx264、AAC 和同目录 ffprobe 的 FFmpeg。
 
 ```powershell
-python scene/sunspan/build.py
+python scene/sunspan/build.py --music 'D:/download/XDown.app_oiGzwp-VFyzjyT0v_1440p.mp4' --foley 'D:/download/XDown.app_wKxbcDKqZW2lziXj_1080p.mp4'
 python scene/sunspan/verify.py
 python scene/sunspan/film.py
 ```
 
-`verify.py` 在断网 Edge 中用真实键盘事件走完整关，覆盖未解机关时坠落、镜台存档点恢复、两次跳跃、到站、重置、声音和演示切换，并检查回放乱序重画。`film.py` 使用 30 fps 录制，将编码和解码检查放在临时目录，通过后更新本机同名成片与预览。常规产物为 `sunspan.html`、`sunspan.mp4` 和 `preview.jpg`，均位于 `output/sunspan/`。短片长 25 秒，规格为 1920×1080 H.264 与立体声 AAC。参考素材只用于本机观察。
+`build.py` 后续默认复用 `.local/sunspan-audio/reference.json`，把声音嵌入 HTML。在全新检出中不传参考片时，标准库打包器使用首版的程序合成配乐和音效。两种模式均可离线试玩。
+
+`verify.py` 在断网 Edge 中用真实键盘事件走完整关，覆盖坠落复位、连续跃阶、到站、重置、声音和演示切换。它还检查支撑脚的世界位移、持轮时手与摇柄的距离、空中收放腿幅度及乱序重画。`film.py` 按游戏的 60 Hz 步进逐帧导出，完成解码验收后更新同名成片与预览。正式输出为本机 `output/sunspan/sunspan.html`、`sunspan.mp4` 和 `preview.jpg`。短片为 25 秒、1920×1080、60 fps、48 kHz 立体声 AAC。

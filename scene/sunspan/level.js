@@ -1,0 +1,101 @@
+// Positions are measured in illustration pixels. Y grows down from the sky.
+const VIEW = { width: 1280, height: 720 };
+const gate = { wheel: 624, left: 736, right: 1116, floor: 500 };
+const lens = { wheel: 1670, left: 1792, right: 2196, floor: 500 };
+const steps = [[1792, 1914, 500], [1956, 2058, 466], [2102, 2196, 435]];
+const summit = 2580;
+const tickRate = 60;
+const limit = (v, low, high) => Math.max(low, Math.min(high, v));
+function smooth(x) { x = limit(x, 0, 1); return x*x*(3-2*x); }
+function freshLevel() {
+  return {x: 155, y: 500, vx: 0, vy: 0, dir: 1, grounded: true, grace: 5,
+    gateOn: false, lift: 0, detent: 0, angle: 0, aligned: false, stairs: 0,
+    time: 0, tick: 0, stride: 0, checkpoint: 155, falls: 0, finish: -1,
+    lastUse: -2, lastStep: 0, camera: 0, events: [], landing: 0};
+}
+function surfaces(s) {
+  const spans = [[-150,gate.left,500],[gate.right,lens.left,500],[lens.right,3300,435]];
+  if (s.lift > 0) spans.push([gate.left, gate.left+(gate.right-gate.left)*smooth(s.lift),500]);
+  if (s.stairs > 0) {
+    for (const [i,[a,b,y]] of steps.entries()) {
+      const up = smooth(s.stairs*1.6-i*.3);
+      if (up > .01) spans.push([a,b,y+132*(1-up)]);
+    }
+  }
+  return spans;
+}
+function station(s) {
+  if (!s.grounded || s.finish >= 0) return '';
+  if (Math.abs(s.x-gate.wheel)<64 && !s.gateOn) return 'gate';
+  if (Math.abs(s.x-lens.wheel)<64 && !s.aligned) return 'lens';
+  return '';
+}
+function emit(s, kind) { s.events.push({t:s.time, kind}); }
+function tickLevel(s, input) {
+  const dt = 1/tickRate;
+  s.time = ++s.tick/tickRate;
+  const use = station(s);
+  if (input.use && use && s.time-s.lastUse > .36) {
+    s.lastUse = s.time;
+    if (use === 'gate') {
+      s.gateOn = true; s.checkpoint = gate.wheel; emit(s,'ratchet');
+    } else {
+      s.detent++; emit(s,'turn');
+      if (s.detent === 2) { s.aligned = true; s.checkpoint = lens.wheel; emit(s,'align'); }
+    }
+  }
+  const lastLift = s.lift;
+  if (s.gateOn) s.lift = Math.min(1, s.lift + dt/2.65);
+  if (lastLift < 1 && s.lift === 1) emit(s,'lock');
+  s.angle += (s.detent-s.angle)*.11;
+  if (s.aligned) s.stairs = Math.min(1, s.stairs+dt/2.0);
+  const axis = s.finish < 0 ? input.axis || 0 : 0;
+  const target = axis*188;
+  s.vx += limit(target-s.vx,-(axis?830:1350)*dt,(axis?830:1350)*dt);
+  if (axis) s.dir = Math.sign(axis);
+  if (input.jump && s.grace>0 && s.finish<0) {
+    s.vy = -412; s.grace = 0; s.grounded = false; emit(s,'jump');
+  }
+  const oldY = s.y;
+  const wasGrounded = s.grounded;
+  s.x = limit(s.x+s.vx*dt,30,3020);
+  s.vy = Math.min(820,s.vy+1060*dt);
+  s.y += s.vy*dt;
+  s.grounded = false;
+  for (const [a,b,y] of surfaces(s)) {
+    if (s.x+3>=a && s.x-3<=b && oldY<=y+2.3 && s.y>=y && s.vy>=0) {
+      s.y=y; s.vy=0; s.grounded=true;
+      break;
+    }
+  }
+  s.grace = s.grounded ? 5 : Math.max(0,s.grace-1);
+  s.landing = Math.max(0,s.landing-dt*4);
+  if (s.grounded && !wasGrounded) {s.landing=1; emit(s,'land');}
+  if (s.grounded) s.stride+=Math.abs(s.vx)*dt/52*Math.PI*2;
+  const beat = Math.floor(s.stride/Math.PI);
+  if (beat!==s.lastStep) {s.lastStep=beat; emit(s,'step');}
+  if (s.y>826) {
+    s.x=s.checkpoint; s.y=500; s.vx=s.vy=0; s.grounded=true; s.falls++; emit(s,'return');
+  }
+  if (s.x>=summit && s.aligned && s.lift===1 && s.finish<0) {
+    s.finish=s.time; emit(s,'home');
+  }
+  const aim = limit(s.x-442 + 37*s.dir,0,1900);
+  s.camera += (aim-s.camera)*(1-Math.exp(-4.0*dt));
+}
+// A replay supplies the same four buttons as the keyboard. Obstacles and gravity
+// decide where the courier actually lands, including during film export.
+function replayInput(s) {
+  const right={axis:1};
+  if (s.time<2.3 || s.finish>=0) return {};
+  if (!s.gateOn && s.x>=gate.wheel-22) return Math.abs(s.vx)<1 ? {use:true} : {};
+  if (s.gateOn && s.lift<1) return {};
+  if (s.x>=lens.wheel-21 && !s.aligned) {
+    return Math.abs(s.vx)<1 && s.time-s.lastUse>1.25 ? {use:true} : {};
+  }
+  if (s.aligned && s.stairs<1) return {};
+  if (s.grounded && ((s.x>=1892 && s.x<1922) || (s.x>=2036 && s.x<2067))) {
+    return {axis:1,jump:true};
+  }
+  return right;
+}

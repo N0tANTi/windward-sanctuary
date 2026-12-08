@@ -1,0 +1,72 @@
+"""Record the solved keyboard replay in Edge, mix its events, and check the MP4."""
+import base64
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from build import OUTPUT, build
+
+
+def export():
+    url = build().as_uri() + "#capture"
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg must be on PATH")
+    probe = Path(ffmpeg).resolve().with_name("ffprobe" + Path(ffmpeg).suffix)
+    with tempfile.TemporaryDirectory(dir=OUTPUT) as tmp, sync_playwright() as pw:
+        temp = Path(tmp)
+        browser = pw.chromium.launch(channel="msedge")
+        page = browser.new_page(offline=True, viewport={"width": 1280, "height": 720})
+        errors = []
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.goto(url)
+        fps = 30
+        duration = page.evaluate("sunspanFilm.duration")
+        count = fps * duration
+        page.evaluate("i => sunspanFilm.draw(i)", count - 1)
+        result = page.evaluate("sunspanFilm.state()")
+        assert result["falls"] == 0 and 0 < result["finish"] < duration - 1, result
+        audio = temp / "mix.pcm"
+        audio.write_bytes(base64.b64decode(page.evaluate("sunspanFilm.audio()")))
+        assert audio.stat().st_size == duration * 48000 * 4
+        movie = temp / "sunspan.mp4"
+        command = [ffmpeg, "-v", "error", "-y", "-f", "image2pipe", "-framerate", str(fps),
+                   "-i", "pipe:0", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", str(audio),
+                   "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+                   "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-threads", "8",
+                   "-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709",
+                   "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(movie)]
+        with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+            for i in range(count):
+                jpg = page.evaluate("""i => {
+                    sunspanFilm.draw(i);
+                    return screenCanvas.toDataURL('image/jpeg', .96).split(',')[1];
+                }""", i)
+                encoder.stdin.write(base64.b64decode(jpg))
+                if i % 150 == 0:
+                    print(f"{i}/{count}", flush=True)
+        if encoder.returncode or errors:
+            raise RuntimeError((encoder.returncode, errors))
+        browser.close()
+        metadata = json.loads(subprocess.check_output([
+            str(probe), "-v", "error", "-count_frames", "-show_streams", "-of", "json", str(movie)
+        ]))["streams"]
+        video, sound = metadata
+        assert (video["width"], video["height"], video["r_frame_rate"]) == (1920, 1080, "30/1")
+        assert int(video["nb_read_frames"]) == count and video["codec_name"] == "h264"
+        assert sound["codec_name"] == "aac" and (sound["sample_rate"], sound["channels"]) == ("48000", 2)
+        assert all(abs(float(stream["duration"]) - duration) < .001 for stream in metadata)
+        subprocess.run([ffmpeg, "-v", "error", "-xerror", "-i", str(movie), "-f", "null", "-"], check=True)
+        subprocess.run([ffmpeg, "-v", "error", "-y", "-ss", "9.35", "-i", str(movie), "-frames:v", "1",
+                        "-vf", "scale=1280:720", "-q:v", "2", str(temp / "preview.jpg")], check=True)
+        movie.replace(OUTPUT / movie.name)
+        (temp / "preview.jpg").replace(OUTPUT / "preview.jpg")
+        print(f"{count} frames, {duration}s, solved at {result['finish']:.2f}s, stereo 48 kHz", flush=True)
+
+
+if __name__ == "__main__":
+    export()

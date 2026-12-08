@@ -1,5 +1,7 @@
 # Windward Sanctuary
 
+- 《巡日桥》使用 `scene/sunspan/` 的 Canvas 2D 与 Web Audio。按 `docs/runbooks/sunspan.md` 重建和验收。参考片只在本机观察，试玩、成片和剧照保存在 `output/sunspan/`。
+
 - 《折光邮路》是独立的阿提兔人横版关卡。源码在 `scene/sunpost/`，按 `docs/runbooks/sunpost.md` 重建和实跑。离线试玩、短片和抽帧仅存本机 `output/sunpost/`。
 
 - 《第九只羊》使用 `scene/ninth_sheep/`，按 `docs/runbooks/ninth-sheep.md` 重建纯代码短片、核对计数灯和配乐。成片、抽帧及参考片质感对照只存本机 `output/ninth_sheep/`。

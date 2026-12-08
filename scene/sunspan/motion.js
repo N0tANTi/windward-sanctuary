@@ -86,7 +86,7 @@ function flyingFeet(s,dx) {
 // Use the endpoints of the sole drawn by drawLeg. Its outline first touches
 // the last pixel above the tread before the ankle finishes moving. Allow the
 // half-width of the ink stroke plus its antialiased edge at export resolution.
-function footContacts(s){
+function footContacts(s,walking){
   if(!s.grounded)return;
   const spans=surfaces(s);
   for(const [i,f] of s.motion.feet.entries()){
@@ -96,7 +96,7 @@ function footContacts(s){
     for(const end of [-8,2]){
       const x=f.x+s.dir*end*cs,y=s.y+sole.y+end*sn;
       if(!spans.some(([a,b,h])=>x>=a && x<=b && Math.abs(h-y)<=.84))continue;
-      if(!s.motion.airborne){
+      if(walking && !s.motion.airborne){
         const weight=.48+.52*limit(Math.abs(s.vx)/140,0,1);
         s.events.push({t:s.time,kind:'step',surface:surfaceAt(x),foot:i,weight});
       }
@@ -144,6 +144,8 @@ function animateMotion(s,dx,impactSpeed) {
       }
     }
   }
-  footContacts(s);
+  // A boot can also touch while the courier collects their stance at a wheel
+  // or after stopping. Consume that contact without playing a walking sample.
+  footContacts(s,Math.abs(dx)>=6/tickRate && !working && s.finish<0);
   m.face=s.dir;m.airborne=!s.grounded;
 }

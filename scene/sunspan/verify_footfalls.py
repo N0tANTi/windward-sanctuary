@@ -24,9 +24,12 @@ def check_film(page, name, mode):
         const patch=document.createElement('canvas');patch.width=60;patch.height=22;
         const ctx=patch.getContext('2d',{willReadFrequently:true});
         for(let n=1;n<sunspanFilm.duration*60;n++){
-            const wasGrounded=s.grounded,falls=s.falls;
+            const wasGrounded=s.grounded,falls=s.falls,oldX=s.x;
             tickLevel(s,showcaseFilm?showcaseInput(s):replayInput(s));
             const pose=courierPose(s),spans=surfaces(s);
+            const walking=Math.abs(s.x-oldX)>=.1 && s.time>=s.motion.workEnd && s.finish<0;
+            if(!walking && s.events.some(e=>e.kind==='step'))
+                throw Error('Walking foley while stopped or using a wheel at '+s.time);
             for(const [i,foot] of s.motion.feet.entries()){
                 let touches=false;
                 for(const [a,b,h] of spans){
@@ -47,7 +50,7 @@ def check_film(page, name, mode):
                 if(s.grounded && foot.y < -2)raised[i]=true;
                 if(touches && !seen[i]){
                     visible[i]=n;
-                    if(raised[i] && s.grounded && wasGrounded &&
+                    if(raised[i] && walking && s.grounded && wasGrounded &&
                         !s.events.some(e=>e.kind==='step' && e.foot===i))silentContacts.push([n,i]);
                     raised[i]=false;
                 }
@@ -69,6 +72,12 @@ def check_film(page, name, mode):
     full = pcm(base64.b64decode(page.evaluate("sunspanFilm.audio()")))
     background = pcm(base64.b64decode(page.evaluate(
         "filmSound(state.events.filter(e=>e.kind!=='step' && e.kind!=='land'),sunspanFilm.duration)")))
+    # The two routes reach the first wheel at different times. Include the
+    # old 5.13 / 5.37 s false strikes in the 25-second route. Allow the very
+    # quiet reverb tail of the last travelling contact and PCM rounding.
+    stop_start, stop_end = (3.40, 5.38) if mode == "showcase" else (5.00, 7.55)
+    stationary = slice(round(stop_start*48000), round(stop_end*48000))
+    assert np.max(np.abs(full[stationary] - background[stationary])) < .001
     ffmpeg = Path(shutil.which("ffmpeg")).resolve()
     ffprobe = ffmpeg.with_name("ffprobe" + ffmpeg.suffix)
     streams = json.loads(subprocess.check_output([str(ffprobe), "-v", "error", "-show_streams",
@@ -79,6 +88,11 @@ def check_film(page, name, mode):
                   "0:a:0", "-f", "s16le", "-ac", "2", "-ar", "48000", "pipe:1"]))[:len(full)]
     actual = decoded - background
     expected = full - background
+    # Check the delivered AAC throughout the wheel hold, including frames
+    # where the list of foot events is empty. Allow for the lossy encoder.
+    residual = actual[stationary].reshape(-1, 480)
+    stop_rms = float(np.sqrt(np.mean(residual**2, axis=1)).max())
+    assert stop_rms < .006, (name, "unexpected sound while stationary", stop_rms)
     # Compare the character in the decoded contact frames to the same ticks
     # drawn by the offline player, including camera, occluders and shadows.
     selected = "+".join(f"eq(n,{r['n']})" for r in contacts)

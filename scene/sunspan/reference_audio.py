@@ -83,20 +83,44 @@ def rms_match(arr, target):
     return arr * (target / r)
 
 
-def build_clean_bed(full: np.ndarray) -> np.ndarray:
-    """Assemble a spotless, studio-clean 32.0s BGM loop strictly from the purest
-    SFX-free musical passages of the reference video (skipping the 1.8-4.1s wind/steps
-    and 8.5-30.5s mechanical sections completely).
+def retain_music(stereo):
+    """Keep sustained tonal ridges in a mixed gameplay recording.
+
+    A common stereo mask keeps the reference panorama. A short broadband
+    hit has little energy at the same frequencies in neighbouring frames.
     """
+    size, hop, radius = 2048, 384, 8
+    win = np.hanning(size)
+    padded = np.pad(stereo, ((size, size), (0, 0)), mode="reflect")
+    frames = np.lib.stride_tricks.sliding_window_view(padded, size, axis=0)[::hop]
+    spectrum = np.fft.rfft(frames * win, axis=-1).astype(np.complex64)
+    mag = np.abs(spectrum).mean(axis=1)
+    across_time = np.pad(mag, ((radius, radius), (0, 0)), mode="edge")
+    result = np.zeros_like(padded)
+    weights = np.zeros(len(padded))
+    for i in range(0, len(frames), 64):
+        chunk = mag[i:i+64]
+        history = across_time[i:i+len(chunk)+2*radius]
+        steady = np.median(np.lib.stride_tricks.sliding_window_view(history, 2*radius+1, axis=0), axis=-1)
+        bands = np.pad(chunk, ((0, 0), (8, 8)), mode="edge")
+        wide = np.median(np.lib.stride_tricks.sliding_window_view(bands, 17, axis=1), axis=-1)
+        mask = steady**2 / (steady**2 + (2.5*wide)**2 + 1e-12)
+        mask *= np.minimum(1, 1.5*steady / np.maximum(chunk, 1e-7))
+        clean = np.fft.irfft(spectrum[i:i+len(chunk)] * mask[:, None, :], n=size, axis=-1)
+        for j, frame in enumerate(clean):
+            at = (i+j)*hop
+            result[at:at+size] += (frame*win).T
+            weights[at:at+size] += win**2
+    return result[size:size+len(stereo)] / weights[size:size+len(stereo), None]
+
+
+def build_clean_bed(full: np.ndarray) -> np.ndarray:
+    """Assemble the 32-second reference arrangement and attenuate production foley."""
     def cut(start, dur):
         a = round(start * SR)
         return full[a:a + round(dur * SR)].copy()
 
-    # Purest zero-noise passages from the reference:
-    # - 5.35 - 8.30s (2.95s): spotless dreamy sunlit harp & warm pad opening
-    # - 4.18 - 8.28s (4.10s): spotless full melody arpeggio phrase
-    # - 30.68 - 32.48s (1.80s): pure shimmering mirror alignment chord
-    # - 35.18 - 37.98s (2.80s): spotless soaring sun-tower climax chord
+    # These are mixed gameplay passages, including a run and a wheel.
     p_open   = rms_match(silky_polish(cut(5.35, 2.95), high_cut=7000, gentle_declick=False), 0.068)
     p_mel1   = rms_match(silky_polish(cut(4.18, 4.10), high_cut=7300, gentle_declick=True),  0.072)
     p_mel2   = rms_match(silky_polish(cut(4.18, 4.10), high_cut=7300, gentle_declick=True),  0.070)
@@ -129,7 +153,7 @@ def build_clean_bed(full: np.ndarray) -> np.ndarray:
         [p_open, p_mel1, p_mel2, p_mel3, p_mir1, p_mir2, p_build1, p_build2, p_fin1, p_fin2, p_out1, p_out2, p_wrap],
         [0.85,   0.90,   0.90,   0.78,   0.72,   0.85,   0.90,     0.82,     0.95,   1.00,   1.00,   0.95]
     )
-    bed = bed[:32 * SR].copy()
+    bed = retain_music(bed[:32 * SR])
     ramp = np.linspace(0, np.pi / 2, SR, dtype=np.float32)[:, None]
     bed[-SR:] = bed[-SR:] * np.cos(ramp) + bed[:SR] * np.sin(ramp)
     bed *= min(0.082 / float(np.sqrt(np.mean(bed ** 2))), 0.80 / float(np.max(np.abs(bed))))
@@ -218,7 +242,6 @@ def prepare(music: Path, foley: Path, destination: Path, *, single_reference=Fal
         "align":   (30.180, 1.220, 0.225, 0.65, False),
         "home":    (34.620, 1.650, 0.240, 0.45, False),
         "return":  (31.020, 0.550, 0.140, 0.50, False),
-        "heron":   (14.140, 0.820, 0.165, 1.15, False),
     }
     pack = {
         name: short_effect(recording, start, dur, peak, subtract=sub, trim_lead=trim)

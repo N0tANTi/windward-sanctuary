@@ -35,6 +35,19 @@ function courierFoley(ctx,output){
     brush(t,.067,.34*weight,2900,940,pan,.003);
     knock(t+.013,1120,1080,.064,.038*weight,pan);
   }
+  function windlass(t){
+    // The drive is continuous while the span rises. Reserve the single
+    // metallic latch for the actual end of travel (the separate lock event).
+    brush(t,2.64,.15,540,790,-.22,.47);
+    brush(t+.09,2.48,.048,1650,1010,-.22,.55);
+    const drive=ctx.createOscillator();
+    drive.type='triangle';
+    drive.frequency.setValueAtTime(83,t);
+    drive.frequency.linearRampToValueAtTime(115,t+.67);
+    drive.frequency.linearRampToValueAtTime(96,t+2.63);
+    envelope(drive,t,.37,2.64,.043,-.22);
+    drive.start(t);drive.stop(t+2.64);
+  }
   return (kind,t,weight=1)=>{
     switch(kind){
       case 'step': step(t,false,weight);break;
@@ -42,13 +55,8 @@ function courierFoley(ctx,output){
       case 'jump':
         brush(t,.13,.18,780,2600,-.08);
         knock(t,155,100,.071,.082,-.06,'triangle');break;
-      case 'ratchet':
-        for(let j=0;j<12;j++){
-          const at=t+.04+j*.208+.018*Math.sin(j*1.8);
-          gear(at,.67+.21*Math.cos(j*1.1),-.10);
-          if(j%3===0)brush(at+.025,.31,.15,610,330,-.16,.038);
-        }
-        break;
+      case 'ratchet': windlass(t);break;
+      case 'wing': brush(t,.38,.065*weight,2200,4100,.44,.095);break;
       case 'lock':
         knock(t,176,59,.23,.24,0,'triangle');gear(t+.025,1,.06);break;
       case 'turn':
@@ -123,7 +131,7 @@ function soundstage(ctx,buffers) {
     const footSend=ctx.createGain();footSend.gain.value=.23;
     feetBus.connect(footSend);footSend.connect(rev);
   }
-  const synth=clean?courierFoley(ctx,mix):null;
+  const synth=courierFoley(ctx,clean?mix:sfxBus);
   let bed,footfalls=0;
   function startBed(t,position){
     bed=ctx.createBufferSource();bed.buffer=buffers.bed;
@@ -245,17 +253,17 @@ function soundstage(ctx,buffers) {
     }
     if(kind==='ratchet'){
       duckMusic(t,.84,2.45,.45);
-      playSample('ratchet',t,1.02,1,-.06);
+      synth('ratchet',t);
       // Synced to the two shore herons launching at gateAt + 0.20s and + 0.84s
-      playSample('heron',t+.20,.58,1.02,.24);
-      playSample('heron',t+.84,.44,1.14,.36);
+      synth('wing',t+.20,1);
+      synth('wing',t+.84,.76);
       return;
     }
     if(kind==='align'){
       duckMusic(t,.88,.95,.40);
       playSample('align',t,1.15,1,.10);
       // Third shore heron launches at alignedAt + 0.55s
-      playSample('heron',t+.55,.52,1.06,.28);
+      synth('wing',t+.55,.87);
       return;
     }
     if(kind==='home'){

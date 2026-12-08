@@ -90,6 +90,6 @@ def export(showcase=False, use_reference=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--showcase", action="store_true", help="Export the real-time playthrough with key highlights")
-    parser.add_argument("--reference-audio", action="store_true", help="Use the saved historical reference mix")
+    parser.add_argument("--reference-audio", action="store_true", help="Use the saved local reference soundtrack and foley")
     args = parser.parse_args()
     export(args.showcase, args.reference_audio)

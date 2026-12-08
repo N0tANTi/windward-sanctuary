@@ -21,6 +21,14 @@ function canopy(s,l) {
   const u=smooth(s.lift),cx=(gate.left+gate.right)/2,cy=494-164*u,r=172;
   // An alabaster fan with an engraved map of the local sky.
   local(cx,cy,1,()=>{
+    // A rear casting and two trunnions carry the fan into its guide towers.
+    for(const side of [-1,1]){
+      const end=side*r;
+      rect(side<0?end-18:end-2,-4,21,7,'#856b61');
+      line([[end,-3],[end+side*15,-3]],'#e5bd87',1.7);
+    }
+    g.beginPath();g.arc(7,-5,r,Math.PI,TAU);g.lineTo(r+7,1);g.lineTo(-r+7,1);
+    g.closePath();paint('#b78c7b',ink,1.1);
     g.beginPath();g.moveTo(-r,0);g.arc(0,0,r,Math.PI,TAU);g.closePath();
     paint('#eed1ad',ink,1.35);
     g.save();g.clip();
@@ -94,7 +102,9 @@ function wheel(x,y,s,turn,hint=0,t=0) {
 }
 function plinth(x,y,k){
   local(x,y,k,()=>{
-    path([[-28,0],[-26,-5],[-17,-9],[-14,-42],[14,-42],[17,-9],[24,-7],[29,0]],'#e6c3a5',ink);
+    const stoneLight=g.createLinearGradient(-21,-24,22,-15);
+    stoneLight.addColorStop(0,'#f5d9b4');stoneLight.addColorStop(.54,'#e4be9d');stoneLight.addColorStop(1,'#b48d8a');
+    path([[-28,0],[-26,-5],[-17,-9],[-14,-42],[14,-42],[17,-9],[24,-7],[29,0]],stoneLight,ink);
     path([[5,-42],[14,-42],[17,-9],[24,-7],[29,0],[12,0],[9,-9]],'#bc958e',lightInk);
     path([[-18,-40],[-17,-46],[15,-46],[19,-40]],'#fae1b9',ink);
     for(let i=0;i<3;i++) line([[-18,-7+i*2],[15,-7+i*2]],lightInk,.65);
@@ -135,7 +145,10 @@ function optical(s) {
   }
   g.restore();
   local(cx,cy,1,()=>{
+    ellipse(4,-3,54,54,null,'#997866',4);
     ellipse(0,0,54,54,null,ink,4.2);ellipse(0,0,54,54,null,'#e1b477',2.5);
+    g.beginPath();g.arc(0,0,54,-2.84,-1.16);paint(null,'#fff0b6',2.2);
+    g.beginPath();g.arc(0,0,54,.26,1.22);paint(null,'#ac7c59',2.1);
     g.save();g.rotate(-.48);
     ellipse(0,0,32,54,null,ink,3.7);ellipse(0,0,32,54,null,'#edc482',2);
     g.restore();g.rotate(angle*.67+.35);
@@ -170,21 +183,28 @@ function optical(s) {
       if(age>=0 && age<.65) dip=3.4*Math.exp(-age*8.5)*Math.sin(age*23);
     }
     const h=y+132*(1-rise)+dip,w=b-a;
-    // Recessed brass guide tracks soften in the mist before the steps rise.
-    g.save();g.globalAlpha=.36+.64*smooth(s.stairs*2.5);
-    for(const xx of [a+22,b-17]){
-      line([[xx,y+11],[xx,y+164]],'#a7887e',1.8);line([[xx+2,y+12],[xx+2,y+161]],'#efc6a0',.95);
+    // The plunger retracts inside the fixed salt-stained sleeve at high tide.
+    const mid=(a+b)/2, collar=waterLevel-12-i*2,base=waterLevel+15;
+    if(h+18<base){
+      const top=h+16,bottom=Math.max(top,collar+4);
+      path([[mid-8,top],[mid+7,top],[mid+7,bottom],[mid-8,bottom]],'#ba9170',ink);
+      rect(mid+2,top,4,bottom-top,'#866e69');rect(mid-5,top,2,bottom-top,'#f5cf91');
     }
-    g.restore();
+    path([[mid-14,collar+1],[mid+14,collar+1],[mid+17,base],[mid-18,base]],'#a58979',ink);
+    path([[mid+7,collar+1],[mid+14,collar+1],[mid+17,base],[mid+8,base]],'#756f70');
+    rect(mid-15,collar,30,4,'#d1ab81');
+    line([[mid-15,collar],[mid+15,collar]],'#f9dcaa',1.3);
     // Brine water runoff streaks dripping off rising slabs.
     if(rise>.05 && rise<.97){
       const dripAlpha=Math.sin(Math.PI*rise)*.78;
       g.save();g.globalAlpha=dripAlpha;
       for(let d=0;d<6;d++){
-        const dx=a+12+d*(w-24)/5;
-        const dropLen=12+((d*17)%16)+18*(1-rise);
-        line([[dx,h+11],[dx,h+11+dropLen]],'#eaf3dc',1.3);
-        ellipse(dx,h+13+dropLen,1.2,2.1,'#fff5d6');
+        const dx=a+12+d*(w-24)/5,span=Math.max(0,waterLevel-h-13);
+        const phase=((s.time-s.alignedAt)*(2.15+d*.11)+d*.37)%1;
+        const tip=h+12+span*phase*phase;
+        const run=Math.min(span,3+(1-phase)*7*(1-rise));
+        line([[dx,h+11],[dx-.6,h+11+run]],'#eaf3dc',1);
+        ellipse(dx-phase*1.7,tip,.8,1+phase*1.2,'#fff5d6');
       }
       g.restore();
     }

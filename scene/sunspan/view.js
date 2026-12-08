@@ -5,7 +5,13 @@ const clouds=makePlate(1800,265,cloudBank);
 const amberClouds=makePlate(1800,265,()=>cloudBank(true));
 const wisps=makePlate(1800,231,highWisps);
 const farLayer=makePlate(1900,720,distant);
-const middleLayer=makePlate(2510,720,()=>{middle();farInlet();});
+const middleLayer=makePlate(2510,720,()=>{
+  middle();farInlet();
+  g.save();g.globalCompositeOperation='source-atop';
+  const air=g.createLinearGradient(0,215,0,540);
+  air.addColorStop(0,'#c2c6e127');air.addColorStop(.65,'#ebd0c340');air.addColorStop(1,'#d1dacf16');
+  rect(0,200,2510,380,air);g.restore();
+});
 const stoneLayer=makePlate(3310,720,landscape);
 const frontLayer=makePlate(3690,720,foreground);
 const bankGrasses=grassSprites(bankPlants), frontGrasses=grassSprites(frontPlants);
@@ -20,19 +26,19 @@ function paper(){
 }
 const grain=paper();
 function shadow(s,p,l){
-  const shear=.36+.31*l.late,dy=.078,feet=[bootGeometry(s,0),bootGeometry(s,1)];
+  const [shear,dy]=sunlightProjection(l),feet=[bootGeometry(s,0),bootGeometry(s,1)];
   // Project onto each tread separately so the gap stays empty on takeoff.
   for(const [a,b,y] of surfaces(s)){
     const height=y-s.y;
     if(height < -2 || height>170 || s.x+shear*(height+82)+32<a || s.x-36>b)continue;
-    g.save();g.beginPath();g.rect(a,y-20,b-a,21);g.clip();
+    g.save();g.beginPath();g.rect(a,y-20,b-a,25);g.clip();
     for(const f of feet){
       const sole=s.y+f.y;
       if(Math.abs(sole-y)<2.7)
         ellipse(s.x+f.x*s.dir-2*s.dir,y-.6,6.8,1.3,'#4d435653');
     }
     g.globalAlpha=(.17+.20*l.sun)*(1-.0032*height);
-    const project=([x,h])=>[s.x+x*s.dir+shear*(height-h),y-dy*(height-h)-.7];
+    const project=([x,h])=>[s.x+x*s.dir+shear*(height-h),y+dy*(height-h)*.24-.7];
     const hip=project([p.hipX,p.hipY]),neck=project(bodyPoint(p,0,-55));
     // Stroke a single path so overlapping limbs do not darken at the joints.
     g.beginPath();
@@ -125,7 +131,9 @@ function field(s) {
     optical(s);wheel(lens.wheel,498,1,wheelRotation(s,lens),nearLens,s.time);
   }
   lantern(summit+45,435,s);
-  shadow(s,p,l);drawPuffs(s);courier(s,p,l);drawRespawn(s);
+  castSunShadows(s,l,'floor');
+  shadow(s,p,l);drawPuffs(s);litCourier(s,p,l);drawRespawn(s);
+  nearParapet(cam);
   // Fine windborne seeds travel across the plate at different depths.
   for(let i=0;i<32;i++){
     const x=(i*131.71+s.time*(9+i%6))%3330;

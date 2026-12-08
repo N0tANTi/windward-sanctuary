@@ -39,8 +39,8 @@ function windCloud(x,y,k,l) {
 }
 function drawSky(s,l,moonPlate) {
   const grad=g.createLinearGradient(0,0,0,505);
-  grad.addColorStop(0,skyColor(0x677fc6,0x669bc8,0x9382b6,l));
-  grad.addColorStop(.38,skyColor(0xa3a6da,0xa6cce1,0xddadb9,l));
+  grad.addColorStop(0,skyColor(0x546fc4,0x528fbd,0x937eaf,l));
+  grad.addColorStop(.38,skyColor(0x999ed7,0x9fc9dc,0xddadb9,l));
   grad.addColorStop(.72,skyColor(0xd5c3da,0xf6d9c1,0xffcd9e,l));
   grad.addColorStop(1,skyColor(0xf3d4c8,0xffe8c1,0xffdfb4,l));
   rect(0,0,1280,720,grad);

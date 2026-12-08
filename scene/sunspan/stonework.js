@@ -62,7 +62,7 @@ function bluff(a,b,y,num) {
   for(let x=a-12;x<b+60;){
     const w=21+r()*89,dy=r()*37, shift=r()*32-14;
     path([[x,y+13],[x+w,y+13],[x+w*.85,y+56+dy],[x+w+shift,y+102],[x+w*.70,y+172],[x+w*.99,748],[x+shift,748],[x+w*.14,y+145],[x-w*.06,y+95],[x+w*.12,y+53]],
-      ['#e9a28a','#e3a18b','#d99382','#d18c80','#efa990'][Math.floor(r()*5)],'#bd8380',.65);
+      ['#eaa188','#e59b85','#d88b78','#c67f74','#efaa91'][Math.floor(r()*5)],'#bb807a',.65);
     line([[x+w*.2,y+24],[x+w*.21,y+52],[x+w*.13,y+66],[x+w*.15,y+86]],'#f1b39a',1.3);
     x+=w;
   }
@@ -76,6 +76,9 @@ function bluff(a,b,y,num) {
     line([[x,yy],[x+w*.31,yy-2],[x+w*.59,yy-1],[x+w,yy-4]],'#be847d',.65);
   }
   rngLines(a,y+19,b-a,229,(b-a)*.57,r,'#b67f7b');
+  const undercut=g.createLinearGradient(0,y+20,0,y+47);
+  undercut.addColorStop(0,'#855d7061');undercut.addColorStop(.4,'#95656f29');
+  undercut.addColorStop(1,'#95656f00');rect(a-5,y+20,b-a+12,27,undercut);
   g.restore();
   path([[a,y+3],[b,y+3],[b,y+18],[b-8,y+22],[a+4,y+21]],'#d8b098',ink);
   for(let x=a+8;x<b-3;x+=27+r()*32) line([[x,y+6],[x-1,y+19]],lightInk);
@@ -103,9 +106,16 @@ function portal(x,base,k) {
       g.lineTo(42,0);g.lineTo(42,-84);g.arc(0,-84,42,0,Math.PI,true);
       g.lineTo(-42,0);g.closePath();paint(body,edge,1.15);g.restore();
     }
-    facade(20,-12,'#ccaaa3');facade(0,0,'#f7e0c4');
-    path([[w,roof],[w+20,roof-12],[w+20,-12],[w,0]],'#d5b2a5',edge);
+    const limestone=g.createLinearGradient(-w,-174,w,-42);
+    limestone.addColorStop(0,'#fff0ce');limestone.addColorStop(.55,'#f3d8b6');limestone.addColorStop(1,'#ddbaa9');
+    facade(20,-12,'#bb9495');facade(0,0,limestone);
+    path([[w,roof],[w+20,roof-12],[w+20,-12],[w,0]],'#c99f98',edge);
     path([[-w-4,roof],[-w+16,roof-12],[w+23,roof-12],[w+4,roof]],cream,edge);
+    path([[-w,roof+1],[w,roof+1],[w,roof+9],[-w+4,roof+5]],'#b8988869');
+    // The thickness of the sunlit arch casts a wedge inside its passage.
+    path([[-42,0],[-42,-85],[-39,-99],[-32,-112],[-20,-122],[-10,-124],
+      [-23,-111],[-31,-92],[-31,-7]],'#ad8c90',edge,.6);
+    line([[-42,0],[-42,-83],[-40,-95]],'#fff1d0',1.7);
     for(const side of [-1,1]){
       const cx=side*60;
       blocks(cx-12,roof+7,24,202,r,'#c4a4a1');
@@ -140,6 +150,8 @@ function portal(x,base,k) {
 function solarArchive(x,y,k) {
   local(x,y,k,()=>{
     const edge='#9f848d',pale='#f5d6b8',lit='#fae2c5',shadow='#d4a6a0',r=seed(5671);
+    path([[-157,-12],[78,-12],[101,-26],[101,26],[-157,26]],'#d5aa9e',edge);
+    path([[-157,-12],[77,-12],[77,-7],[-157,-7]],lit,edge,.7);
     // The archive is built against a round drum. Its stair, loggia and giant
     // sun chart share a single vanishing direction to the right.
     path([[-139,-11],[-139,-106],[-80,-136],[-56,-151],[-29,-189],[-13,-199],[39,-202],[62,-186],[73,-157],[74,-33],[44,-16]],pale,edge);
@@ -206,14 +218,58 @@ function windTower(x,y,k){
   });
 }
 const bankPlants=[];
+function stoneFoot(a,b,y,bottom){
+  // Put the back face on the paving and carry the front face into the bank.
+  path([[a-6,y+2],[a+5,y-5],[b+12,y-5],[b+3,y+2]],'#f6dbb6',ink);
+  path([[a-6,y+2],[b+3,y+2],[b+3,bottom],[a-6,bottom]],'#d6ab91',lightInk);
+  path([[b+3,y+2],[b+12,y-5],[b+12,bottom-7],[b+3,bottom]],'#b08380',lightInk);
+  line([[a-5,y+4],[b+2,y+4]],'#fae4bd',1.4);
+  for(let yy=y+5,row=0;yy<bottom;yy+=19,row++){
+    const base=Math.min(yy+19,bottom);
+    for(let x=a+7+(row%2)*15;x<b;x+=32)line([[x,yy],[x-.8,base]],'#b18d87',.7);
+    if(base<bottom)line([[a-5,base],[b+3,base],[b+11,base-6]],'#b38d83',.68);
+  }
+}
+function stonePigment(){
+  // Dry speckles cluster in patches over the masonry, with bare areas between.
+  // Composite onto this plate once so details stay fixed as the camera moves.
+  const r=seed(9041);
+  g.save();g.globalCompositeOperation='source-atop';
+  for(let i=0;i<6700;i++){
+    const x=r()*3310,y=100+r()*510,spread=3+r()*12;
+    const color=i%3===0?'#fff1ca36':'#995f741d';
+    for(let j=0;j<4;j++){
+      const xx=x+(r()-.5)*spread,yy=y+(r()-.5)*spread*.6;
+      rect(xx,yy,.45+r()*1.8,.42+r()*.73,color);
+    }
+  }
+  const wet=g.createLinearGradient(0,548,0,574);
+  wet.addColorStop(0,'#6e676f00');wet.addColorStop(.65,'#8b6e7433');wet.addColorStop(1,'#597a7b56');
+  rect(0,548,3310,26,wet);
+  g.restore();
+}
 function landscape() {
-  windTower(-15,477,1.63);windTower(1392,476,1.09);windTower(2920,446,1.38);
-  arcade(-162,478,8,1.23,'#efd1b5',lightInk);
-  arcade(1170,474,12,1.12,'#edccb1',lightInk);
-  portal(2423,421,1.47);portal(2663,418,1.12);
-  tower(727,489,42,221,721);tower(1118,489,42,221,422);
   bluff(-155,gate.left,500,52);bluff(gate.right,lens.left,500,91);
   bluff(lens.right,3270,435,168);
+  for(const [x,y,k] of [[-15,477,1.63],[1392,476,1.09],[2920,420,1.38]]){
+    stoneFoot(x-59*k,x+57*k,y,y+9);
+    windTower(x,y,k);
+  }
+  arcade(-162,478,8,1.23,'#efd1b5',lightInk,10);
+  arcade(1170,474,12,1.12,'#edccb1',lightInk,14);
+  for(const [x,y,k] of [[2423,421,1.47],[2663,418,1.12]]){
+    for(const side of [-1,1]){
+      const a=x+(side<0?-77:42)*k,b=a+35*k;
+      path([[a,y+3],[b,y+3],[b+43*k,y+12],[a+25*k,y+11]],'#835e7040');
+      stoneFoot(a,b,y-1,y+4);
+    }
+    portal(x,y,k);
+  }
+  for(const [x,id] of [[727,721],[1118,422]]){
+    stoneFoot(x-23,x+23,489,waterLevel+13);
+    tower(x,489,42,221,id);
+  }
+  stoneFoot(2174,2204,419,waterLevel+14);
   const r=seed(812);
   for(const [a,b,y] of [[-60,535,500],[1160,1560,500],[2260,2440,435],[2700,3180,435]]){
     for(let x=a;x<b;x+=69+r()*95){
@@ -221,4 +277,5 @@ function landscape() {
       rock(x-9,y-15,.3+r()*.51,r);
     }
   }
+  stonePigment();
 }

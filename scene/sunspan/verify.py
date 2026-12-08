@@ -140,6 +140,68 @@ def check_estuary(page):
     print("Fixed-camera sky, water and reflected courier change:", measured)
 
 
+def check_piers_and_drift(page):
+    observed = page.evaluate("""() => {
+        const s=freshLevel();s.stairs=1;s.aligned=true;s.alignedAt=0;s.time=10;
+        const layer=makePlate(437,590,()=>{
+            g.translate(-lens.left,0);optical(s);
+        },1);
+        const ctx=layer.c.getContext('2d');
+        const stems=steps.map(([a,b,y])=>{
+            const cx=Math.floor((a+b)/2)-lens.left;
+            for(let yy=y+20;yy<=waterLevel+5;yy++){
+                if(ctx.getImageData(cx,yy,1,1).data[3]<220)return false;
+            }
+            return true;
+        });
+        const arch=makePlate(120,95,()=>arcade(10,65,2,1,'#eeccaa','#886655',14),1);
+        const masonry=arch.c.getContext('2d');
+        const solid=(x,y)=>masonry.getImageData(x,y,1,1).data[3]===255;
+        const founded=solid(48,62) && solid(48,70) && solid(48,78) && !solid(29,52);
+        const piece=reedLitter[16];s.camera=1200;
+        const poses=[0,.5,1,1.5,2,3,4].map(t=>{s.time=t;return driftPose(piece,s)});
+        const extent=(arr,key)=>Math.max(...arr.map(p=>p[key]))-Math.min(...arr.map(p=>p[key]));
+        s.time=16.7;
+        const quiet=driftPose(piece,s);s.camera+=120;
+        const parallax=Math.abs(quiet.x-driftPose(piece,s).x);
+        s.splashX=quiet.x;s.splashAt=s.time-.49;
+        const wave=driftPose(piece,s);
+        return {stems,founded,travel:extent(poses,'x'),heave:extent(poses,'y'),
+            roll:extent(poses,'angle'),parallax,splash:Math.abs(quiet.y-wave.y)};
+    }""")
+    assert all(observed["stems"]) and observed["founded"], observed
+    assert observed["travel"]>16 and observed["heave"]>1 and observed["roll"]>.055, observed
+    assert observed["parallax"]<1e-7 and observed["splash"]>.25, observed
+    print("Arcade footings, three submerged pistons and reed motion passed", observed)
+
+
+def check_shared_light(page):
+    result=page.evaluate("""() => {
+        const s=freshLevel();s.time=7;s.gateOn=true;s.lift=1;s.camera=350;
+        const l=daylight(s),[shear,depth]=sunlightProjection(l);
+        const crossing=727+(500-489)*shear/depth;
+        function figureAt(x){
+            s.x=x;s.motion=freshMotion(x);
+            makePlate(140,112,()=>{g.translate(70-x,-397);litCourier(s,courierPose(s),l);},1);
+            const rgba=figureContext.getImageData(0,0,figureCanvas.width,figureCanvas.height).data;
+            let sum=0,count=0;
+            for(let i=0;i<rgba.length;i+=4)if(rgba[i+3]>250){
+                sum+=rgba[i]*.21+rgba[i+1]*.72+rgba[i+2]*.07;count++;
+            }
+            return sum/count;
+        }
+        const shade=figureAt(crossing),sun=figureAt(625);
+        const floor=makePlate(300,35,()=>{g.translate(-600,-478);castSunShadows(s,l,'floor');},1);
+        const alpha=(plate,x,y)=>plate.c.getContext('2d').getImageData(x,y,1,1).data[3];
+        const curb=makePlate(90,55,()=>{g.translate(-280,-460);nearParapet(280);},1);
+        return {sun,shade,groundShadow:alpha(floor,Math.round(crossing)-600,22),
+            groundSun:alpha(floor,25,22),frontStone:alpha(curb,25,37),headroom:alpha(curb,25,4)};
+    }""")
+    assert result["sun"]>result["shade"]+12 and result["groundShadow"]>35, result
+    assert result["groundSun"]==0 and result["frontStone"]==255 and result["headroom"]==0, result
+    print("Courier, ground projection and foreground occlusion passed",result)
+
+
 def check_motion(page):
     measurements = page.evaluate("""() => {
         const s=freshLevel();
@@ -271,6 +333,8 @@ def verify():
         assert actions == ["ratchet", "lock", "turn", "turn", "align", "jump", "land", "jump", "land", "home"]
         check_motion(page)
         check_estuary(page)
+        check_piers_and_drift(page)
+        check_shared_light(page)
         check_daylight(page)
         check_showcase(page)
         check_clean_audio(page)

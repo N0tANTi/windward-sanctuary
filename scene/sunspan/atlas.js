@@ -169,7 +169,18 @@ function observatory(x,y,k,num) {
     g.beginPath();g.ellipse(0,-144,107,11,0,0,Math.PI);paint(null,ed,1.2);
   });
 }
-function arcade(x,y,count,size,color,edge) {
+function arcade(x,y,count,size,color,edge,foundation=10) {
+  const width=count*38*size, end=x+width;
+  path([[x-3,y-1],[end+3,y-1],[end+3,y+foundation],[x-3,y+foundation]],color,edge,.7);
+  path([[end+3,y-1],[end+12*size,y-7*size],[end+12*size,y+foundation-6*size],[end+3,y+foundation]],'#c29b96',edge,.7);
+  for(let i=0;i<count;i++){
+    const cx=x+(i+.5)*38*size, spring=y-23*size;
+    g.beginPath();g.moveTo(cx-13*size,y);g.lineTo(cx-13*size,spring);
+    g.arc(cx,spring,13*size,Math.PI,TAU);g.lineTo(cx+13*size,y);
+    g.lineTo(cx+10*size,y);g.lineTo(cx+10*size,spring);
+    g.arc(cx-2*size,spring,12*size,0,Math.PI,true);g.lineTo(cx-14*size,y);
+    g.closePath();paint('#b99698');
+  }
   g.beginPath();g.moveTo(x,y-53*size);g.lineTo(x+count*38*size,y-53*size);
   g.lineTo(x+count*38*size,y);
   for (let i=count-1;i>=0;i--) {
@@ -179,6 +190,21 @@ function arcade(x,y,count,size,color,edge) {
   }
   g.lineTo(x,y);g.closePath();paint(color,edge,.75);
   line([[x,y-48*size],[x+count*38*size,y-48*size]],edge,.7);
+  for(let i=0;i<=count;i++){
+    const cx=x+i*38*size,half=(i===0 || i===count)?3:6;
+    const dx=(i===0?3:i===count?-3:0)*size;
+    rect(cx+dx+(half-3)*size,y-23*size,3*size,23*size,'#c5a19a');
+    rect(cx+dx-(half+1)*size,y-2.5*size,(half+1)*2*size,3*size,'#f6dabb');
+    if(i<count){
+      const mid=cx+19*size;
+      for(const a of [-2.4,-1.57,-.74]){
+        line([[mid+13*size*Math.cos(a),y-23*size+13*size*Math.sin(a)],
+              [mid+17*size*Math.cos(a),y-23*size+17*size*Math.sin(a)]],edge,.55);
+      }
+      line([[mid,y+4*size],[mid-1,y+foundation]],edge,.6);
+    }
+  }
+  line([[x-3,y+2*size],[end+3,y+2*size]],'#fae3c3',1.45*size);
 }
 function middle() {
   const r=seed(244);
@@ -186,13 +212,29 @@ function middle() {
     const x=-100+i*232+r()*55, w=110+r()*180;
     mesa(x,488+r()*52,w,47+r()*79,r,['#e5ada8','#d49ca4','#bf929b']);
   }
-  observatory(278,382,.75,11);observatory(1350,365,.53,43);observatory(2020,387,.90,71);
-  arcade(310,400,18,.72,'#eed0b9','#c3a0a1');
-  arcade(1440,402,15,.79,'#e8c6b3','#c3a0a1');
+  for(const [x,y,k,id] of [[278,382,.75,11],[1350,365,.53,43],[2020,387,.90,71]]){
+    const w=58*k;
+    path([[x-w,y-1],[x+w,y-1],[x+w+3,y+14],[x+w+15,y+20],[x+w+10,y+28],
+      [x+w+38,442],[x+w+58,455],[x-w-50,455],[x-w-20,y+29],[x-w-7,y+20]],'#dfb1a8','#c49aa3',.7);
+    path([[x+w*.42,y+2],[x+w,y-1],[x+w+3,y+14],[x+w+15,y+20],[x+w+10,y+28],
+      [x+w+38,442],[x+w+58,455],[x+w*.62,455],[x+w*.50,y+39],[x+w*.66,y+22]],'#c99ca0');
+    line([[x-w-3,y+5],[x+w+2,y+5]],'#ecc9b7',1.6);
+    const grit=seed(id);
+    for(let j=0;j<22;j++){
+      const xx=x-w+grit()*w*1.55,yy=y+8+grit()*34;
+      line([[xx,yy],[xx+4,yy-.47],[xx+7+grit()*13,yy-.5]],'#c89ea0',.62);
+    }
+    observatory(x,y,k,id);
+  }
+  arcade(310,400,18,.72,'#eed0b9','#c3a0a1',52);
+  arcade(1440,402,15,.79,'#e8c6b3','#c3a0a1',51);
   solarArchive(541,445,.96);
   for (let i=0;i<19;i++){
     const x=i*136+r()*75,y=390+r()*28;
-    if(i%4===0) spire(x,y,42+r()*29,'#ecd0b9','#bf98a1');
+    if(i%4===0){
+      path([[x-9,y-1],[x+9,y-1],[x+12,449],[x-12,449]],'#e4bdb2','#c29da5',.7);
+      spire(x,y,42+r()*29,'#ecd0b9','#bf98a1');
+    }
   }
   // The broad floor of the canyon recedes into a rose-coloured salt lake.
   path([[0,447],[174,423],[282,434],[481,419],[624,450],[815,418],[985,437],[1180,421],[1402,452],[1630,423],[1990,447],[2360,423],[2700,450],[2700,720],[0,720]],'#e9b3af','#cf9eab');

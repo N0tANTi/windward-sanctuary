@@ -45,6 +45,17 @@ function cloudShade(stone,cam,t,l) {
     wash.addColorStop(1,'#78608a00');c.fillStyle=wash;c.fillRect(-360,-360,720,720);
     c.restore();
   }
+  // Reflected water light travels up the lowest stones and fades into the
+  // dry wall. The same stone mask keeps it off the open span and the sky.
+  const glow=c.createLinearGradient(0,542,0,571);
+  glow.addColorStop(0,'#b2e0cb00');glow.addColorStop(1,'#c3edcd65');
+  c.fillStyle=glow;c.fillRect(0,542,1280,29);
+  for(let i=0;i<26;i++){
+    const wx=(i*137.2)%1510,sx=((wx-cam)%1510+1510)%1510-100;
+    const crest=Math.sin(t*1.43+wx*.024),y=556+(i*11.3)%12+crest*1.45;
+    c.strokeStyle='rgba(225,249,216,'+(.10+.13*(.5+.5*crest)*l.sun)+')';c.lineWidth=1.5;
+    c.beginPath();c.moveTo(sx,y);c.quadraticCurveTo(sx+10,y-2.3*crest,sx+21+9*crest,y-.6);c.stroke();
+  }
   c.globalCompositeOperation='destination-in';
   c.drawImage(stone.c,-cam,0,stone.w,stone.h);
   c.globalCompositeOperation='source-over';
@@ -98,7 +109,7 @@ function shoreBirds(s) {
   }
 }
 
-const mirrorDepth=.39;
+const mirrorDepth=.45;
 const reflection=document.createElement('canvas');
 reflection.width=1056;reflection.height=360;
 const reflectContext=reflection.getContext('2d',{alpha:false});
@@ -196,29 +207,91 @@ function splash(s) {
       '#fff1cc','#a9c7b8',.48);
   }
 }
-function saltShelf(x,y,k,t) {
-  local(x,y,k,()=>{
-    const wave=Math.sin(t*1.2+x)*1.5;
-    g.transform(1,Math.sin(x*.052)*.04,0,1,0,0);
-    g.beginPath();g.moveTo(-76,8);g.bezierCurveTo(-44,15,-17,6,1,8);
-    g.quadraticCurveTo(22,8,40,4);g.quadraticCurveTo(68,5,81,0);
-    g.quadraticCurveTo(44,8,29,6);g.quadraticCurveTo(9,12,-9,10);
-    g.quadraticCurveTo(-47,17,-76,8);paint('#629e9a62');
-    g.beginPath();g.moveTo(-79,5);g.bezierCurveTo(-68,0,-43,5,-34,-1);
-    g.bezierCurveTo(-22,-6,-6,-2,6,-8);g.bezierCurveTo(20,-13,34,-7,48,-8);
-    g.quadraticCurveTo(64,-7,77,-2);g.lineTo(83,-1);g.quadraticCurveTo(64,3,38,1);
-    g.bezierCurveTo(14,1,13,8,-11,6);g.bezierCurveTo(-32,5,-50,12,-79,5);
-    paint('#e7bb9d','#b59890',.78);
-    path([[-76,5],[-50,6],[-32,3],[-17,2],[-12,.5],[-20,4],[-51,8]],'#d4ac96');
-    g.beginPath();g.moveTo(-76,5);g.bezierCurveTo(-52,10,-30,4,-12,4);
-    g.bezierCurveTo(12,7,15,-2,38,-1);g.quadraticCurveTo(65,2,78,-2);paint(null,'#fff0cb',3.5);
-    line([[-63,8+wave],[-42,9+wave],[-31,7+wave],[-18,7+wave]],'#eef0cf',1.3);
-    line([[-12,0],[0,-1],[6,-4],[19,-4]],'#cba38f',.74);
-    for(let j=0;j<6;j++){
-      const a=-41+j*14,b=1.5-j*.9;
-      line([[a,b],[a+3,b-1.3],[a+6,b-1.2],[a+9,b-2.2]],j%2?'#f4d7b7':'#d7af94',.7);
+// Ripples travel across the world; a nearby splash reaches each reed at a
+// different time. Project both ends onto that surface to get its pitch.
+function surfaceWave(x,y,s){
+  const t=s.time,depth=(y-waterLevel)/150;
+  const swell=(1.55*Math.sin(x*.029+t*1.37+y*.048)+
+    .68*Math.sin(x*.053-t*1.93+y*.071))*(.54+depth*.62);
+  if(s.splashAt<0)return swell;
+  const dist=Math.hypot(x-s.splashX,(y-waterLevel)*2.4);
+  const since=t-s.splashAt-dist/146;
+  return swell+(since>0 && since<1.7
+    ? 5.6*Math.sin(since*13)*Math.exp(-2.9*since-dist/180)*(1-smooth((since-1.25)/.45)):0);
+}
+const reedLitter=(()=>{
+  const r=seed(4302);
+  return Array.from({length:29},(_,i)=>({
+    x:i===16?2074:i*124+r()*60, y:i===16?587:584+r()*119,
+    speed:i===16?7.9:4+r()*8, length:12+r()*24, phase:r()*TAU,
+    heading:(r()-.5)*1.4, kind:i%4, tint:r()>.5?'#c58c62':'#a48280'
+  }));
+})();
+function driftPose(piece,s){
+  const t=s.time, p=piece.phase;
+  const drift=piece.x-piece.speed*t+5.8*Math.sin(t*.62+p)+2.5*Math.sin(t*1.37+p*.8);
+  const x=s.camera+((drift-s.camera+64)%3680+3680)%3680-64;
+  const y=piece.y+2.6*Math.sin(t*.46+p)+.88*Math.sin(t*.81+p*.71);
+  const yaw=piece.heading+.28*Math.sin(t*.63+p)+.11*Math.sin(t*1.08+p);
+  const a=surfaceWave(x-9,y,s), b=surfaceWave(x+9,y,s);
+  return {x,y:y+(a+b)/2,angle:Math.atan2(Math.sin(yaw)*.46+(b-a)/18,Math.cos(yaw)),swell:(a+b)/2};
+}
+function driftingReeds(s){
+  for(const piece of reedLitter){
+    const pose=driftPose(piece,s),x=pose.x-s.camera;
+    if(x<-42 || x>1323)continue;
+    const d=(piece.y-waterLevel)/140,k=.62+.55*d,w=piece.length*k,phase=s.time*.95+piece.phase;
+    const trail=w*(1.05+.28*Math.sin(phase));
+    g.save();g.translate(x,pose.y);
+    const shine=.5+.5*Math.sin(phase+pose.swell*.3);
+    g.globalAlpha=.20+.40*shine;
+    g.beginPath();g.moveTo(-w*.42,.9);g.quadraticCurveTo(0,3.9*k,trail,2.3*k);
+    g.moveTo(w*.35,-.5);g.quadraticCurveTo(w*.76,-1.8,trail*.91,-.8);paint(null,'#fff4cf',1*k);
+    g.globalAlpha=1;g.rotate(pose.angle);
+    ellipse(1,2.2*k,w*.54,1.35*k,'#346c7248');
+    if(piece.kind===0 || piece.kind===3){
+      line([[-w*.58,1],[-w*.20,-1],[w*.24,.2],[w*.59,-2]],'#80664e',1.65*k);
+      line([[-w*.24,-.7],[-w*.09,-3.4*k],[w*.07,-4.4*k]],'#aa8160',1.3*k);
+      line([[-w*.52,.35],[-w*.22,-1.3],[0,-.7]],'#f1cd90',.82*k);
+      if(piece.kind===3){
+        for(let j=0;j<4;j++){
+          const dx=(-.25+j*.09)*w,ey=(-3+j*.8)*k;
+          path([[dx,0],[dx-5*k,ey-3*k],[dx-2*k,ey-3.4*k],[dx+3*k,ey]],j%2?'#ac8ba0':'#8d728b');
+        }
+      }
+    }else{
+      const h=(piece.kind===1?3.8:2.1)*k*(.85+.15*Math.sin(phase));
+      g.beginPath();g.moveTo(-w*.5,0);g.quadraticCurveTo(-w*.18,-h*1.45,w*.46,-h*.23);
+      g.quadraticCurveTo(w*.06,h,-w*.5,0);paint(piece.tint,'#876f6b',.55);
+      line([[-w*.61,.5],[-w*.27,.05],[w*.28,-h*.32]],'#edd1a5',.9*k);
     }
-  });
+    g.restore();
+  }
+}
+// The salt crust grows from the actual bank. Only its thin foam lip ebbs.
+const saltCrusts=(()=>{
+  const r=seed(8073),crusts=[];
+  for(const [a,b] of [[0,gate.left],[gate.right,lens.left],[lens.right,3260]]){
+    for(let x=a+20;x<b-40;){
+      const w=Math.min(b-8-x,35+r()*119), profile=Array.from({length:16},(_,j)=>
+        Math.sin(Math.PI*j/15)**.75*(2+r()*4+.9*Math.sin(j*.7)));
+      crusts.push({x,w,profile});x+=w+17+r()*65;
+    }
+  }
+  return crusts;
+})();
+function saltAtShore(s){
+  for(const {x,w,profile} of saltCrusts){
+    const sx=x-s.camera;
+    if(sx>1282 || sx+w<0)continue;
+    const rim=[],foam=[];
+    for(let j=0;j<profile.length;j++){
+      const world=x+w*j/(profile.length-1),y=shoreY(world,s.time),depth=profile[j];
+      rim.push([world-s.camera,y-.9]);foam.push([world-s.camera,y+depth+.6*Math.sin(world*.12+s.time*1.8)]);
+    }
+    path([...rim,...foam.slice().reverse()],'#dcc9a6');
+    line(foam,'#f9edd1',1.5);
+  }
 }
 const sunFlecks=(()=>{
   const random=seed(2109);
@@ -251,19 +324,26 @@ function estuary(s,l) {
   for(let x=-8;x<=1288;x+=8) bank.push([x,shoreY(x+cam,t)]);
   g.save();path([...bank,[1288,724],[-8,724]]);g.clip();
   const water=g.createLinearGradient(0,537,0,720);
-  water.addColorStop(0,skyColor(0xb1c9c6,0xbfd9c0,0xeacba9,l));
-  water.addColorStop(.46,skyColor(0x8db9bf,0x82c5bd,0xbab7ad,l));
-  water.addColorStop(1,skyColor(0x799fb7,0x73b6bd,0x9697b3,l));
+  water.addColorStop(0,skyColor(0xa5c7bf,0xa4d1b8,0xe3c49f,l));
+  water.addColorStop(.46,skyColor(0x80b4b4,0x63b9a7,0xa9b8a2,l));
+  water.addColorStop(1,skyColor(0x6c9fac,0x65aaa8,0x8c9bad,l));
   rect(0,535,1280,190,water);
   const stretch=reflection.height/525;
   for(let y=552;y<720;){
-    const depth=(y-552)/168, h=2.1+depth*2.4;
+    const depth=(y-552)/168, h=2.55+depth*2.25;
     const wave=Math.sin(y*.23+t*1.85)+.6*Math.sin(y*.53-t*2.4)+.37*Math.sin(y*.097+t);
-    const offset=wave*(1.8+depth*5);
-    const sy=(610-waterLevel+(y-waterLevel)/mirrorDepth+wave*2.1)*stretch;
+    const sy=(610-waterLevel+(y-waterLevel)/mirrorDepth+wave*1.55)*stretch;
     if(sy>=0) {
-      g.globalAlpha=(.43+.034*Math.sin(y*.24+t*1.85))*smooth((y-551)/13);
-      g.drawImage(reflection,0,sy,reflection.width,h*stretch/mirrorDepth,offset,y,1280,h+.35);
+      g.globalAlpha=(.55+.035*Math.sin(y*.24+t*1.85))*smooth((y-551)/13);
+      // Neighbouring ribbons share an endpoint. Their reflected piers shear
+      // locally as a crest travels under them, without tearing across the bay.
+      let last=0;
+      for(let edge=256;edge<=1280;edge+=256){
+        const current=edge===1280?0:(wave+1.45*Math.sin((edge+cam)*.012+y*.11-t*1.29))*(1.35+depth*2.8);
+        g.drawImage(reflection,(edge-256)*reflection.width/1280,sy,256*reflection.width/1280,
+          h*stretch/mirrorDepth,edge-256+last,y,256+current-last+.15,h+.25);
+        last=current;
+      }
     }
     y+=h;
   }
@@ -289,10 +369,7 @@ function estuary(s,l) {
   }
   g.globalAlpha=1;
   reflectedSun(l,t);
-  for(const [x,y,k] of [[85,646,.69],[392,701,1.2],[855,570,.39],[1042,672,1.05],
-    [1476,628,.75],[1840,695,1.3],[2170,585,.45],[2524,651,.92],[2966,697,1.13]]){
-    if(x-cam>-115 && x-cam<1395) saltShelf(x-cam,y,k,t);
-  }
+  driftingReeds(s);
   if(s.gateOn){
     for(const x of [gate.left,gate.right]) for(const lag of [.1,1.3,2.65])
       tideRing(x-cam,579,t-s.gateAt-lag,.84);
@@ -311,6 +388,7 @@ function estuary(s,l) {
     else if(contact.length){line(contact,'#f8e4bcbe',1.5);contact=[];}
   }
   if(contact.length)line(contact,'#f8e4bcbe',1.5);
+  saltAtShore(s);
   // Feather the horizon seam inside open water cuts so the far inlet blends into the foreground water.
   for(const [a,b] of [[gate.left,gate.right],[lens.left,lens.right]]){
     const x0=a-cam,x1=b-cam;

@@ -54,17 +54,22 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path, nargs="?", help="Gameplay reference for the three-column study")
     parser.add_argument("previous", type=Path)
-    parser.add_argument("--light", action="store_true", help="Compare the salt bay and daylight renders")
-    parser.add_argument("--current", type=Path, default=OUTPUT / "sunspan.mp4")
+    edition = parser.add_mutually_exclusive_group()
+    edition.add_argument("--light", action="store_true", help="Compare the salt bay and daylight renders")
+    edition.add_argument("--shore", action="store_true", help="Compare two real-time playthroughs at the bridge and inlet")
+    parser.add_argument("--current", type=Path)
     inputs = parser.parse_args()
-    if inputs.light and not inputs.reference:
+    current = inputs.current or OUTPUT / ("sunspan-showcase.mp4" if inputs.shore else "sunspan.mp4")
+    if inputs.shore and not inputs.reference:
+        compare([inputs.previous,current], ["调整前","调整后"], [([6.1,6.1],14,None)], "shore-comparison.mp4")
+    elif inputs.light and not inputs.reference:
         cuts = [(1, 1.8, None), (5.4, 2.1, "640:360:295:492"), (8.8, 2.3, None),
                 (17.8, 2.1, "640:360:350:433"), (21, 3, None)]
-        compare([inputs.previous, inputs.current], ["盐湾版", "天光版"],
+        compare([inputs.previous, current], ["盐湾版", "天光版"],
                 [([t, t], d, crop) for t, d, crop in cuts], "light-comparison.mp4")
-    elif inputs.reference and not inputs.light:
+    elif inputs.reference and not (inputs.light or inputs.shore):
         cuts = [(8.75, 4.6, 3.4), (12.9, 8.75, 2.6), (29.1, 13.2, 3)]
-        compare([inputs.reference, inputs.previous, inputs.current], ["关卡参考", "上一版", "本版"],
+        compare([inputs.reference, inputs.previous, current], ["关卡参考", "上一版", "本版"],
                 [([ref, t, t], d, None) for ref, t, d in cuts], "scene-comparison.mp4")
     else:
-        parser.error("Pass one previous salt bay film with --light, or a reference and previous film")
+        parser.error("Pass a previous film with --shore or --light, or a reference and previous film")

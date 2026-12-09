@@ -1,88 +1,195 @@
-// Dry event sounds have their own bus. No recordings are used by the clean mix.
-function courierFoley(ctx,output){
-  const noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),random=seed(653);
+// Layered procedural Web Audio foley (inspired by PlinkFX multi-layer synthesis):
+// zero-latency transients (<3 ms onset), surface-aware footsteps, rotation-locked
+// brass windlass mechanics, and shared sunlit-canyon ambience.
+function courierFoley(ctx,sfxOut,feetOut=sfxOut){
+  const sr=ctx.sampleRate, noise=ctx.createBuffer(1,sr*2,sr), random=seed(653);
   const samples=noise.getChannelData(0);
-  for(let n=0;n<samples.length;n++)samples[n]=random()*2-1;
-  let footfalls=0;
-  function envelope(node,t,attack,duration,amp,pan){
-    const gain=ctx.createGain(),sp=ctx.createStereoPanner();
+  for(let n=0;n<samples.length;n++) samples[n]=random()*2-1;
+  let stepSeq=0;
+
+  function envNode(node,t,attack,hold,decay,amp,pan,dest){
+    const gain=ctx.createGain(), sp=ctx.createStereoPanner();
+    const a=Math.max(.0012,attack), peak=Math.max(.00005,amp);
     gain.gain.setValueAtTime(.00001,t);
-    gain.gain.exponentialRampToValueAtTime(amp,t+attack);
-    gain.gain.exponentialRampToValueAtTime(amp*.18,t+attack+(duration-attack)*.42);
-    gain.gain.exponentialRampToValueAtTime(.00001,t+duration);
-    sp.pan.value=pan;node.connect(gain);gain.connect(sp);sp.connect(output);
+    gain.gain.linearRampToValueAtTime(peak,t+a);
+    if(hold>0) gain.gain.setValueAtTime(peak,t+a+hold);
+    gain.gain.exponentialRampToValueAtTime(.00001,t+a+hold+decay);
+    sp.pan.value=limit(pan,-1,1);
+    node.connect(gain);gain.connect(sp);sp.connect(dest);
   }
-  function knock(t,from,to,duration,amp,pan=0,type='sine'){
-    const osc=ctx.createOscillator();osc.type=type;
-    osc.frequency.setValueAtTime(from,t);osc.frequency.exponentialRampToValueAtTime(to,t+duration);
-    envelope(osc,t,.005,duration,amp,pan);osc.start(t);osc.stop(t+duration);
+  function tone(t,f0,f1,attack,decay,amp,pan=0,type='sine',dest=sfxOut){
+    const osc=ctx.createOscillator();
+    osc.type=type;
+    osc.frequency.setValueAtTime(f0,t);
+    if(f1!==f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+attack+decay);
+    envNode(osc,t,attack,0,decay,amp,pan,dest);
+    osc.start(t);osc.stop(t+attack+decay+.008);
   }
-  function brush(t,duration,amp,from,to,pan=0,attack=.009){
-    const src=ctx.createBufferSource(),bp=ctx.createBiquadFilter();
-    src.buffer=noise;src.loop=true;bp.type='bandpass';bp.Q.value=.76;
-    bp.frequency.setValueAtTime(from,t);bp.frequency.exponentialRampToValueAtTime(to,t+duration);
-    src.connect(bp);envelope(bp,t,attack,duration,amp,pan);
-    src.start(t,random()*.83);src.stop(t+duration);
+  function noiseBurst(t,attack,decay,amp,f0,f1,q=1.2,pan=0,filterType='bandpass',dest=sfxOut,offset=0){
+    const src=ctx.createBufferSource(), flt=ctx.createBiquadFilter();
+    src.buffer=noise;src.loop=true;
+    flt.type=filterType;flt.Q.value=q;
+    flt.frequency.setValueAtTime(f0,t);
+    if(f1!==f0) flt.frequency.exponentialRampToValueAtTime(Math.max(40,f1),t+attack+decay);
+    src.connect(flt);
+    envNode(flt,t,attack,0,decay,amp,pan,dest);
+    src.start(t,offset%1.5);src.stop(t+attack+decay+.008);
   }
-  function step(t,landing,weight=1){
-    const side=(footfalls++%2?1:-1)*.12,pitch=.94+random()*.12;
-    knock(t,(landing?174:141)*pitch,74,landing?.17:.085,(landing?.19:.105)*weight,side,'triangle');
-    brush(t+.011,landing?.16:.083,(landing?.31:.18)*weight,1950*pitch,590,side);
-    brush(t+.041,landing?.12:.061,(landing?.095:.065)*weight,3300,1250,side);
+
+  // Zero-latency surface-aware footsteps (peak at 2.5–5 ms for sub-frame A/V sync).
+  function footstep(t,surface='stone',foot=0,weight=1,landing=false){
+    const seq=stepSeq++;
+    const jitter=1+(((seq*37+foot*13)%7)-3)*.018;
+    const pan=landing?0:(foot?1:-1)*.09;
+    const w=(landing?1.35:1)*limit(weight,.35,1.25);
+    const off=((seq*19+foot*7)%23)*.061;
+
+    if(surface==='bridge'){
+      // Hollow timber-and-bronze bridge deck: unmistakable warm resonant plank body
+      tone(t,(landing?136:152)*jitter,56,.0016,landing?.088:.058,.155*w,pan,'triangle',feetOut);
+      // Dual hollow deck cavity modes
+      noiseBurst(t,.0015,landing?.072:.048,.165*w,265*jitter,225,4.8,pan,'bandpass',feetOut,off);
+      noiseBurst(t,.0018,landing?.055:.038,.095*w,440*jitter,370,4.2,pan,'bandpass',feetOut,off+.23);
+      // Warm sole contact tap (darker than sandstone)
+      noiseBurst(t,.0015,landing?.044:.028,.120*w,1580*jitter,780,1.2,pan,'bandpass',feetOut,off+.41);
+    } else if(surface==='slab'){
+      // Elevated carved sandstone + brass-rimmed floating pedestal: crisp, bright, slightly ringing
+      tone(t,(landing?188:205)*jitter,86,.0014,landing?.052:.034,.125*w,pan,'triangle',feetOut);
+      // Crisp stone-on-stone tap
+      noiseBurst(t,.0012,landing?.038:.024,.185*w,2950*jitter,1550,1.9,pan,'bandpass',feetOut,off);
+      noiseBurst(t,.0018,landing?.034:.020,.080*w,5200*jitter,2800,1.4,pan,'bandpass',feetOut,off+.19);
+      // Subtle in-key brass-rim overtone ring (D5 / A5)
+      tone(t,784*jitter,782*jitter,.002,landing?.125:.072,(landing?.022:.013)*w,pan,'sine',feetOut);
+      tone(t,1175*jitter,1172*jitter,.002,landing?.095:.055,(landing?.012:.007)*w,pan,'sine',feetOut);
+    } else {
+      // Sunlit sandstone bluff: grounded heel thud + dry fine sandy grit
+      tone(t,(landing?152:168)*jitter,58,.0015,landing?.064:.040,.135*w,pan,'triangle',feetOut);
+      noiseBurst(t,.0014,landing?.050:.030,.185*w,2150*jitter,880,1.35,pan,'bandpass',feetOut,off);
+      noiseBurst(t,.0020,landing?.042:.024,.095*w,3900*jitter,1950,1.15,pan,'bandpass',feetOut,off+.31);
+    }
   }
-  function gear(t,weight,pan){
-    knock(t,360,171,.072,.11*weight,pan,'triangle');
-    brush(t,.067,.34*weight,2900,940,pan,.003);
-    knock(t+.013,1120,1080,.064,.038*weight,pan);
+
+  // Brass & hardwood clockwork pawl click (distinctly metallic/mechanical, never footstep-like).
+  function brassPawl(t,strength=1,pan=-.12,pitch=1){
+    tone(t,390*pitch,185*pitch,.0015,.036,.078*strength,pan,'triangle',sfxOut);
+    tone(t,1040*pitch,990*pitch,.0012,.042,.046*strength,pan,'sine',sfxOut);
+    tone(t,2240*pitch,2120*pitch,.0010,.028,.024*strength,pan,'sine',sfxOut);
+    noiseBurst(t,.0010,.022,.135*strength,3600*pitch,1850,2.4,pan,'bandpass',sfxOut,t*.73);
   }
+
+  // First gate handwheel & rising sun-fan windlass synced to smooth(s.lift) over 2.65 s.
   function windlass(t){
-    // The drive is continuous while the span rises. Reserve the single
-    // metallic latch for the actual end of travel (the separate lock event).
-    brush(t,2.64,.15,540,790,-.22,.47);
-    brush(t+.09,2.48,.048,1650,1010,-.22,.55);
-    const drive=ctx.createOscillator();
-    drive.type='triangle';
-    drive.frequency.setValueAtTime(83,t);
-    drive.frequency.linearRampToValueAtTime(115,t+.67);
-    drive.frequency.linearRampToValueAtTime(96,t+2.63);
-    envelope(drive,t,.37,2.64,.043,-.22);
-    drive.start(t);drive.stop(t+2.64);
+    const dur=2.65;
+    // Continuous warm heavy stone-fan counterweight & brass chain slide (immediate engagement!)
+    noiseBurst(t,.045,dur-.06,.085,175,285,1.1,-.14,'bandpass',sfxOut,.12);
+    noiseBurst(t+.03,.12,dur-.16,.038,880,1260,2.2,-.10,'bandpass',sfxOut,.64);
+    const hum=ctx.createOscillator();
+    hum.type='triangle';
+    hum.frequency.setValueAtTime(74,t);
+    hum.frequency.linearRampToValueAtTime(106,t+dur*.52);
+    hum.frequency.linearRampToValueAtTime(84,t+dur);
+    envNode(hum,t,.09,dur-.38,.29,.036,-.14,sfxOut);
+    hum.start(t);hum.stop(t+dur+.01);
+
+    // 11 brass ratchet pawls placed along smooth(u) = k/11 to mirror the visual ease-in / ease-out
+    // of the 6-spoke wheel rotation and rising alabaster sun-fan!
+    const detents=11;
+    for(let k=0;k<detents;k++){
+      const target=(k+.15)/detents;
+      // Invert smoothstep 3u^2 - 2u^3 = target via 5 Newton steps
+      let u=target;
+      for(let it=0;it<5;it++){
+        const f=u*u*(3-2*u)-target, df=Math.max(.08,6*u*(1-u));
+        u=limit(u-f/df,0,1);
+      }
+      const at=t+u*(dur-.14);
+      const speed=.55+.45*Math.sin(Math.PI*u);
+      const pitch=.94+.13*u+((k%2)?.025:-.015);
+      brassPawl(at,.78*speed,-.13,pitch);
+    }
   }
-  return (kind,t,weight=1)=>{
+
+  // Realistic 3-beat heron wing-flaps with subtle outward stereo flight drift.
+  function heronWings(t,weight=1){
+    for(const [i,[dt,lvl,f0,f1,pan]] of [
+      [0,1.0,620,1750,.28],[.135,.78,680,1900,.22],[.28,.54,740,2050,.14]
+    ].entries()){
+      noiseBurst(t+dt,.020,.095,.095*lvl*weight,f0,f1,1.3,pan,'bandpass',sfxOut,.17*i);
+      tone(t+dt,.001+112,72,.015,.075,.022*lvl*weight,pan,'sine',sfxOut);
+    }
+  }
+
+  return (kind,t,surface='stone',foot=0,weight=1)=>{
     switch(kind){
-      case 'step': step(t,false,weight);break;
-      case 'land': step(t,true);break;
+      case 'step': footstep(t,surface,foot,weight,false);break;
+      case 'land': footstep(t,surface,foot,1,true);break;
       case 'jump':
-        brush(t,.13,.18,780,2600,-.08);
-        knock(t,155,100,.071,.082,-.06,'triangle');break;
+        // Zero-latency push-off + light cloak/scarf air lift
+        tone(t,162,92,.0015,.046,.082,-.04,'triangle',feetOut);
+        noiseBurst(t,.0015,.032,.110,2350,1150,1.5,-.04,'bandpass',feetOut,.21);
+        noiseBurst(t+.012,.024,.105,.072,480,1650,1.1,-.04,'bandpass',sfxOut,.53);
+        break;
       case 'ratchet': windlass(t);break;
-      case 'wing': brush(t,.38,.065*weight,2200,4100,.44,.095);break;
+      case 'wing': heronWings(t,weight);break;
       case 'lock':
-        knock(t,176,59,.23,.24,0,'triangle');gear(t+.025,1,.06);break;
+        // Heavy sun-fan stone seating + bronze bolt latch + warm brass chime
+        tone(t,128,42,.002,.19,.20,0,'triangle',sfxOut);
+        noiseBurst(t,.002,.085,.16,520,160,1.0,0,'bandpass',sfxOut,.44);
+        brassPawl(t+.018,1.15,.04,1.08);
+        tone(t+.022,293.66,292,.003,.36,.042,.05,'sine',sfxOut);
+        break;
       case 'turn':
-        brush(t,.25,.26,1040,520,.12,.026);gear(t+.08,.82,.12);gear(t+.215,.64,.12);break;
+        // Crisp 3-click brass armillary mirror rotation + faint optical glass hum
+        brassPawl(t,1.0,.08,1.16);
+        brassPawl(t+.105,.86,.09,1.22);
+        brassPawl(t+.215,.72,.10,1.28);
+        noiseBurst(t+.01,.028,.24,.085,680,1080,1.8,.09,'bandpass',sfxOut,.35);
+        tone(t+.04,1174.66,1318.5,.035,.19,.018,.10,'sine',sfxOut);
+        break;
       case 'align':
-        knock(t+.08,880,880,.57,.072,.18);
-        knock(t+.21,1320,1320,.68,.044,-.17);break;
-      case 'splash':
-        knock(t,136,43,.34,.16);
-        brush(t,.44,.42,1120,340,0,.014);
-        brush(t+.032,.34,.32,4800,1380,-.30,.026);
-        brush(t+.084,.32,.23,3200,950,.38,.034);
-        for(const [dt,hz,pan] of [[.18,780,-.4],[.24,1050,.3],[.32,690,.15]]){
-          knock(t+dt,hz,hz*1.47,.072,.044,pan);
+        // Radiant in-key D-major crystalline optical chime + 3 rising stone pedestal surges
+        for(const [dt,hz,amp,pan] of [
+          [0,587.33,.075,.06],[.075,739.99,.068,.12],[.15,880,.064,.16],[.23,1174.66,.052,.20],[.32,1479.98,.032,.14]
+        ]){
+          tone(t+dt,hz,hz,.006,.88,amp,pan,'sine',sfxOut);
+          tone(t+dt,hz*2,hz*2,.004,.38,amp*.28,pan,'sine',sfxOut);
+        }
+        // Subtle watery emergence rumble as the 3 carved stone pedestals rise from the estuary
+        for(const [i,dt] of [0.16,0.46,0.78].entries()){
+          noiseBurst(t+dt,.09,.48,.055,210+i*40,420+i*50,1.4,.12+i*.06,'bandpass',sfxOut,.22*i);
+          tone(t+dt,86+i*8,108+i*10,.08,.36,.024,.12+i*.06,'sine',sfxOut);
         }
         break;
-      case 'return': knock(t,370,440,.24,.044);break;
+      case 'splash':
+        tone(t,140,44,.002,.26,.19,0,'sine',sfxOut);
+        noiseBurst(t,.004,.38,.26,1250,340,.9,0,'bandpass',sfxOut,.15);
+        noiseBurst(t+.02,.012,.30,.18,4400,1350,1.1,-.28,'bandpass',sfxOut,.48);
+        noiseBurst(t+.055,.018,.28,.14,3200,980,1.2,.30,'bandpass',sfxOut,.82);
+        for(const [dt,hz,pan] of [[.14,620,-.30],[.21,880,.26],[.29,710,-.14],[.36,1040,.18]]){
+          tone(t+dt,hz,hz*1.46,.004,.068,.032,pan,'sine',sfxOut);
+        }
+        break;
+      case 'return':
+        // Gentle golden light recall shimmer synced to respawn particles
+        for(const [dt,hz,amp] of [[0,739.99,.042],[.06,880,.038],[.13,1174.66,.032]]){
+          tone(t+dt,hz,hz,.005,.32,amp,-.06,'sine',sfxOut);
+        }
+        break;
       case 'home':
-        for(const [i,hz] of [587.33,739.99,880].entries()){
-          knock(t+i*.18,hz,hz,.98-i*.06,.085-i*.014,i*.17-.16);
-          knock(t+i*.18,hz*2.01,hz*2,.37,.021);
+        // Majestic Sun Tower beacon ignition: warm bronze sun-gong + radiant D-major bloom
+        tone(t,146.83,146.5,.015,1.45,.11,0,'sine',sfxOut);
+        tone(t,293.66,293.4,.012,1.25,.085,0,'triangle',sfxOut);
+        for(const [dt,hz,amp,pan] of [
+          [.04,587.33,.065,-.10],[.14,739.99,.058,.08],[.24,880,.054,-.06],[.35,1174.66,.048,.10],[.46,1318.5,.034,0]
+        ]){
+          tone(t+dt,hz,hz,.012,1.15,amp,pan,'sine',sfxOut);
+          tone(t+dt,hz*2,hz*2,.008,.55,amp*.22,pan,'sine',sfxOut);
         }
         break;
     }
   };
 }
+
 let decodedReference,composedBed;
 function loadAudio(ctx){
   if(!referenceAudio){
@@ -94,16 +201,17 @@ function loadAudio(ctx){
   })).then(entries=>Object.fromEntries(entries));
   return decodedReference;
 }
-function canyonReverb(ctx) {
-  const len = Math.round(ctx.sampleRate * 1.15), buf = ctx.createBuffer(2, len, ctx.sampleRate);
-  const rand = seed(917);
+
+function makeReverb(ctx,duration,decayPower,lpAlpha,seedNum) {
+  const len = Math.round(ctx.sampleRate * duration), buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  const rand = seed(seedNum);
   for (let ch = 0; ch < 2; ch++) {
     const out = buf.getChannelData(ch);
     let lp = 0;
     for (let i = 0; i < len; i++) {
       const u = i / len;
-      const env = Math.pow(1 - u, 2.7) * Math.min(1, i / (ctx.sampleRate * .014));
-      lp = lp * .68 + (rand() * 2 - 1) * .32;
+      const env = Math.pow(1 - u, decayPower) * Math.min(1, i / (ctx.sampleRate * .010));
+      lp = lp * lpAlpha + (rand() * 2 - 1) * (1 - lpAlpha);
       out[i] = lp * env;
     }
   }
@@ -111,31 +219,39 @@ function canyonReverb(ctx) {
   conv.buffer = buf;
   return conv;
 }
+
 function soundstage(ctx,buffers) {
   const clean=!buffers.sole1;
-  const mix=ctx.createGain();mix.gain.value=clean?2.15:1.08;
-  // Soft ceiling protects against coincident impacts while leaving normal signals linear.
+  const mix=ctx.createGain();mix.gain.value=clean?1.85:1.12;
+  // Soft ceiling protects against coincident impacts while keeping normal signals linear.
   const ceiling=ctx.createWaveShaper();
   ceiling.curve=Float32Array.from({length:2049},(_,i)=>{
     const x=i/1024-1,a=Math.abs(x);
     return a<=.82?x:Math.sign(x)*(.82+.14*Math.tanh((a-.82)/.14));
   });
   mix.connect(ceiling);ceiling.connect(ctx.destination);
+
   const music=ctx.createGain();music.connect(mix);
   const sfxBus=ctx.createGain();sfxBus.connect(mix);
   const feetBus=ctx.createGain();feetBus.connect(mix);
+
   if(!clean){
-    const wet=ctx.createGain();wet.gain.value=.21;
-    const rev=canyonReverb(ctx);
-    sfxBus.connect(rev);rev.connect(wet);wet.connect(mix);
-    const footSend=ctx.createGain();footSend.gain.value=.23;
-    feetBus.connect(footSend);footSend.connect(rev);
+    // Spacious 1.05s canyon reverb for mechanical & musical SFX
+    const sfxWet=ctx.createGain();sfxWet.gain.value=.22;
+    const canyonRev=makeReverb(ctx,1.05,2.7,.68,917);
+    sfxBus.connect(canyonRev);canyonRev.connect(sfxWet);sfxWet.connect(mix);
+    // Tight 0.19s outdoor stone reflection for footsteps (decays cleanly before stationary holds)
+    const footWet=ctx.createGain();footWet.gain.value=.16;
+    const stoneRev=makeReverb(ctx,.19,3.2,.58,409);
+    feetBus.connect(stoneRev);stoneRev.connect(footWet);footWet.connect(mix);
   }
-  const synth=courierFoley(ctx,clean?mix:sfxBus);
+
+  const foley=courierFoley(ctx,clean?mix:sfxBus,clean?mix:feetBus);
   let bed,footfalls=0;
+
   function startBed(t,position){
     bed=ctx.createBufferSource();bed.buffer=buffers.bed;
-    bed.loop=true;bed.loopStart=clean?0:1;bed.loopEnd=buffers.bed.duration;
+    bed.loop=true;bed.loopStart=0;bed.loopEnd=buffers.bed.duration;
     const fade=ctx.createGain();fade.gain.setValueAtTime(0,t);
     fade.gain.linearRampToValueAtTime(1,t+.28);
     bed.connect(fade);fade.connect(music);
@@ -148,134 +264,55 @@ function soundstage(ctx,buffers) {
     music.gain.setValueAtTime(level,t+hold);
     music.gain.linearRampToValueAtTime(1,t+hold+release);
   }
-  function playSample(key,t,gainVal=1,rate=1,pan=0,lpHz=0,footContact=false){
+  function playSample(key,t,gainVal=1,rate=1,pan=0){
     if(!buffers[key]) return;
     const voice=ctx.createBufferSource(),gNode=ctx.createGain(),sp=ctx.createStereoPanner();
     voice.buffer=buffers[key];voice.playbackRate.value=rate;
     gNode.gain.value=gainVal;sp.pan.value=pan;
-    if(footContact){
-      // Keep the heel transient. The sampled scrape ~40–55 ms later should
-      // read as the tail of this contact instead of a second strike.
-      gNode.gain.setValueAtTime(gainVal,t+.014);
-      gNode.gain.exponentialRampToValueAtTime(gainVal*.28,t+.033);
-    }
-    if(lpHz>0){
-      const flt=ctx.createBiquadFilter();flt.type='lowpass';flt.frequency.value=lpHz;flt.Q.value=.65;
-      voice.connect(flt);flt.connect(gNode);
-    } else {
-      voice.connect(gNode);
-    }
-    gNode.connect(sp);sp.connect(footContact?feetBus:sfxBus);
+    voice.connect(gNode);gNode.connect(sp);sp.connect(sfxBus);
     voice.start(t);
   }
-  function surfaceBody(surface,t,pan,landing,weight=1){
-    const scale=(landing?1.45:1)*weight;
-    if(surface==='bridge'){
-      // Subtle hollow timber-and-bronze bridge deck thump & cavity resonance
-      const osc=ctx.createOscillator(),og=ctx.createGain(),sp=ctx.createStereoPanner();
-      osc.type='triangle';
-      osc.frequency.setValueAtTime(landing?142:168,t);
-      osc.frequency.exponentialRampToValueAtTime(landing?78:96,t+(landing?.11:.072));
-      og.gain.setValueAtTime(.0001,t);
-      og.gain.linearRampToValueAtTime(.034*scale,t+.006);
-      og.gain.exponentialRampToValueAtTime(.0001,t+(landing?.115:.078));
-      sp.pan.value=pan;osc.connect(og);og.connect(sp);sp.connect(feetBus);
-      osc.start(t);osc.stop(t+(landing?.12:.082));
-      const res=ctx.createOscillator(),rg=ctx.createGain();
-      res.type='sine';res.frequency.setValueAtTime(310,t);res.frequency.exponentialRampToValueAtTime(245,t+.065);
-      rg.gain.setValueAtTime(.0001,t);rg.gain.linearRampToValueAtTime(.014*scale,t+.005);
-      rg.gain.exponentialRampToValueAtTime(.0001,t+.068);
-      res.connect(rg);rg.connect(sp);res.start(t);res.stop(t+.072);
-    } else if(surface==='slab'){
-      // Crisp carved-stone & delicate brass-rim resonance on elevated stepping stones
-      for(const [hz,amp,dur] of [[784,.014*scale,landing?.17:.095],[1175,.009*scale,landing?.14:.075]]){
-        const osc=ctx.createOscillator(),og=ctx.createGain(),sp=ctx.createStereoPanner();
-        osc.type='sine';osc.frequency.setValueAtTime(hz,t);
-        og.gain.setValueAtTime(.0001,t);og.gain.linearRampToValueAtTime(amp,t+.004);
-        og.gain.exponentialRampToValueAtTime(.0001,t+dur);
-        sp.pan.value=pan;osc.connect(og);og.connect(sp);sp.connect(feetBus);
-        osc.start(t);osc.stop(t+dur+.005);
-      }
-    }
-  }
-  function effect(kind,t,surface='stone',foot=footfalls%2,weight=1){
+
+  function effect(kind,t,surface='stone',foot=footfalls++%2,weight=1){
     if(clean){
-      const hold={ratchet:1.94,lock:.16,align:.28,splash:.36,home:.46}[kind];
-      if(hold) duckMusic(t,.73,hold,.28);
-      synth(kind,t,weight);return;
-    }
-    if(kind==='splash'){
-      duckMusic(t,.82,.42,.35);
-      // Warm low plunge + crisp spray grains + subtle upward bubble drops
-      const plunge=ctx.createOscillator(),pg=ctx.createGain();
-      plunge.type='sine';plunge.frequency.setValueAtTime(132,t);
-      plunge.frequency.exponentialRampToValueAtTime(46,t+.28);
-      pg.gain.setValueAtTime(.0001,t);pg.gain.linearRampToValueAtTime(.14,t+.012);
-      pg.gain.exponentialRampToValueAtTime(.0001,t+.30);
-      plunge.connect(pg);pg.connect(sfxBus);plunge.start(t);plunge.stop(t+.31);
-      for(const [sample,offset,duration,delay,rate,cutoff,gain,pan] of [
-        ['land',0,.22,0,.72,1320,1.05,0],['ratchet',.52,.24,.025,1.28,3400,.72,-.18],
-        ['sole2',0,.12,.16,.86,2100,.52,.22]]){
-        const grain=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),env=ctx.createGain(),sp=ctx.createStereoPanner();
-        grain.buffer=buffers[sample];grain.playbackRate.value=rate;filter.type='lowpass';sp.pan.value=pan;
-        const at=t+delay,end=at+duration/rate;
-        filter.frequency.setValueAtTime(cutoff,at);filter.frequency.exponentialRampToValueAtTime(cutoff*.30,end);
-        env.gain.setValueAtTime(0,at);env.gain.linearRampToValueAtTime(gain,at+.010);
-        env.gain.exponentialRampToValueAtTime(.002,end);
-        grain.connect(filter);filter.connect(env);env.connect(sp);sp.connect(sfxBus);grain.start(at,offset,duration);
-      }
-      for(const [dt,hz,pan] of [[.16,640,-.25],[.25,880,.22],[.34,720,-.10]]){
-        const b=ctx.createOscillator(),bg=ctx.createGain(),sp=ctx.createStereoPanner();
-        b.type='sine';b.frequency.setValueAtTime(hz,t+dt);b.frequency.exponentialRampToValueAtTime(hz*1.42,t+dt+.07);
-        bg.gain.setValueAtTime(.0001,t+dt);bg.gain.linearRampToValueAtTime(.026,t+dt+.008);
-        bg.gain.exponentialRampToValueAtTime(.0001,t+dt+.075);
-        sp.pan.value=pan;b.connect(bg);bg.connect(sp);sp.connect(sfxBus);b.start(t+dt);b.stop(t+dt+.08);
-      }
+      const hold={ratchet:2.35,lock:.16,align:.32,splash:.36,home:.50}[kind];
+      if(hold) duckMusic(t,.76,hold,.28);
+      foley(kind,t,surface,foot,weight);
+      if(kind==='ratchet'){foley('wing',t+.20,surface,0,1);foley('wing',t+.84,surface,0,.76);}
+      else if(kind==='align'){foley('wing',t+.55,surface,0,.86);}
       return;
     }
-    if(kind==='step'){
-      const key=foot?'sole2':'sole1';
-      const pan=(foot?1:-1)*.08;
-      const baseRate=[.965,1.035,1.015,.98][footfalls++%4];
-      const rateMult=surface==='bridge'?.88:(surface==='slab'?1.13:1.0);
-      const gainVal=surface==='bridge'?1.23:(surface==='slab'?1.14:1.32);
-      const lpHz=surface==='bridge'?3200:(surface==='slab'?5500:4700);
-      playSample(key,t,gainVal*weight,baseRate*rateMult,pan,lpHz,true);
-      surfaceBody(surface,t,pan,false,weight);
-      return;
-    }
-    if(kind==='land'){
-      const rateMult=surface==='bridge'?.88:(surface==='slab'?1.12:1.0);
-      const lpHz=surface==='bridge'?1850:(surface==='slab'?4600:2600);
-      playSample('land',t,1.32,rateMult,0,lpHz,true);
-      surfaceBody(surface,t,0,true);
+    if(kind==='step' || kind==='land' || kind==='jump' || kind==='lock' || kind==='turn' || kind==='splash' || kind==='return'){
+      if(kind==='splash') duckMusic(t,.80,.42,.35);
+      foley(kind,t,surface,foot,weight);
       return;
     }
     if(kind==='ratchet'){
-      duckMusic(t,.84,2.45,.45);
-      synth('ratchet',t);
+      duckMusic(t,.80,2.50,.45);
+      foley('ratchet',t,surface,foot,weight);
       // Synced to the two shore herons launching at gateAt + 0.20s and + 0.84s
-      synth('wing',t+.20,1);
-      synth('wing',t+.84,.76);
+      foley('wing',t+.20,surface,0,1);
+      foley('wing',t+.84,surface,0,.78);
       return;
     }
     if(kind==='align'){
-      duckMusic(t,.88,.95,.40);
-      playSample('align',t,1.15,1,.10);
+      duckMusic(t,.84,1.05,.40);
+      foley('align',t,surface,foot,weight);
+      // Blend reference optical chime sparkle softly behind our in-key harmonic bloom
+      playSample('align',t,.62,1,.10);
       // Third shore heron launches at alignedAt + 0.55s
-      synth('wing',t+.55,.87);
+      foley('wing',t+.55,surface,0,.88);
       return;
     }
     if(kind==='home'){
-      playSample('home',t,1.18,1,0);
+      foley('home',t,surface,foot,weight);
       return;
     }
-    const gains={lock:1.05,turn:.92,jump:.88,land:.96,return:.95};
-    const pans={lock:.04,turn:.08,jump:-.04,land:0,return:-.06};
-    playSample(kind,t,gains[kind]??1,1,pans[kind]??0);
+    foley(kind,t,surface,foot,weight);
   }
   return {startBed,effect,mix,stop:()=>{if(bed)bed.stop();}};
 }
+
 async function filmSound(events,duration) {
   const sr=48000,context=new OfflineAudioContext(2,Math.round(duration*sr),sr);
   const stage=soundstage(context,await loadAudio(context));

@@ -114,49 +114,121 @@ def retain_music(stereo):
     return result[size:size+len(stereo)] / weights[size:size+len(stereo), None]
 
 
+def add_lush_tail(stereo: np.ndarray, decay_s: float = 0.85, wet: float = 0.22) -> np.ndarray:
+    """Convolve softly with a warm, smooth stereo shimmer IR so pure chord slices sustain
+    fluidly without any rhythmic pulsing or splice dips."""
+    ir_len = round(decay_s * SR)
+    rng = np.random.default_rng(1042)
+    t = np.linspace(0, 1, ir_len, dtype=np.float32)
+    env = (np.power(1.0 - t, 2.8) * np.minimum(1.0, t / 0.03))[:, None]
+    ir = rng.normal(0.0, 1.0, size=(ir_len, 2)).astype(np.float32) * env
+    # Warm lowpass on IR (<2.6 kHz)
+    n_fft = 1 << (len(stereo) + ir_len - 1).bit_length()
+    freqs = np.fft.rfftfreq(n_fft, 1.0 / SR)
+    lp = (1.0 / np.sqrt(1.0 + (freqs / 2600.0) ** 4))[:, None]
+    ir_f = np.fft.rfft(ir, n=n_fft, axis=0) * lp
+    ir_energy = float(np.sqrt(np.mean(np.abs(ir_f) ** 2)) + 1e-9)
+    ir_f /= ir_energy
+    sig_f = np.fft.rfft(stereo, n=n_fft, axis=0)
+    rev = np.fft.irfft(sig_f * ir_f, n=n_fft, axis=0)[:len(stereo)].astype(np.float32)
+    return (1.0 - wet) * stereo + wet * rev
+
+
+def paulstretch_pad(stereo: np.ndarray, target_dur: float, seed: int = 42, win_size: int = 8192) -> np.ndarray:
+    """Create a silky, beatless stereo ambient cloud from a clean tonal slice using
+    stereo-coherent PaulStretch (shared random phase preserves original stereo width)."""
+    out_len = round(target_dur * SR)
+    in_len = len(stereo)
+    out_hop = win_size // 4
+    win = np.hanning(win_size).astype(np.float32)
+    rng = np.random.default_rng(seed)
+    n_frames = max(2, int(np.ceil((out_len + win_size) / out_hop)))
+    max_in_start = max(1, in_len - win_size)
+    out = np.zeros((n_frames * out_hop + win_size, 2), dtype=np.float32)
+    wsum = np.zeros(len(out), dtype=np.float32)
+    n_bins = win_size // 2 + 1
+    for i in range(n_frames):
+        # Smooth ping-pong traversal across the clean tonal slice so there is never an edge seam
+        u = i / max(1, n_frames - 1)
+        pos = 1.0 - abs(2.0 * ((u * 1.5) % 1.0) - 1.0)
+        start = int(round(pos * (max_in_start - 1)))
+        seg = stereo[start:start + win_size] * win[:, None]
+        spec = np.fft.rfft(seg, axis=0)
+        # Preserve magnitude & L/R phase difference while randomizing absolute phase
+        rand_phi = np.exp(1j * rng.uniform(0.0, 2.0 * np.pi, size=n_bins)).astype(np.complex64)
+        base_phase = np.exp(-1j * np.angle(spec[:, 0] + spec[:, 1] + 1e-12)).astype(np.complex64)
+        rot = (base_phase * rand_phi)[:, None]
+        stretched = np.fft.irfft(spec * rot, n=win_size, axis=0).astype(np.float32) * win[:, None]
+        at = i * out_hop
+        out[at:at + win_size] += stretched
+        wsum[at:at + win_size] += win ** 2
+    res = out[:out_len] / np.maximum(wsum[:out_len, None], 1e-8)
+    return silky_polish(res, high_cut=5400.0, low_cut=46.0, gentle_declick=False)
+
+
 def build_clean_bed(full: np.ndarray) -> np.ndarray:
-    """Assemble the 32-second reference arrangement and attenuate production foley."""
+    """Assemble an exact 32.000s, 100% footstep-free BGM loop strictly from the three
+    stationary, zero-thump musical passages of the reference video:
+      - 5.96 - 8.30s (2.34s): pure dreamy harp/piano sustain (character standing still!)
+      - 30.88 - 32.50s (1.62s): pure shimmering mirror harmonic chord
+      - 35.18 - 37.86s (2.68s): pure soaring Sun Tower climax chord
+    Completely skips 0.0-5.90s where Figure 2's runner footsteps ("du-du-du") are baked in,
+    and weaves natural original harp/chord phrases with silky stereo-coherent ambient clouds
+    so the 32s score breathes effortlessly with zero rhythmic looping.
+    """
     def cut(start, dur):
         a = round(start * SR)
         return full[a:a + round(dur * SR)].copy()
 
-    # These are mixed gameplay passages, including a run and a wheel.
-    p_open   = rms_match(silky_polish(cut(5.35, 2.95), high_cut=7000, gentle_declick=False), 0.068)
-    p_mel1   = rms_match(silky_polish(cut(4.18, 4.10), high_cut=7300, gentle_declick=True),  0.072)
-    p_mel2   = rms_match(silky_polish(cut(4.18, 4.10), high_cut=7300, gentle_declick=True),  0.070)
-    p_mel3   = rms_match(silky_polish(cut(4.30, 3.98), high_cut=7300, gentle_declick=True),  0.072)
-    p_mir1   = rms_match(silky_polish(cut(30.68, 1.80), high_cut=6800, gentle_declick=False), 0.075)
-    p_mir2   = rms_match(silky_polish(cut(30.78, 1.72), high_cut=6800, gentle_declick=False), 0.072)
-    p_build1 = rms_match(silky_polish(cut(4.18, 4.10), high_cut=7500, gentle_declick=True),  0.074)
-    p_build2 = rms_match(silky_polish(cut(4.35, 3.92), high_cut=7600, gentle_declick=True),  0.077)
-    p_fin1   = rms_match(silky_polish(cut(35.18, 2.82), high_cut=8200, gentle_declick=False), 0.093)
-    p_fin2   = rms_match(silky_polish(cut(35.48, 2.52), high_cut=7800, gentle_declick=False), 0.080)
-    p_out1   = rms_match(silky_polish(cut(4.18, 4.10), high_cut=7200, gentle_declick=True),  0.070)
-    p_out2   = rms_match(silky_polish(cut(4.18, 4.10), high_cut=7200, gentle_declick=True),  0.069)
-    p_wrap   = rms_match(silky_polish(cut(5.35, 2.95), high_cut=7000, gentle_declick=False), 0.068)
+    def clean_slice(start, dur, target_rms, hi=7000):
+        raw = silky_polish(cut(start, dur), high_cut=hi, low_cut=44.0, gentle_declick=False)
+        return rms_match(raw, target_rms)
 
-    # Timeline check:
-    # 0.00 -> 2.95 (p_open)
-    # + p_mel1  (4.10, xf 0.85) -> 6.20
-    # + p_mel2  (4.10, xf 0.90) -> 9.40
-    # + p_mel3  (3.98, xf 0.90) -> 12.48
-    # + p_mir1  (1.80, xf 0.78) -> starts 11.70, blooms 12.5-13.50! -> 13.50
-    # + p_mir2  (1.72, xf 0.72) -> 14.50
-    # + p_build1(4.10, xf 0.85) -> 17.75
-    # + p_build2(3.92, xf 0.90) -> 20.77
-    # + p_fin1  (2.82, xf 0.82) -> starts rising 19.95, FULL SOARING BLOOM 21.0-22.77 -> 22.77
-    # + p_fin2  (2.52, xf 0.95) -> sustains warm bloom 22.77-24.34 -> 24.34
-    # + p_out1  (4.10, xf 1.00) -> 27.44
-    # + p_out2  (4.10, xf 1.00) -> 30.54
-    # + p_wrap  (2.95, xf 0.95) -> 32.54 -> exact 32.00s + 1.0s seamless loop crossfade!
-    bed = crossfade_join(
-        [p_open, p_mel1, p_mel2, p_mel3, p_mir1, p_mir2, p_build1, p_build2, p_fin1, p_fin2, p_out1, p_out2, p_wrap],
-        [0.85,   0.90,   0.90,   0.78,   0.72,   0.85,   0.90,     0.82,     0.95,   1.00,   1.00,   0.95]
-    )
-    bed = retain_music(bed[:32 * SR])
+    # Original zero-footstep musical phrases from the reference track
+    p_harp_a = clean_slice(5.96, 2.34, 0.068, hi=7000)   # pure harp/piano motif
+    p_harp_b = clean_slice(6.14, 2.16, 0.064, hi=6600)   # softer harp answer
+    p_mir    = clean_slice(30.88, 1.62, 0.072, hi=6800)  # mirror harmonic glow
+    p_fin    = clean_slice(35.18, 2.68, 0.088, hi=7800)  # soaring Sun Tower finale chord!
+
+    # Silky, beatless stereo ambient clouds derived strictly from the same 3 clean passages
+    c_still_1 = rms_match(paulstretch_pad(p_harp_a[round(0.28 * SR):], 5.20, seed=11), 0.059)
+    c_still_2 = rms_match(paulstretch_pad(p_harp_a[round(0.18 * SR):], 5.60, seed=23), 0.060)
+    c_still_3 = rms_match(paulstretch_pad(p_harp_b[round(0.15 * SR):], 5.00, seed=37), 0.062)
+    c_mir     = rms_match(paulstretch_pad(p_mir,                       4.00, seed=53), 0.070)
+    c_fin     = rms_match(paulstretch_pad(p_fin[round(0.35 * SR):],    4.80, seed=71), 0.078)
+    c_outro   = rms_match(paulstretch_pad(p_harp_a[round(0.22 * SR):], 6.80, seed=89), 0.060)
+
+    # Organic 32.000s cinematic arc aligned to Sunspan's gameplay (sum ~34.4s before exact 32s wrap):
+    #  0.00 -  6.4s : opening harp motif dissolving into warm sunrise cloud (quiet during wheel hold!)
+    #  6.40 - 12.1s : gentle second harp motif as bridge lifts + serene float across the bridge
+    # 11.20 - 15.9s : shimmering mirror harmonic bloom (mirror aligns ~13.0s)
+    # 14.80 - 21.1s : unhurried harp motif + gliding cloud across stepping stones
+    # 20.10 - 26.4s : soaring Sun Tower finale chord blooming on tower arrival (~21.65s / 22.07s)
+    # 25.30 - 32.0s : warm receding cloud looping seamlessly into 0.0s
+    parts = [
+        p_harp_a,  c_still_1,
+        p_harp_b,  c_still_2,
+        p_mir,     c_mir,
+        p_harp_a,  c_still_3,
+        p_fin,     c_fin,
+        p_harp_b,  c_outro,  p_harp_a,
+    ]
+    xfades = [
+        1.10,
+        1.05, 1.05,
+        0.95, 0.90,
+        1.05, 1.05,
+        1.00, 1.15,
+        1.15, 1.10, 1.10,
+    ]
+    joined = crossfade_join(parts, xfades)
+    target_n = 32 * SR
+    if len(joined) < target_n + SR:
+        raise RuntimeError(f"clean bed too short: {len(joined) / SR:.3f}s")
+    bed = add_lush_tail(joined[:target_n + SR].copy(), decay_s=0.95, wet=0.20)[:target_n]
     ramp = np.linspace(0, np.pi / 2, SR, dtype=np.float32)[:, None]
     bed[-SR:] = bed[-SR:] * np.cos(ramp) + bed[:SR] * np.sin(ramp)
-    bed *= min(0.082 / float(np.sqrt(np.mean(bed ** 2))), 0.80 / float(np.max(np.abs(bed))))
+    bed *= min(0.065 / float(np.sqrt(np.mean(bed ** 2))), 0.76 / float(np.max(np.abs(bed))))
     return bed
 
 
@@ -215,8 +287,9 @@ def short_effect(recording, start, seconds, peak, subtract=1.22, floor_pad=0.33,
 
 def prepare(music: Path, foley: Path, destination: Path, *, single_reference=False):
     if single_reference:
+        from sunspan_bgm import compose_sunspan_bed
         full = decode(music, 0, 38.05)
-        bed = build_clean_bed(full)
+        bed = compose_sunspan_bed()
         recording = full.mean(axis=1)
     else:
         bed = decode(music, 22, 36).copy()

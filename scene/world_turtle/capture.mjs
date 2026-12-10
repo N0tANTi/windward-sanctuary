@@ -55,9 +55,9 @@ try{
   }
   if(preview){
     const portrait=voyage?28.85:5.8;
-    const times=voyage?[0,2.4,5.20,5.27,6.5,7.7,8.55,9.28,10.8,12.2,14.2,15.1,15.8,16.5,17.4,18.2,19.85,21.0,21.95,23.6,24.23,24.27,25.8,27.1,28.85,29.04,29.06,30.6,32.2,34.2,35.98]:
+    const times=voyage?[0,2.4,3.15,3.8,5.2,7.7,9.28,10.8,12.2,14.2,15.1,15.8,16.5,17.4,18.2,19.85,21,21.95,23.6,24.23,24.7,25.25,25.8,26.25,26.55,26.85,27.1,27.6,28.1,28.85,29.04,29.06,30.6,32.2,34.2,35.98]:
       [0,1.45,2.8,3.65,4.35,5.2,5.80,6.57,7.65,8.7,9.98];
-    const checks=new Map((voyage?[16.5,19.85,portrait]:[portrait]).map(t=>[t,null]));
+    const checks=new Map((voyage?[3.8,16.5,19.85,26.55,portrait]:[portrait]).map(t=>[t,null]));
     for(const t of times){
       if(checks.has(t))await picture(t);
       const frame=await picture(t,checks.has(t)?'save':'');

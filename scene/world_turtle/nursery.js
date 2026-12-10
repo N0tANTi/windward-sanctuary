@@ -178,8 +178,30 @@ export function nursery(parent){
     if(i<72){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2);}
   }
   mesh(figure,geometry(p,idx),lip);
+  // Lift the chin about the base of the neck. Apply the very same bend to
+  // the skin, both eyes and the smile, including during the eyelid morph.
+  const necks=[];
+  if(__VOYAGE__)for(const part of figure.children){
+    const g=part.geometry,base=g.attributes.position,raised=base.clone();
+    for(let i=0;i<base.count;i++){
+      const y=base.getY(i),z=base.getZ(i),angle=.238*smooth(42,73,y);
+      const dy=y-43,dz=z-12;
+      raised.setY(i,43+dy*Math.cos(angle)-dz*Math.sin(angle));
+      raised.setZ(i,12+dy*Math.sin(angle)+dz*Math.cos(angle));
+    }
+    g.morphAttributes.position??=[];g.morphAttributes.position.push(raised);
+    // Transform the normals for the curved surface too, especially near
+    // grazing light on the forehead viewed from the estuary.
+    if(part===body){
+      const curved=new T.BufferGeometry();curved.setIndex(g.index);curved.setAttribute('position',raised);
+      curved.computeVertexNormals();g.morphAttributes.normal=[curved.getAttribute('normal')];
+    }
+    part.updateMorphTargets();necks.push(part);
+  }
   return (t,expression=t)=>{
     const blink=Math.exp(-((expression-5.95)**2)/.008);
     time.value=t;eyes.forEach(eye=>eye.morphTargetInfluences[0]=blink);
+    const lift=.07+.93*smooth(21.9,24.8,t)*(1-smooth(25.2,29.1,t));
+    for(const part of necks)part.morphTargetInfluences[part.morphTargetInfluences.length-1]=lift;
   };
 }

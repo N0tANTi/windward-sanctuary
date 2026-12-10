@@ -63,6 +63,10 @@ def verify(movie, previous=None):
               ', '.join(f'{data[round(t*60)]:.2f}' for t in [5.25, 24.25, 29.05]))
         print(f'  12-19.5 s: p95 {np.percentile(snow,95):.2f}, peak {max(snow):.2f};',
               f'full-film peak {max(data):.2f} at {np.argmax(data)/60:.3f} s')
+        reveal_start = 24 * 60
+        reveal = data[reveal_start:round(29.5 * 60)]
+        print(f'  24-29.5 s estuary to portrait: p95 {np.percentile(reveal,95):.2f},',
+              f'peak {reveal.max():.2f} at {(reveal_start + reveal.argmax()) / 60:.3f} s')
 
 
 if __name__ == '__main__':

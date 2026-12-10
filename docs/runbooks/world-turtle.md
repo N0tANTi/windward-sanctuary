@@ -11,26 +11,28 @@ node scene/world_turtle/capture.mjs --voyage --stills
 node scene/world_turtle/capture.mjs --voyage
 ```
 
-风雪与喷发版输出到 `output/world_turtle/nursery/voyage/weather/`。第一条命令用断网 Edge 检查播放、拖动、声音，并从片尾跳回 16.50 秒雪口、19.85 秒火山和 28.85 秒人像，逐通道核对回看画面。第二条命令独立生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。相邻的 `passage/` 保存同航线的上一版，源码为 `c3aecd6`。带两处硬切的初版保存在它们的上一级目录，源码为 `2797355`。
+河口揭示版输出到 `output/world_turtle/nursery/voyage/estuary/`。第一条命令用断网 Edge 检查播放、拖动和声音，并在 3.80、16.50、19.85、26.55、28.85 秒逐通道核对回看画面。第二条命令生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。相邻的 `weather/` 保存风雪与喷发版，源码为 `7525f15`。`passage/` 对应同航线更早的版本 `c3aecd6`。带两处硬切的初版保存在它们的上一级目录，源码为 `2797355`。
 
 | 片中时间 | 镜头和声音 |
 | --- | --- |
-| 0–9 秒 | 沿热带河谷追鸟，砂岩提前出现在树隙，穿过拱门后进入秋林。 |
+| 0–9 秒 | 沿热带河谷追鸟。右岸泉瀑落入河湾，经过水雾后镜片上挂水。透过树隙看见砂岩，穿过拱门后进入秋林。 |
 | 9–17 秒 | 秋林与冷杉林交错，倒影随河弯进入逐渐升高、收窄的融雪溪。雪口两侧保持近景，远处火山逐渐显现。 |
 | 17–23 秒 | 镜头越过山口，擦过火山侧面。火山低频在接近时增强，向泻湖下降时让位给水声。 |
-| 23–30 秒 | 鸟群领头飞出河口，镜头从奶娃的下方升到眼前。 |
+| 23–30 秒 | 左岸瀑布入画，奶娃抬起的额头在鸟群前方显现。越过瀑沿，沿头颈升到眼前。检查 24.70、26.55、27.60 和 28.85 秒的连续构图。 |
 | 30–36 秒 | 拉远揭示肚皮大陆、四肢和星海。河网与火山在近景和远景使用同一组平面坐标。 |
 
 旧片在 5.25 和 24.25 秒硬切。当前全片使用同一台摄影机，爬升按大尺度地形滤波。29.05 秒在人像占据画面、腹地离开视野时切换地形细节，检查 `still-29.04.jpg` 和 `still-29.06.jpg` 可见相邻构图。
 
 16–18 秒，近处的雪丝按速度拉长，中层吹雪掠过山口，背后的云在山肩上移动。体积光沿视线积分到地形深度。19–21 秒检查从下方照亮烟柱的火光、红热的碎屑和熔岩冷却壳。两种尺度的喷口共用密度场和随时间变化的发光强度。河口浅滩按水深绘制砾石与碎沫，片尾的微型树林沿肚皮大陆的海拔和水系分布。
 
+河口版的山肩、泉瀑和河床使用 `voyage-surface.js` 的同一高度场。树群用局部林龄与林隙调节冠幅和密度。火山风下侧有经过镜头的暗灰粒，坡上三处地热口有浅色蒸汽。镜片水珠的到达时间由两处泉瀑的航线位置计算。复核露面段时留意奶娃轮廓相对于河岸和鸟群的位置，以及最后几颗水珠消退的时刻。
+
 下面第一条 Python 命令完整解码音视频，检查 2160 个均匀间隔的显示时间戳、连续缩图有无重复，以及山口和原剪接点的相邻帧变化。第二条用本机参考片生成三栏取帧和左右同步播放的新旧对照。两版成片按同一时刻取帧，参考片按地貌对应。
 
 ```powershell
 $voyage = 'output/world_turtle/nursery/voyage'
-python scene/world_turtle/verify_voyage.py "$voyage/weather/belly-voyage.mp4" --previous "$voyage/passage/belly-voyage.mp4"
-python scene/world_turtle/compare.py $referenceVideo "$voyage/passage/belly-voyage.mp4" "$voyage/weather/belly-voyage.mp4" "$voyage/weather" --voyage
+python scene/world_turtle/verify_voyage.py "$voyage/estuary/belly-voyage.mp4" --previous "$voyage/weather/belly-voyage.mp4"
+python scene/world_turtle/compare.py $referenceVideo "$voyage/weather/belly-voyage.mp4" "$voyage/estuary/belly-voyage.mp4" "$voyage/estuary" --voyage
 ```
 
 ## 10 秒样片重建

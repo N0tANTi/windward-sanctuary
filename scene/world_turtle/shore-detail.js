@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {TAU,random,noise,fb,geometry,batch} from './core.js';
-import {trackX,riverAxis,riverWidth,riverLevel,relief,vent} from './voyage-camera.js';
+import {trackX,riverAxis,riverWidth,riverLevel,vent} from './voyage-camera.js';
+import {surfaceHeight as relief,inCascade} from './voyage-surface.js';
 
 function brokenRock(seed,ice){
   const rng=random(seed),g=new T.IcosahedronGeometry(1,2),p=g.attributes.position,colors=[];
@@ -25,6 +26,7 @@ export function shoreDetail(parent){
   const up=new T.Vector3(0,1,0),normal=new T.Vector3(),orient=new T.Quaternion(),turn=new T.Quaternion(),angles=new T.Euler();
   const ang=()=>rng()*TAU;
   function stone(x,s,w,h,d,yaw,ice,tint,bury=.30){
+    if(inCascade(x,s))return;
     const y=relief(x,s),span=Math.max(.32,w*.60);
     normal.set(relief(x-span,s)-relief(x+span,s),2*span,relief(x,s+span)-relief(x,s-span)).normalize();
     orient.setFromUnitVectors(up,normal).multiply(turn.setFromAxisAngle(up,yaw));
@@ -83,7 +85,7 @@ export function shoreDetail(parent){
   for(let i=0;i<11000;i++){
     const s=-95+409*rng();if(s>132&&s<263||s>9&&s<58)continue;
     const x=trackX(s)+(rng()<.5?-1:1)*(riverWidth(s)*(.76+.57*rng())+rng()**1.7*10);
-    const y=relief(x,s);if(y<riverLevel(s)-.06||fb(x*.27,s*.18)<.45)continue;
+    const y=relief(x,s);if(inCascade(x,s)||y<riverLevel(s)-.06||fb(x*.27,s*.18)<.45)continue;
     const h=.21+.71*rng()**1.3,autumn=s>56&&s<137;
     ferns.push([x,y-.08,-s,h*1.12,h,h,ang(),autumn?'#c6a86d':'#b2c992']);
   }

@@ -1,7 +1,72 @@
 import * as T from 'three';
 import {TAU,random,smooth,geometry,mesh,vec} from './core.js';
 import {macaw,vapor} from './flight.js';
-import {station,trackX,riverWidth,relief,shore,waterLevel} from './voyage-camera.js';
+import {station,trackX,riverWidth,shore,waterLevel} from './voyage-camera.js';
+import {surfaceHeight as relief,springs,springBed} from './voyage-surface.js';
+
+function cascades(parent,time){
+  const p=[],uv=[],ix=[],spray=[],seeds=[],rng=random(84671);
+  for(const spring of springs){
+    const start=p.length/3,along=76,across=32;
+    for(let i=0;i<=along;i++)for(let j=0;j<=across;j++){
+      const u=i/along,v=j/across*2-1;
+      const {x,s}=springBed(spring,u,v*(.45+.43*u));
+      p.push(x,Math.max(waterLevel+.045,relief(x,s)+.19),-s);uv.push(v,u);
+      const k=start+i*(across+1)+j;
+      if(i<along&&j<across)ix.push(k,k+1,k+across+1,k+1,k+across+2,k+across+1);
+    }
+    for(let j=0;j<1500;j++){
+      const {x,s}=springBed(spring,.86+.13*rng(),(rng()-.5)*1.55);
+      spray.push(x,waterLevel+.055,-s);seeds.push(rng(),rng(),rng(),spring.side);
+    }
+  }
+  mesh(parent,geometry(p,ix,uv),new T.ShaderMaterial({uniforms:{time,...T.UniformsUtils.clone(T.UniformsLib.fog)},fog:true,
+    transparent:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:`varying vec2 flow;
+    #include <fog_pars_vertex>
+    void main(){flow=uv;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
+    #include <fog_vertex>
+    }`,
+    fragmentShader:`varying vec2 flow;uniform float time;
+    #include <fog_pars_fragment>
+    float hash(vec2 p){return fract(sin(dot(p,vec2(45.81,19.73)))*3448.33);}
+    float noise(vec2 p){vec2 i=floor(p),a=fract(p);a=a*a*(3.-2.*a);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),a.x),mix(hash(i+vec2(0,1)),hash(i+1.),a.x),a.y);}
+    void main(){float v=flow.y;
+      float offset=.065*noise(vec2(flow.x*8.,v*7.-time*.67))+.025*sin(v*12.+flow.x*13.);
+      float lanes=noise(vec2((flow.x+offset)*21.,v*7.-time*3.7));
+      float fine=noise(vec2((flow.x+offset)*83.,v*26.-time*9.));
+      float rivulet=noise(vec2(flow.x*6.+1.4*sin(v*2.3),15.));
+      float crest=smoothstep(.27,.61,v)*(1.-smoothstep(.77,.97,v));
+      float foam=smoothstep(.37,.79,.62*lanes+.38*fine+.10*crest);
+      float sides=1.-smoothstep(.66,.99,abs(flow.x)+.25*(lanes-.5));
+      float ends=smoothstep(.0,.10,v)*(1.-smoothstep(.81,1.,v+.06*(lanes-.5)));
+      float broken=smoothstep(.15,.65,rivulet+.21*lanes);
+      vec3 col=mix(vec3(.021,.109,.114),vec3(.57,.79,.78),foam);
+      col+=vec3(.39,.36,.29)*smoothstep(.70,.90,fine+.08*lanes);
+      gl_FragColor=vec4(col,ends*sides*broken*(.28+.64*foam));
+      #include <fog_fragment>
+    }`}));
+  const drops=new T.BufferGeometry();
+  drops.setAttribute('position',new T.Float32BufferAttribute(spray,3));
+  drops.setAttribute('seed',new T.Float32BufferAttribute(seeds,4));
+  const frameHeight={value:1};
+  const points=new T.Points(drops,new T.ShaderMaterial({uniforms:{time,frameHeight},transparent:true,depthWrite:false,
+    vertexShader:`uniform float time,frameHeight;attribute vec4 seed;varying float alpha,glint;
+    void main(){
+      float u=fract(time*(.82+.67*seed.y)+seed.x),h=(.19+2.2*seed.y*seed.y)*4.*u*(1.-u);
+      vec3 q=position+vec3(-seed.w*u*(.72+3.1*seed.y),h,u*(seed.z-.5)*2.4);
+      vec4 mv=modelViewMatrix*vec4(q,1.);gl_Position=projectionMatrix*mv;
+      float diameter=(.011+.044*seed.z)*.18*frameHeight/max(.10,-mv.z);
+      gl_PointSize=clamp(diameter,1.,frameHeight*.009);
+      alpha=min(1.,diameter)*smoothstep(0.,.13,u)*(1.-smoothstep(.77,1.,u))*(1.-smoothstep(5.,14.,-mv.z));
+      glint=smoothstep(.35,.98,seed.y)*(.60+.40*cos(u*3.));
+    }`,fragmentShader:`varying float alpha,glint;
+    void main(){float r=length(gl_PointCoord-.5)*2.;
+      gl_FragColor=vec4(mix(vec3(.31,.57,.60),vec3(1.47,1.52,1.36),glint),
+        (1.-smoothstep(.20,1.,r))*alpha*.82);}`}));
+  parent.add(points);return h=>{frameHeight.value=h;};
+}
 
 function waterfall(parent,time){
   const p=[],uv=[],ix=[],n=75,m=35;
@@ -21,7 +86,7 @@ function waterfall(parent,time){
   }));
 }
 export function riverLife(parent,time){
-  waterfall(parent,time);
+  waterfall(parent,time);const updateSpray=cascades(parent,time);
   const rng=random(1652),birds=[],wisps=[],cloudMaps=[vapor(21),vapor(43)];
   for(let i=0;i<15;i++){
     const [bird,wings]=macaw();parent.add(bird);
@@ -55,12 +120,14 @@ export function riverLife(parent,time){
     const flight=station(t)+lead,coastal=smooth(246,295,flight),away=smooth(8,82,flight)*(1-coastal);
     // The flock climbs away over the sandstone, then follows the outflow. At
     // the coast the birds clear the lip and continue across the character.
-    const s=flight,x=trackX(Math.min(s,317))+lane*(1+away*1.6)+away*(21+lead*.56)+Math.sin(t*.76+phase)*.43;
+    const lift=smooth(306,367,flight);
+    const s=flight+lift*(lead*1.2+9),x=trackX(Math.min(s,317))+lane*(1+away*1.6+lift*.75)+away*(21+lead*.56)+Math.sin(t*.76+phase)*.43-lift*(9+lead*.37);
     const y=5.0+lead*.067+Math.sin(t*1.16+phase)*.28+away*(19+.46*lead)
-      +smooth(185,228,s)*(1-smooth(231,273,s))*39+(1-smooth(-68,-12,s))*1.8+smooth(312,349,s)*13;
+      +smooth(185,228,s)*(1-smooth(231,273,s))*39+(1-smooth(-68,-12,s))*1.8+lift*(20+.53*lead);
     return out.set(x,y,-s);
   }
-  return t=>{
+  return (t,h)=>{
+    updateSpray(h);
     for(const {bird,wings,lead,lane,phase} of birds){
       position(t,lane,lead,phase,bird.position);position(t+.025,lane,lead,phase,destination);
       destination.sub(bird.position);

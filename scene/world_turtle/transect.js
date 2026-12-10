@@ -5,7 +5,8 @@ import {riverLife} from './river-life.js';
 import {shoreDetail} from './shore-detail.js';
 import {firePulse,ventFloor} from './mountain-air.js';
 import {leafSpray,mottled,palmLeaves} from './land.js';
-import {trackX,relief,vent,station,riverWidth,riverAxis,riverLevel,shore,mouth,waterLevel,SCALE} from './voyage-camera.js';
+import {trackX,vent,station,riverWidth,riverAxis,riverLevel,shore,mouth,waterLevel,SCALE} from './voyage-camera.js';
+import {surfaceHeight as relief,inCascade} from './voyage-surface.js';
 
 const hashNoise=`
 float hh(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -50,6 +51,11 @@ function geology(sandstone=false){
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.14,.073,.031)*(.56+.81*rough),autumn*(.28+.33*fold));
       diffuseColor.rgb+=vec3(.15,.064,.012)*autumn*smoothstep(.72,.88,litter);
       diffuseColor.rgb*=1.-.36*wet;
+      float shelf=max(1.-smoothstep(4.,12.,abs(p.z-27.)),1.-smoothstep(5.,13.,abs(p.z+300.)));
+      float ledges=shelf*(1.-smoothstep(.37,.84,up));
+      vec3 shale=mix(vec3(.038,.059,.056),vec3(.177,.181,.129),.50*fold+.50*rough);
+      shale*=.69+.31*smoothstep(.06,.56,abs(sin(p.y*2.84+.31*p.z+1.5*fold)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,shale,ledges);
       diffuseColor.rgb+=vec3(.085,.077,.054)*wet*smoothstep(.67,.84,pebbles+.15*rough);
       diffuseColor.rgb=mix(diffuseColor.rgb,glacier,ice*.98);
       float ripple=sin(6.*p.x+2.2*p.z+3.*nn(p.xz*.38));
@@ -62,6 +68,11 @@ function geology(sandstone=false){
       vec3 basalt=mix(vec3(.021,.018,.023),vec3(.133,.098,.083),.45*chips+.35*pits+.20*clinker);
       basalt*=.60+.40*smoothstep(.012,.16,joints);
       basalt+=vec3(.064,.029,.014)*smoothstep(.50,.72,fold+.22*(clinker-.5))*(.4+.6*rough);
+      float ledge=.5+.5*sin(.98*p.y+.17*p.x+.20*p.z+3.6*fold);
+      float fallLine=atan(p.z+234.,p.x-13.);
+      float talus=smoothstep(.52,.85,up)*smoothstep(.12,.87,.5+.5*cos(22.*fallLine+3.4*fold));
+      basalt*=.75+.33*ledge+.20*chips;
+      basalt+=vec3(.12,.068,.041)*talus*(.45+.55*clinker);
       diffuseColor.rgb=mix(diffuseColor.rgb,basalt,hot*.94);
       diffuseColor.rgb*=.80+.18*rough+.12*grit+.052*ripple*(1.-smoothstep(54.,79.,-p.z));
       `));
@@ -182,26 +193,36 @@ function firCrown(seed,frost){
 }
 function grove(parent){
   const rng=random(710),trunks=[],crowns=[],leaves=[],stones=[],firs=[[],[],[]];
-  const palette=['#aa4926','#db8733','#bf6228','#e1ab42','#9d4728','#c8a03c','#697140'];
-  const palms=[],green=['#316849','#59813f','#788f40','#477942','#6b8847','#396547','#7c9549'];
+  const palette=['#923c29','#b54422','#d46120','#e68025','#e7a536','#d2ac41','#829049'];
+  const palms=[],green=['#235e52','#246b51','#387b4e','#498441','#709643','#86a340','#a6ad54'];
   for(let i=0;i<15600;i++){
     const autumn=i<5600,s=autumn?56+rng()*109:i<12800?-103+rng()*139:253+rng()*71;
     const x=trackX(s)+(rng()<.5?-1:1)*(riverWidth(s)+1.8+Math.pow(rng(),1.28)*56);
     const cover=autumn?smooth(55,80,s)*(1-smooth(127,166,s)):
       s<55?1-smooth(-22,32,s):smooth(253,284,s)*smooth(shore(x)-1,shore(x)-8,s);
-    if(rng()>cover*(.35+fb(x*.13,s*.13)))continue;
-    const y=relief(x,s),h=1.45+4.0*rng(),w=h*(autumn?.29+.13*rng():.43+.19*rng()),rot=rng()*TAU,c=(autumn?palette:green)[i%7];
+    const stand=fb(x*.081+43,s*.064-2),age=noise(x*.049-34,s*.057+21);
+    const density=.07+.91*smooth(.28,.64,stand);
+    if(rng()>cover*density||inCascade(x,s))continue;
+    const y=relief(x,s),young=rng()<.19+.24*(1-stand),heightBand=smooth(.21,.81,age);
+    const edge=smooth(riverWidth(s)+1,riverWidth(s)+10,Math.abs(x-riverAxis(s)));
+    const h=(young?1.1+1.6*rng():2.8+4.3*heightBand+1.4*rng())*(rng()<.055?1.38:1)*(.68+.32*edge);
+    const umbrella=!autumn&&stand>.54,w=h*(umbrella?.50+.18*rng():.24+.18*rng());
+    const rot=rng()*TAU,colourBand=fb(x*.074-17,s*.080+94)*.80+.20*rng();
+    const c=(autumn?palette:green)[Math.round(6*smooth(.27,.72,colourBand))];
     if(!autumn&&rng()<.095&&Math.abs(x-trackX(s))<32){
       palms.push([x,y+h*1.52,-s,w,w,w,rot,'#cfdb9d']);trunks.push([x,y+h*.70,-s,h*.044,h*1.66,h*.044,rot,'#766047']);continue;
     }
-    trunks.push([x,y+.42*h,-s,h*.030,h*.88,h*.030,rot,'#76604a']);
-    for(let j=0;j<4;j++){
-      const a=rot+j*2.4,r=j?w*.57:0,xx=x+r*Math.cos(a),z=-s+r*Math.sin(a),yy=y+h+(j?-.23:0)*h;
-      crowns.push([xx,yy,z,w*(j?.53:.65),w*(j?.54:.64),w*.60,a,c]);
-      if(Math.abs(x-trackX(s))<39)for(let k=0;k<10;k++){
-        const turn=k*2.399+a,lat=(k+.45)/10*Math.PI,rad=.64*w*Math.sin(lat);
-        leaves.push([xx+Math.cos(turn)*rad,yy+.54*w*Math.cos(lat),z+Math.sin(turn)*rad,
-          w*(.88+.3*rng()),w*1.0,w,turn,c,.18*rng(),.24+.94*Math.cos(lat)]);
+    trunks.push([x,y+.42*h,-s,h*.030,h*.88,h*.030,rot,'#665340']);
+    const count=young?3:umbrella?6:4,vertical=umbrella?.43:autumn?.86:.70;
+    for(let j=0;j<count;j++){
+      const a=rot+j*2.4+.52*rng(),r=j?w*(.37+.41*rng()):0;
+      const xx=x+r*Math.cos(a),z=-s+r*Math.sin(a),yy=y+h-(j?h*(.10+.21*rng()):0);
+      const size=w*(.47+.24*rng()),tall=size*vertical;
+      crowns.push([xx,yy,z,size,tall,size*(.78+.38*rng()),a,c]);
+      if(Math.abs(x-trackX(s))<39)for(let k=0;k<9;k++){
+        const turn=k*2.399+a,lat=(k+.45)/9*Math.PI,rad=size*Math.sin(lat);
+        leaves.push([xx+Math.cos(turn)*rad,yy+tall*Math.cos(lat),z+Math.sin(turn)*rad,
+          size*(1.16+.36*rng()),size*1.48,size*1.4,turn,c,.18*rng(),.24+.94*Math.cos(lat)]);
       }
     }
   }
@@ -217,15 +238,16 @@ function grove(parent){
     const s=-80+rng()*395,x=trackX(s)+(rng()-.5)*123,y=relief(x,s);
     const size=.055+rng()**2*.57;
     const ice=s>141&&s<199,fire=s>=199;
-    if(Math.abs(relief(x+.5,s)-relief(x-.5,s))>1.8)continue;
+    if(inCascade(x,s)||Math.abs(relief(x+.5,s)-relief(x-.5,s))>1.8)continue;
     stones.push([x,y-size*.11,-s,size*1.36,size*(.42+rng()*.48),size,rng()*TAU,
       fire?'#463c3d':ice?(i%3?'#a2aab2':'#565a60'):s<69?'#a97856':'#79765e']);
   }
   for(let i=0;i<1900;i++){
     const s=113+rng()*93,x=trackX(s)+(rng()<.5?-1:1)*(7+rng()**1.25*50),y=relief(x,s);
     const band=smooth(113,140,s)*(1-smooth(174,202,s))*(1-smooth(16,36,y));
-    if(rng()>band*(.24+fb(x*.17,s*.17)))continue;
-    const h=1.6+rng()**1.28*4.2,ice=smooth(127,172,s+7*Math.sin(x*.2));
+    const stand=fb(x*.094+9,s*.076);
+    if(rng()>band*(.11+.90*smooth(.26,.71,stand)))continue;
+    const h=1.1+2.3*rng()**1.4+3.7*smooth(.27,.71,stand),ice=smooth(127,172,s+7*Math.sin(x*.2));
     const rot=rng()*TAU,w=h*(.84+rng()*.20),variant=Math.round(2*ice);
     trunks.push([x,y+h*.44,-s,.028*h,.98*h,.028*h,rot,'#64584b']);
     firs[variant].push([x,y,-s,w,h,w,rot]);
@@ -364,6 +386,36 @@ function eruption(parent,time){
   const sparks=mesh(parent,g,m);sparks.frustumCulled=false;
   return (t,h)=>{const pulse=firePulse(t);light.intensity=9+12*pulse;m.uniforms.pulse.value=pulse;m.uniforms.pixels.value=h;};
 }
+function airborneAsh(parent,time){
+  const rng=random(17436),origins=[],seeds=[];
+  // The cloud lies downwind of the vent. Its falling flakes travel through
+  // world space so the camera overtakes some grains while others stay distant.
+  for(let i=0;i<4900;i++){
+    const s=196+rng()*70,x=vent.x-5-rng()**.8*42;
+    const top=31+14*Math.exp(-((s-232)**2)/520);
+    origins.push(x,top+(rng()-.49)*34,-s);seeds.push(rng(),rng(),rng(),rng());
+  }
+  const shard=geometry([-.64,-.37,0, .14,-.54,.12, .66,-.12,.04, .33,.46,-.04, -.37,.34,.10],[0,1,4,1,2,4,2,3,4]);
+  const g=new T.InstancedBufferGeometry().copy(shard);
+  g.setAttribute('origin',new T.InstancedBufferAttribute(new Float32Array(origins),3));
+  g.setAttribute('seed',new T.InstancedBufferAttribute(new Float32Array(seeds),4));g.instanceCount=seeds.length/4;
+  const ash=mesh(parent,g,new T.ShaderMaterial({uniforms:{time},side:T.DoubleSide,transparent:true,depthWrite:false,
+    vertexShader:`uniform float time;attribute vec3 origin;attribute vec4 seed;varying vec3 tint;varying float alpha;
+    void main(){
+      float u=fract(time*(.12+.08*seed.z)+seed.x),a=time*(2.+3.*seed.y)+45.*seed.w;
+      vec3 p=origin+vec3(-u*(6.+9.*seed.y),-u*(2.+5.*seed.w)+.64*sin(a),1.2*sin(a*.61));
+      vec4 mv=modelViewMatrix*vec4(p,1.);
+      float hot=smoothstep(.84,.97,seed.z)*(1.-smoothstep(7.,36.,length(p.xz-vec2(13.,-234.))));
+      float radius=(.034+.24*pow(seed.y,3.))*(.85+.42*hot);
+      vec2 flap=position.xy*vec2(1.,.26+.74*abs(cos(a*1.23)));
+      mv.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*flap*radius*.18;
+      tint=mix(vec3(.018,.024,.033)*(.61+.90*seed.x),vec3(3.8,1.02,.15),hot*(.61+.39*abs(cos(a))));
+      alpha=.84*smoothstep(0.,.13,u)*(1.-smoothstep(.82,1.,u))*smoothstep(.12,.33,-mv.z)*(1.-smoothstep(4.,10.,-mv.z));
+      gl_Position=projectionMatrix*mv;
+    }`,fragmentShader:'varying vec3 tint;varying float alpha;void main(){gl_FragColor=vec4(tint,alpha);}'
+  }));
+  ash.frustumCulled=false;return ash;
+}
 function autumnLeaves(parent,time){
   const rng=random(832),p=[],uv=[],ix=[],origins=[],seeds=[],col=[];
   // Fold each leaf around its midrib; notches, fine veins and changing roll
@@ -424,8 +476,8 @@ function weather(parent,time){
 }
 export function transect(parent){
   const time={value:0};ground(parent);redRocks(parent);grove(parent);bankside(parent);shoreDetail(parent);stream(parent,time);const lights=weather(parent,time);
-  const plume=eruption(parent,time),life=riverLife(parent,time);
-  return (t,h)=>{time.value=t;lights(station(t));plume(t,h);life(t);};
+  const plume=eruption(parent,time),life=riverLife(parent,time),ash=airborneAsh(parent,time);
+  return (t,h)=>{time.value=t;lights(station(t));plume(t,h);life(t,h);ash.visible=t>15&&t<24.6;};
 }
 function bankside(parent){
   const rng=random(50112),p=[],col=[],rocks=[];
@@ -433,7 +485,7 @@ function bankside(parent){
   for(let i=0;i<17200;i++){
     const s=-87+rng()*403,x=trackX(s)+(rng()>.5?1:-1)*(3.1+rng()**1.35*18.2),y=relief(x,s);
     const alpine=smooth(128,156,s)*(1-smooth(255,287,s));
-    if(y<1.94||y>13||rng()<alpine*.97)continue;
+    if(y<1.94||y>13||rng()<alpine*.97||inCascade(x,s))continue;
     const moisture=smooth(3.7,2.15,y);
     if(i%29===0){
       const r=.12+rng()**1.4*(.47+moisture*.31);

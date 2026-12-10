@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {random,smooth} from './core.js';
 import {ORIGIN,SCALE,vent,relief,trackX} from './voyage-camera.js';
+import {springs,springBed,surfaceHeight} from './voyage-surface.js';
 
 export const ventFloor=relief(vent.x,vent.s)+5.5;
 export const firePulse=t=>.78+.27*Math.sin(2.9*t+.52*Math.sin(1.3*t))+.16*Math.sin(6.3*t+.9);
@@ -34,6 +35,12 @@ function densityTexture(){
 }
 
 const fullscreen='out vec2 uvScreen;void main(){uvScreen=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const jets=[[-2,224],[5.8,217],[21.5,241]].map(([x,s])=>
+  `ventSteam(p,vec3(${x.toFixed(2)},${(surfaceHeight(x,s)-.26).toFixed(2)},${s.toFixed(2)}))`).join('+');
+const spray=springs.map(f=>{
+  const {x,s}=springBed(f,.84,0);
+  return `sprayBank(p,vec3(${x.toFixed(2)},2.2,${s.toFixed(2)}),${f.side.toFixed(1)})`;
+}).join('+');
 const march=`
 precision highp sampler3D;
 in vec2 uvScreen;out vec4 result;
@@ -42,6 +49,24 @@ uniform mat4 inverseLens;uniform mat3 orientation;uniform vec3 eye,source;
 uniform float time,scale,nearClip,farClip,pulse,wide,strength;
 float n(vec3 p){return texture(field,p).r;}
 float bank(vec3 p,vec3 center,vec3 radii){vec3 q=(p-center)/radii;return 1.-dot(q,q);}
+float ventSteam(vec3 p,vec3 foot){
+  float h=p.y-foot.y;
+  if(h<0.||h>17.)return 0.;
+  vec2 bend=vec2(-.032*h*h,.20*h)+.42*sin(h*.57-time*1.7+foot.x);
+  vec2 d=p.xz-foot.xz-bend;
+  float r=.77+.19*h,envelope=1.-dot(d,d)/(r*r);
+  if(envelope<-.58)return 0.;
+  vec3 flow=p*.105-vec3(-.08,.17,.033)*time;
+  return .14*max(0.,envelope+2.0*(n(flow)-.50)+.80*(n(flow*3.1)-.5))*(1.-smoothstep(6.,17.,h));
+}
+float sprayBank(vec3 p,vec3 foot,float side){
+  float h=p.y-foot.y;if(h<-.4||h>9.)return 0.;
+  vec3 q=p-foot+vec3(side*(h*.71+.44*sin(time*1.9)),0.,-h*.24);
+  float shape=1.-dot(q/vec3(4.+.42*h,7.4,4.7+.25*h),q/vec3(4.+.42*h,7.4,4.7+.25*h));
+  if(shape<-.48)return 0.;
+  vec3 uv=p*.087+vec3(.08*side,-.15,-.05)*time;
+  return .11*max(0.,shape+1.85*(n(uv)-.50)+.73*(n(uv*3.4)-.50));
+}
 vec3 densities(vec3 p){
   float s=p.z,t=time;
   float snow=0.;
@@ -79,6 +104,19 @@ vec3 densities(vec3 p){
       snow=max(0.,edge)*(.052+.11*billows);
     }
   }
+  if(wide<.5){
+    if(s>208.&&s<254.)snow+=${jets};
+    if(s<0.||s>280.)snow+=${spray};
+    if(s>307.&&p.y<39.){
+      vec3 q=p-vec3(1.9*sin(time*.47+s*.019),0.,0.);
+      float shape=max(bank(q,vec3(-29.,5.,325.),vec3(28.,8.,13.)),
+                  max(bank(q,vec3(7.,7.,345.),vec3(21.,7.,16.)),bank(q,vec3(-45.,15.,394.),vec3(30.,12.,17.))));
+      if(shape>-.48){
+        vec3 st=(p-vec3(time*.83,time*.12,0.))*.033;
+        snow+=.035*max(0.,shape+2.05*(n(st)-.5)+.87*(n(st*3.5)-.5)-.24);
+      }
+    }
+  }
   float h=p.y-source.y;
   if(h< -4.||h>75.)return vec3(snow,0.,0.);
   float a=max(0.,h),u=a/70.;
@@ -104,7 +142,7 @@ void main(){
   float z=nearClip*farClip/(farClip-depth*(farClip-nearClip));
   float limit=z*length(viewRay)/(-viewRay.z*scale);
   vec3 lo=mix(vec3(-87.,2.,-58.),source+vec3(-18.,-4.,-17.),wide);
-  vec3 hi=mix(vec3(83.,source.y+75.,276.),source+vec3(45.,75.,25.),wide);
+  vec3 hi=mix(vec3(83.,source.y+75.,mix(276.,425.,smoothstep(20.,23.,time))),source+vec3(45.,75.,25.),wide);
   vec3 inv=1./(dir+vec3(1e-8));
   vec3 a=(lo-eye)*inv,b=(hi-eye)*inv,beg=min(a,b),end=max(a,b);
   float start=max(0.,max(beg.x,max(beg.y,beg.z))),stop=min(limit,min(end.x,min(end.y,end.z)));
@@ -120,7 +158,9 @@ void main(){
       if(rho>.0006){
         vec3 occluder=densities(p+sun*3.4)+.85*densities(p+sun*9.)+.55*densities(p+sun*17.);
         float direct=exp(-7.8*(occluder.x+occluder.y));
-        vec3 whiteout=vec3(.14,.205,.30)+vec3(.91,.82,.67)*direct*(.80+.54*forward);
+        vec3 whiteout=vec3(.12,.185,.31)+vec3(.91,.82,.66)*direct*(.80+.54*forward);
+        float reflectedFire=pulse*exp(-length((p-source-vec3(0.,7.,0.))*vec3(1.,.61,1.))*.095);
+        whiteout+=vec3(.73,.24,.041)*reflectedFire;
         float reach=length((p-(source+vec3(0.,10.,0.)))*vec3(1.,.72,1.));
         float underlight=pulse*exp(-reach*.081)*exp(-3.1*densities(p+normalize(source+vec3(0.,7.,0.)-p)*4.).y);
         vec3 ash=vec3(.022,.026,.037)+vec3(.185,.154,.135)*direct;
@@ -201,7 +241,6 @@ export function mountainAir(renderer,macroFloor){
   const flakes=spindrift(),drift=new T.Scene();drift.add(flakes);
   const center=new T.Vector3(),macroScale=.13;
   return (film,camera,oldVP,t)=>{
-    if(t>25.2&&t<29.05)return film.texture;
     const wide=t>=29.05,scale=wide?macroScale:SCALE;
     if(wide)center.set(ORIGIN.x+(SCALE-scale)*vent.x,macroFloor-scale*ventFloor,ORIGIN.z-(SCALE-scale)*vent.s);
     else center.copy(ORIGIN);
@@ -210,7 +249,7 @@ export function mountainAir(renderer,macroFloor){
     u.eye.value.copy(camera.position).sub(center).divideScalar(scale);u.eye.value.z*=-1;
     u.orientation.value.setFromMatrix4(camera.matrixWorld);u.inverseLens.value=camera.projectionMatrixInverse;
     u.time.value=t;u.scale.value=scale;u.pulse.value=firePulse(t);u.wide.value=Number(wide);
-    u.strength.value=wide?1:1-smooth(23.2,25.2,t);
+    u.strength.value=wide?1:1-smooth(27.9,29.05,t);
     u.sceneDepth.value=film.depthTexture;u.nearClip.value=camera.near;u.farClip.value=camera.far;
     quad.material=air;renderer.setRenderTarget(clouds);renderer.render(screen,ortho);
     blend.film.value=film.texture;blend.dims.value.set(cw,ch);

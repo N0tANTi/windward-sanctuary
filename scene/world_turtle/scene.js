@@ -69,17 +69,24 @@ function sampleScene(){
 function passageScene(){
   const terrain=new T.Group();world.add(terrain);terrain.scale.setScalar(SCALE);terrain.position.copy(ORIGIN);
   const animate=transect(terrain);
-  const sand=new T.Color(0xab947d),ice=new T.Color(0x62778d),ash=new T.Color(0x38425b),coast=new T.Color(0x789a9f);
+  const sand=new T.Color(0xb99a7b),ice=new T.Color(0x596f96),ash=new T.Color(0x34374e),coast=new T.Color(0x7299a2);
   key.target.position.set(8,3,-1);key.target.updateMatrixWorld();key.shadow.normalBias=.023;
   return (t,h)=>{
     // The head fills the frame and both versions of the belly are behind the
     // camera here. The same physical camera continues to the final panorama.
-    const wide=t>=29.05,s=station(t),clear=clampStep(t,25.15,28.3);
+    const wide=t>=29.05,s=station(t),clear=clampStep(t,22.6,29.0);
     terrain.visible=!wide;aerial.visible=wide;
     scene.fog.color.set(0x789798).lerp(sand,clampStep(s,-24,20)).lerp(ice,clampStep(s,111,166))
       .lerp(ash,clampStep(s,191,225)).lerp(coast,clampStep(s,248,295));
     const altitude=clampStep(s,164,217)*(1-clampStep(s,240,280));
-    scene.fog.density=T.MathUtils.lerp((.0088-.0011*clampStep(s,117,173)-.0006*altitude)/SCALE,.00085,clear);
+    const valleyDensity=(.0080-.0011*clampStep(s,117,173)-.0006*altitude)/SCALE;
+    // FogExp2 acts on eye-space depth squared. Ease the transmission to the
+    // actual distant head; linear interpolation of density hid it until the lip.
+    const transmission=.028+.958*clampStep(t,22.9,29.0);
+    const distance=Math.max(18,Math.hypot(camera.position.x,camera.position.y-15,camera.position.z+76));
+    const coastalDensity=Math.sqrt(-Math.log(transmission))/distance;
+    scene.fog.density=T.MathUtils.lerp(valleyDensity,coastalDensity,clampStep(t,21.5,23.35));
+    scene.fog.density=T.MathUtils.lerp(scene.fog.density,.00085,clampStep(t,27.9,29.2));
     hemisphere.intensity=.81+.23*clear;fill.intensity=.73+.35*clear;
     animateBody(t,5.95+t-29.25);if(!wide)animate(t,h);
     sky(t,camera,(1-clear)*(.58-.26*altitude),(1-clear)*(.83-.20*clampStep(s,122,163)-.31*altitude));
@@ -95,6 +102,8 @@ function render(t) {
   if(width!==w||height!==h){width=w;height=h;renderer.setSize(w,h,false);camera.aspect=w/h;}
   pose(camera,t);const phase=advance(t,h);
   const changed=__NURSERY__&&phase!==shadowPhase;
+  if(__VOYAGE__&&t!==lastTime&&Math.min(t,lastTime)<29.1&&Math.max(t,lastTime)>21.9)
+    renderer.shadowMap.needsUpdate=true;
   if(changed){
     if(__VOYAGE__){
       const span=phase===0?43:110;Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span});

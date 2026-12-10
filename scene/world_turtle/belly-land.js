@@ -73,9 +73,11 @@ function miniatureForest(parent){
   for(let i=0;i<24500;i++){
     const x=(rng()-.5)*70,z=(rng()-.5)*72,g=geography(x,z);
     if(g.shore<.058||g.cone<6.5||g.channel<1.9||g.dry>.80||g.ridge>3.1||rng()>smooth(.31,.68,g.broad)*(.87-.58*g.dry))continue;
-    const y=bellyHeight(x,z)+.19+g.relief,h=(.10+.37*rng()**1.6)*(1-.36*g.ridge/3.2);
+    const stand=fb(x*.61-17,z*.68+12),age=noise(x*.41,z*.39+19);
+    if(rng()>.14+.86*smooth(.26,.60,stand))continue;
+    const y=bellyHeight(x,z)+.19+g.relief,h=(.13+.42*age+.36*rng()**2)*(1-.36*g.ridge/3.2);
     const conifer=g.ridge>1.15||g.grain>.66,autumn=g.autumn;
-    colour.set(conifer?'#385751':'#476c40').lerp(new T.Color('#ac722c'),autumn*(conifer?.26:.90)).multiplyScalar(.71+.67*rng());
+    colour.set(conifer?'#28574d':'#477c45').lerp(new T.Color('#c5792c'),autumn*(conifer?.26:.90)).multiplyScalar(.68+.46*stand+.32*rng());
     (conifer?pines:woods).push([x,y+h*(conifer?.41:.35),z,h*(conifer?.46:.64),h*(conifer?1.36:.68),h*.51,rng()*TAU,colour.getHex()]);
   }
   const m=new T.MeshLambertMaterial();

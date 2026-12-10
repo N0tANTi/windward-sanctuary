@@ -1,0 +1,43 @@
+<!-- Left profile redrawn from the supplied turn sheet. Local origin is the crop, at 4x. -->
+<g stroke-linecap="round" stroke-linejoin="round">
+  <!-- Nape locks behind the jaw and collar -->
+  <path d="M239 209Q268 191 316 204L340 239Q335 271 343 295Q349 324 370 342Q355 342 344 333Q346 352 363 378Q344 374 331 358Q331 369 338 374Q314 361 306 342Q299 325 298 302Q289 321 294 336Q278 321 280 291Q270 303 255 304L237 272Z" fill="$hair" stroke="#2e2b39" stroke-width="4"/>
+  <path d="M286 262Q297 281 301 299Q298 322 310 339Q299 332 295 318L291 323Q283 309 284 294L277 299Z" fill="#302e45"/>
+  <path d="M321 280Q321 326 348 352M308 294Q309 329 323 346" fill="none" stroke="#4d4963" stroke-width="2.3"/>
+  <!-- Cheek, nose, lips and neck share one continuous contour -->
+  <path d="M106 136Q130 113 171 124Q208 127 231 158L255 207Q278 218 278 253L290 275Q287 306 293 359L283 380 192 400Q189 378 181 342L159 344Q140 349 125 344Q116 340 115 331L113 318Q109 315 106 310Q108 306 106 302L100 300Q96 298 98 291L100 270Q93 267 81 260Q74 257 79 251L91 235Q105 213 105 195Q101 171 106 136Z" fill="$skin" stroke="#433843" stroke-width="4"/>
+  <path d="M151 341Q174 341 188 332Q195 326 204 320Q201 347 190 361L184 346Z" fill="#d7aba7"/>
+  <path d="M246 244Q262 244 275 252L288 284Q279 280 271 270Q250 278 244 265Z" fill="#dab0ad"/>
+  <path d="M83 258q8 2 12 7m6 28q11 2 23 0m-17 11q6 2 11 1" fill="none" stroke="#805c65" stroke-width="2.7"/>
+  <path d="M145 229q3 -3 7 -1m4 0l5 1m-14 3l3 .2" fill="none" stroke="#e9b4b3" stroke-width="2"/>
+  <!-- The iris and lash compress onto the same baseline at a blink. -->
+  <g transform="translate(0 209) scale(1 $lid) translate(0 -209)">
+    <path d="M106 211Q122 194 139 200Q147 202 151 205Q138 221 126 226L112 228Z" fill="#f6efdc"/>
+    <path d="M114 205Q121 198 131 201Q139 203 139 213Q138 224 129 228Q119 228 115 223Z" fill="$iris" stroke="#4c6558" stroke-width="1.7"/>
+    <path d="M115 204Q128 196 138 203L140 210Q129 205 116 211Z" fill="#365849"/>
+    <path d="M123 204Q130 199 133 207L131 220Q124 224 122 217Z" fill="#355548"/>
+    <path d="M126 221q4 1 8 -3q-2 9 -9 8Z" fill="#a0ba8c"/>
+    <ellipse cx="120.5" cy="207" rx="2.8" ry="3.5" fill="#f8f1d6"/>
+    <path d="M103 210Q111 197 125 195Q138 193 146 201L153 200L149 206Q138 204 131 201Q118 200 106 213Z" fill="#302d38"/>
+    <path d="M109 226q5 4 12 4m10 -1l5 -2" fill="none" stroke="#826e72" stroke-width="1.8"/>
+  </g>
+  <path d="M106 190Q118 180 132 184L137 188Q120 185 108 193Z" fill="#4c404a"/>
+  <!-- Broad flat hair masses with sparse secondary ink, as on the design sheet -->
+  <path d="M195 36C133 37 89 63 73 109Q55 147 65 192Q68 214 82 235L93 221Q101 250 119 276Q150 319 157 345Q162 359 156 372Q171 359 167 337Q161 307 141 273Q119 230 112 190Q110 163 114 145Q127 181 154 207Q179 236 193 269Q199 300 196 337L198 354Q208 332 210 307Q214 344 220 362Q238 319 239 269L243 237Q243 216 253 202Q261 193 269 195Q280 202 279 217Q279 233 269 247L273 256Q294 262 319 250Q342 242 350 218Q362 178 349 135C337 80 292 37 222 36Q207 34 195 36Z" fill="$hair" stroke="#302c3b" stroke-width="4"/>
+  <path d="M66 162Q65 195 82 231L91 219Q81 193 81 173Q85 204 96 218Q99 241 112 261Q92 242 84 226L82 235Q66 217 63 195Z" fill="#38364f"/>
+  <path d="M143 200Q180 236 188 263Q200 294 196 335L198 352Q210 315 206 284Q200 250 185 231Q208 253 217 284Q219 313 218 346L221 357Q237 309 238 264Q237 246 245 219Q230 240 228 260Q226 235 231 218Q220 246 223 271Q202 231 185 222Z" fill="#38364f"/>
+  <path d="M269 237Q293 250 329 231L344 221Q337 246 313 254Q291 262 272 255Z" fill="#302e44"/>
+  <path d="M106 101Q104 127 114 149M174 101Q183 142 185 175M251 141l-4 25m11 -27l-2 17m17 -13l-7 23m59 -22q8 16 10 33m-4 -1q6 14 8 28m-65 34q15 7 33 5m-150 -41q21 27 29 48" fill="none" stroke="#332f46" stroke-width="2.2"/>
+  <path d="M85 110Q99 79 127 65M144 57q19 -9 39 -10m91 10q19 5 34 20" fill="none" stroke="#5f5974" stroke-width="2" opacity=".64"/>
+  <path d="M242 214Q249 194 258 192Q267 191 273 199Q282 210 274 231Q270 244 256 251Q244 252 241 244Z" fill="$skin" stroke="#4a3d4c" stroke-width="3"/>
+  <path d="M246 219q4 -17 13 -17q8 0 12 12m-22 15q1 -12 8 -14q4 2 5 6q-6 4 -6 13q-3 7 -8 5" fill="none" stroke="#96787c" stroke-width="2.5"/>
+  <path d="M245 205q4 -10 12 -13q8 -3 14 5" fill="none" stroke="#fae4d6" stroke-width="2.4"/>
+  <!-- Coiled bun and the black choker -->
+  <path d="M329 236Q337 223 353 229Q372 231 374 250Q375 267 361 284Q350 298 330 298Q311 297 302 285Q293 272 303 254Q311 240 329 236Z" fill="$hair" stroke="#2d2936" stroke-width="4"/>
+  <path d="M307 273Q308 290 326 292Q350 299 366 277Q351 300 329 299Q310 297 302 286Q297 278 300 270Z" fill="#302d45"/>
+  <path d="M319 250Q332 237 347 238Q362 240 358 252Q352 267 337 267Q325 268 325 258Q325 252 335 249M310 260q-5 16 11 21q22 8 39 -13m-40 18q14 7 26 0" fill="none" stroke="#353045" stroke-width="3.1"/>
+  <path d="M336 235q11 -5 19 0m-47 24q-3 9 2 14" fill="none" stroke="#605972" stroke-width="2.4"/>
+  <path d="M188 375Q233 371 292 352L294 378Q243 397 193 404Z" fill="$choker" stroke="#302936" stroke-width="3"/>
+  <path d="M197 380Q240 375 286 360" fill="none" stroke="#534957" stroke-width="2"/>
+  <path d="M202 390Q203 383 209 382Q215 383 214 391L212 398Q210 404 205 404Q199 402 201 396Z" fill="none" stroke="#a3a4a0" stroke-width="2.7"/>
+</g>

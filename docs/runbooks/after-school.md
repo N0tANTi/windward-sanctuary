@@ -36,3 +36,22 @@ python scene/after_school/compose.py output/after_school output/after_school/new
 `layers.py` 从不同帧回收脚后方的原画，跟踪头部轮廓，补齐一直被人物挡住的地毯、沙发下沿、桌脚和游戏盒。人物的透明边缘来自色块、原画差异和连通轮廓。抽查细发、手柄线、合并的投影及前景猫耳。若新角色轮廓差异很大，可在 `empty-room.png` 继续修整露出的补绘区域。
 
 `verify.py` 解码全部帧、比较原片 AAC 压缩包、逐帧测量 SSIM，并输出同帧左右对照。`timeline.py --check` 重新打开已保存的工程，渲染第 118 帧、隐藏人物的同帧及换入首帧姿势的同帧。验证脚本比较三者的电视和前景区域。整段平均 SSIM 为 0.989682，最低单帧为 0.980082。
+
+## 暮色换角版
+
+使用用户给的 1000×663 角色设定图。左向侧脸、低发髻、颈圈、无袖衬衫和黑短裤重新画成矢量，按俯卧姿势绘制手臂、长袜和乐福鞋。源图只在本机取色。手柄位置和两条小腿的摆动来自原人物轨，眨眼与呼吸在新角色上绘制。客厅降低了红色饱和度，阴影偏灰蓝，右侧留暖。电视边框、底板和前景猫按各自在全片中的位置调色。
+
+成片是 `output/after_school/dusk/dusk.mp4`，可编辑工程是同目录的 `after-school.blend`。移动工程时带上同目录素材。调整动作和鞋型用 `dusk/drawing.py`，侧脸和服装在 `dusk/head.svg` 与 `dusk/costume.svg`，房间色调在 `dusk/light.py`。
+
+```powershell
+python -m pip install resvg-py numpy opencv-python-headless pillow
+$dusk = 'output/after_school/dusk'
+$sheet = '.local/after-school-dusk-reference/turnaround.png'
+$blenderExe = 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+python scene/after_school/dusk/build.py $sheet
+& $blenderExe -b --factory-startup --python-exit-code 1 --python scene/after_school/timeline.py -- $dusk
+& $blenderExe -b --factory-startup --python-exit-code 1 --python scene/after_school/timeline.py -- $dusk --check
+python scene/after_school/dusk/check.py $dusk
+```
+
+先建好上一节的原版分层素材。只看新造型可以给换角构建命令传入 `--still` 和单独的 `--out` 目录。检查脚本从编码成片中取出 `preview.jpg`，核对 401 帧的显示时刻、原声、发色、服装、地毯色调和工程中的角色替换。

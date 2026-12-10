@@ -1,0 +1,32 @@
+<g stroke="$ink" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2">
+  <!-- High-waisted shorts. The far hem turns over the far thigh. -->
+  <path d="M644 425Q670 414 698 406Q721 398 741 404Q759 409 769 417L795 426Q800 436 798 449L792 459Q772 459 750 455L729 451 688 475 646 483 627 462Z" fill="#393844"/>
+  <path d="M761 413Q782 418 798 426L800 433Q790 431 781 425Z" fill="#4e4a54" stroke="none"/>
+  <path d="M783 424Q795 437 792 454" fill="none" stroke="#242630" stroke-width=".8"/>
+  <path d="M638 426Q658 424 679 417Q701 406 723 409Q741 411 748 424Q761 433 780 444Q786 446 788 451Q792 469 784 492Q766 494 749 490L722 487Q710 498 690 504Q668 509 645 505Q626 501 613 487L622 456Z" fill="$shorts"/>
+  <path d="M618 476Q637 488 657 491Q683 497 709 482L725 474Q713 496 686 503Q651 512 623 496Z" fill="#32323e" stroke="none"/>
+  <path d="M664 425Q693 419 717 412Q739 412 746 427Q736 422 730 424L707 443Q683 454 660 465Z" fill="#494652" stroke="none" opacity=".85"/>
+  <path d="M639 424Q653 423 663 419Q658 460 636 498L623 492Q632 458 639 424Z" fill="#302f39"/>
+  <path d="M646 425Q645 446 640 460M640 469q-4 13 -8 19" fill="none" stroke="#5d5763" stroke-width=".9"/>
+  <path d="M651 436l8 2 -3 11 -8 -2Z" fill="#46434e" stroke-width=".85"/>
+  <path d="M636 475l8 3 -4 10 -8 -3Z" fill="#44424e" stroke-width=".9"/>
+  <path d="M665 436Q679 436 700 426Q695 445 680 452Q672 454 660 454" fill="none" stroke="#282a35" stroke-width="1.05"/>
+  <path d="M668 438Q684 436 696 430M663 457q13 1 19 -3M781 450q5 19 -2 36M765 486l14 1M716 487q10 -4 22 -17m-8 8l17 -5" fill="none" stroke="#59545f" stroke-width=".8"/>
+  <path d="M711 491q9 -6 14 -12m14 -40q7 2 15 8m-82 36q-8 7 -17 8" fill="none" stroke="#2a2a34" stroke-width="1.05"/>
+  <!-- Sleeveless blouse, tucked-in sides and a rolled edge around the armhole. -->
+  <path d="M540 360Q552 354 568 354Q584 353 595 365Q607 379 625 393Q644 407 661 417Q663 421 657 425L654 436 648 443 646 457 641 461Q641 473 632 481L633 490Q625 496 615 491L601 486Q582 484 559 472Q538 460 534 446Q529 432 529 414Q528 394 535 378Z" fill="$shirt"/>
+  <path d="M538 373Q546 371 550 373Q539 390 540 406Q540 436 558 449Q577 467 612 470Q630 471 647 454L641 473 632 482 633 490Q624 495 616 491Q576 484 555 469Q534 455 531 437L528 413Q530 391 538 373Z" fill="#c7c4d0" stroke="none"/>
+  <path d="M600 380Q611 390 629 401Q644 409 658 418L650 422Q631 411 619 407Q610 402 604 394Z" fill="#f9f2ed" stroke="none"/>
+  <path d="M592 415Q595 433 609 444Q620 452 637 454Q621 455 608 449Q593 444 586 433Z" fill="#d6d2db" stroke="none"/>
+  <path d="M601 458Q620 466 643 461Q637 470 626 473Q618 471 612 470Q624 479 633 479L631 485Q616 484 605 477Q618 482 625 481Q615 475 611 468Q622 472 630 468Q616 468 601 458Z" fill="#c3c1cd" stroke="none"/>
+  <path d="M601 385Q606 397 618 405M595 423q4 10 16 17m11 -10q10 10 21 13m-46 16q14 8 30 7m-24 8q16 8 26 9m-42 -17q6 6 12 7" fill="none" stroke="#92909f" stroke-width=".86"/>
+  <path d="M531 403Q531 434 540 445Q549 456 564 462" fill="none" stroke="#a7a1ae" stroke-width=".85"/>
+  <path d="M538 360L552 355 568 351 577 357 562 368 551 381 544 370 534 377 535 367Z" fill="#f4eff0"/>
+  <path d="M542 363L549 369 550 375 544 370 536 374Z" fill="#cfccd6" stroke="none"/>
+  <path d="M552 358l8 2 -14 15 -6 -9Z" fill="#e9e4e9" stroke-width=".8"/>
+  <!-- Narrow ribbon necktie from the model sheet, with unequal tails. -->
+  <path d="M538 368q6 -3 9 2l-3 6 -6 -2Z" fill="#393743" stroke-width=".9"/>
+  <path d="M539 373Q534 390 522 406L526 404 526 409Q536 400 542 378Q540 398 541 412L544 407 546 411Q549 392 544 375Z" fill="#41404c" stroke-width="1"/>
+  <path d="M540 376q-4 12 -9 19m12 -13l1 18" fill="none" stroke="#66616e" stroke-width=".75"/>
+  <path d="M581 366Q596 381 585 398Q579 409 568 411Q553 408 554 395Q556 378 566 368Q573 362 581 366Z" fill="#c9bbc6" stroke="#736675" stroke-width="1"/>
+</g>

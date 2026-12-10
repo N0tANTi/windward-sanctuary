@@ -11,7 +11,7 @@ node scene/world_turtle/capture.mjs --voyage --stills
 node scene/world_turtle/capture.mjs --voyage
 ```
 
-当前连续航线版输出到 `output/world_turtle/nursery/voyage/passage/`。第一条命令用断网 Edge 检查播放器、拖动、声音和从片尾跳回 28.85 秒的人像。第二条命令独立生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。上一版成片在上一级目录，源码对应 `2797355`。
+风雪与喷发版输出到 `output/world_turtle/nursery/voyage/weather/`。第一条命令用断网 Edge 检查播放、拖动、声音，并从片尾跳回 16.50 秒雪口、19.85 秒火山和 28.85 秒人像，逐通道核对回看画面。第二条命令独立生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。相邻的 `passage/` 保存同航线的上一版，源码为 `c3aecd6`。带两处硬切的初版保存在它们的上一级目录，源码为 `2797355`。
 
 | 片中时间 | 镜头和声音 |
 | --- | --- |
@@ -23,12 +23,14 @@ node scene/world_turtle/capture.mjs --voyage
 
 旧片在 5.25 和 24.25 秒硬切。当前全片使用同一台摄影机，爬升按大尺度地形滤波。29.05 秒在人像占据画面、腹地离开视野时切换地形细节，检查 `still-29.04.jpg` 和 `still-29.06.jpg` 可见相邻构图。
 
+16–18 秒，近处的雪丝按速度拉长，中层吹雪掠过山口，背后的云在山肩上移动。体积光沿视线积分到地形深度。19–21 秒检查从下方照亮烟柱的火光、红热的碎屑和熔岩冷却壳。两种尺度的喷口共用密度场和随时间变化的发光强度。河口浅滩按水深绘制砾石与碎沫，片尾的微型树林沿肚皮大陆的海拔和水系分布。
+
 下面第一条 Python 命令完整解码音视频，检查 2160 个均匀间隔的显示时间戳、连续缩图有无重复，以及山口和原剪接点的相邻帧变化。第二条用本机参考片生成三栏取帧和左右同步播放的新旧对照。两版成片按同一时刻取帧，参考片按地貌对应。
 
 ```powershell
 $voyage = 'output/world_turtle/nursery/voyage'
-python scene/world_turtle/verify_voyage.py "$voyage/passage/belly-voyage.mp4" --previous "$voyage/belly-voyage.mp4"
-python scene/world_turtle/compare.py $referenceVideo "$voyage/belly-voyage.mp4" "$voyage/passage/belly-voyage.mp4" "$voyage/passage" --voyage
+python scene/world_turtle/verify_voyage.py "$voyage/weather/belly-voyage.mp4" --previous "$voyage/passage/belly-voyage.mp4"
+python scene/world_turtle/compare.py $referenceVideo "$voyage/passage/belly-voyage.mp4" "$voyage/weather/belly-voyage.mp4" "$voyage/weather" --voyage
 ```
 
 ## 10 秒样片重建

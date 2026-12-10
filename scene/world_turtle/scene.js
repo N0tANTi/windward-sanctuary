@@ -2,7 +2,8 @@ import * as T from 'three';
 import {continent,riverX,waterY} from './land.js';
 import {optics} from './optics.js';
 import {nursery} from './nursery.js';
-import {bellyContinent} from './belly-land.js';
+import {bellyContinent,aerialCraterHeight} from './belly-land.js';
+import {mountainAir} from './mountain-air.js';
 import {bellyCamera,valleyScale,valleyLift} from './belly-camera.js';
 import {voyageCamera,station,SCALE,ORIGIN} from './voyage-camera.js';
 import {DURATION} from './voyage-timing.mjs';
@@ -33,7 +34,7 @@ for(let y=0;y<96;y++)for(let x=0;x<192;x++){
 const hdri=new T.DataTexture(lighting,192,96,T.RGBAFormat,T.FloatType);hdri.mapping=T.EquirectangularReflectionMapping;hdri.needsUpdate=true;
 const envFilter=new T.PMREMGenerator(renderer),reflection=envFilter.fromEquirectangular(hdri);
 scene.environment=reflection.texture;scene.environmentIntensity=.42;envFilter.dispose();hdri.dispose();
-scene.add(new T.HemisphereLight(0xc0d6f6,0x63534c,1.04));
+const hemisphere=new T.HemisphereLight(0xc0d6f6,0x63534c,1.04);scene.add(hemisphere);
 const key=new T.DirectionalLight(0xffdfac,3.1);key.position.set(-36,47,-45);
 key.castShadow=true;key.shadow.mapSize.set(3072,3072);
 Object.assign(key.shadow.camera,{left:-57,right:57,top:66,bottom:-64,near:1,far:180});
@@ -68,7 +69,7 @@ function sampleScene(){
 function passageScene(){
   const terrain=new T.Group();world.add(terrain);terrain.scale.setScalar(SCALE);terrain.position.copy(ORIGIN);
   const animate=transect(terrain);
-  const sand=new T.Color(0xbda389),ice=new T.Color(0x708d9f),ash=new T.Color(0x827c80),coast=new T.Color(0x799b9e);
+  const sand=new T.Color(0xab947d),ice=new T.Color(0x62778d),ash=new T.Color(0x38425b),coast=new T.Color(0x789a9f);
   key.target.position.set(8,3,-1);key.target.updateMatrixWorld();key.shadow.normalBias=.023;
   return (t,h)=>{
     // The head fills the frame and both versions of the belly are behind the
@@ -77,14 +78,16 @@ function passageScene(){
     terrain.visible=!wide;aerial.visible=wide;
     scene.fog.color.set(0x789798).lerp(sand,clampStep(s,-24,20)).lerp(ice,clampStep(s,111,166))
       .lerp(ash,clampStep(s,191,225)).lerp(coast,clampStep(s,248,295));
-    scene.fog.density=T.MathUtils.lerp((.0088-.0011*clampStep(s,117,173))/SCALE,.00085,clear);
+    const altitude=clampStep(s,164,217)*(1-clampStep(s,240,280));
+    scene.fog.density=T.MathUtils.lerp((.0088-.0011*clampStep(s,117,173)-.0006*altitude)/SCALE,.00085,clear);
+    hemisphere.intensity=.81+.23*clear;fill.intensity=.73+.35*clear;
     animateBody(t,5.95+t-29.25);if(!wide)animate(t,h);
-    sky(t,camera,(1-clear)*.58,(1-clear)*(.83-.20*clampStep(s,122,163)));
+    sky(t,camera,(1-clear)*(.58-.26*altitude),(1-clear)*(.83-.20*clampStep(s,122,163)-.31*altitude));
     return wide?1:0;
   };
 }
 const advance=__VOYAGE__?passageScene():sampleScene();
-const expose=optics(renderer,scene,camera);
+const expose=optics(renderer,scene,camera,__VOYAGE__?mountainAir(renderer,aerialCraterHeight()):null);
 const duration=__VOYAGE__?DURATION:10,manual=new URLSearchParams(location.search).has('capture');
 let width=0,height=0,shadowPhase=-1,lastTime=0;
 function render(t) {

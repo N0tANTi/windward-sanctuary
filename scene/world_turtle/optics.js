@@ -3,7 +3,7 @@ import * as T from 'three';
 const fullscreen=`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 
 // Evaluate the shutter from camera poses, so a seek renders exactly the same exposure.
-export function optics(renderer,scene,camera) {
+export function optics(renderer,scene,camera,atmosphere) {
   // Keep a single depth sample for the nursery cut's coastline and cloud layers.
   const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:__NURSERY__?0:2});
   target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
@@ -58,6 +58,8 @@ export function optics(renderer,scene,camera) {
     uniforms.previousVP.value.multiplyMatrices(prevCamera.projectionMatrix,prevCamera.matrixWorldInverse);
     uniforms.aspect.value=w/h;uniforms.time.value=t;
     renderer.setRenderTarget(target);renderer.render(scene,camera);
+    const film=atmosphere?atmosphere(target,camera,uniforms.previousVP.value,t):target.texture;
+    highlights.uniforms.film.value=film;uniforms.film.value=film;
     quad.material=highlights;renderer.setRenderTarget(glow);renderer.render(passScene,passCamera);
     quad.material=finish;renderer.setRenderTarget(null);renderer.render(passScene,passCamera);
   };

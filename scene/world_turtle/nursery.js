@@ -125,6 +125,8 @@ function skin(time){
       skin=mix(skin,vec3(.97,.40,.126),cheek*.40);
       float fine=skinNoise(p*8.6),velvet=skinNoise(p*2.3);
       diffuseColor.rgb=skin*(.93+.06*velvet+.09*fine);`);
+    if(__VOYAGE__)s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+.10*(skinNoise(bodyP*4.)-.5),.44,.96);');
   };
   return material;
 }
@@ -156,6 +158,11 @@ export function nursery(parent){
         vec3 olive=mix(vec3(.19,.26,.061),vec3(.48,.63,.23),smoothstep(.71,.85,rr));
         vec3 iris=mix(vec3(.022,.044,.023),vec3(.10,.15,.067),smoothstep(.53,.75,ir));
         vec3 col=mix(iris,olive,smoothstep(.70,.79,ir));
+        ${__VOYAGE__?`float angle=atan(q.y+.035,q.x);
+        float fibre=sin(59.*angle+.9*sin(17.*angle)+3.4*ir)+.52*sin(113.*angle+9.*ir);
+        float annulus=smoothstep(.47,.59,ir)*(1.-smoothstep(.80,.93,ir));
+        col+=vec3(.136,.13,.035)*annulus*(.35+.47*fibre);
+        col*=1.-.29*smoothstep(.76,.85,ir)*(1.-smoothstep(.84,.92,ir));`:''}
         col=mix(col,vec3(.0035,.0045,.005),1.-smoothstep(.49,.57,ir));
         col=mix(col,vec3(.85,.58,.08),smoothstep(.89,1.,rr));
         float light=1.-smoothstep(.078,.115,length((q-vec2(-.17,.24))*vec2(1.,1.23)));

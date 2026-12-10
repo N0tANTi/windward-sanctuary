@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {TAU, clamp, smooth, fb, noise, random, geometry, mesh, mat, canvasTexture} from './core.js';
+import {TAU, clamp, smooth, fb, noise, random, geometry, mesh, mat, canvasTexture,batch} from './core.js';
 import {bellyHeight} from './nursery.js';
 import {SCALE,ORIGIN,vent,trackX} from './voyage-camera.js';
 
@@ -28,7 +28,8 @@ function geography(x,z){
   const feeder=Math.min(d>0?west:999,d<0?east:999,d>9?headwater*1.45:999,d< -4?northFork*1.65:999);
   const estuary=smooth(-17,-31,z),channel=Math.min(main/(.30+.12*grain+.62*estuary),feeder/.18);
   const ridge=fault*smooth(.6,2.9,main);
-  const land=smooth(-.025,.07,shore),relief=(.48+.75*broad+.38*spur+ridge+volcano)*land;
+  const terrace=__VOYAGE__?smooth(.012,.067,shore)*(.59+.69*basin):0;
+  const land=smooth(-.025,.07,shore),relief=(.48+.75*broad+.38*spur+ridge+volcano)*land+terrace;
   return {shore,broad,grain,dry,autumn,cone,ridge,channel,estuary,relief:relief*(.32+.68*smooth(.60,2.1,channel))};
 }
 function atlasTexture(){
@@ -54,6 +55,10 @@ function atlasTexture(){
     col=mix(col,[116,146,114],banks*.78);
     col=mix(col,mix([46,112,115],[86,157,146],estuary),smooth(1.15,.45,channel));
     col=mix(col,[143,176,153],smooth(.052,.005,shore)*.75);
+    if(__VOYAGE__){
+      const cliff=smooth(.01,.033,shore)*(1-smooth(.043,.088,shore))*(1-smooth(2.,.6,channel));
+      col=mix(col,mix([94,76,61],[159,130,99],grain),cliff*(.58+.22*woods));
+    }
     col=mix(col,mix([64,137,135],[123,175,157],grain),smooth(.015,-.025,shore));
     col=mix(col,[180,187,147],smooth(-.023,-.088,shore)*.78);
     const tone=.85+.18*grain+.09*fleck+.04*woods,k=(i+j*c.width)*4;
@@ -61,6 +66,22 @@ function atlasTexture(){
     img.data[k+3]=Math.round(255*smooth(-.11,-.026,shore));
   }
   ctx.putImageData(img,0,0);return canvasTexture(c);
+}
+export function aerialCraterHeight(){return bellyHeight(coneX,coneZ)+.19+geography(coneX,coneZ).relief;}
+function miniatureForest(parent){
+  const rng=random(2758),pines=[],woods=[],colour=new T.Color();
+  for(let i=0;i<24500;i++){
+    const x=(rng()-.5)*70,z=(rng()-.5)*72,g=geography(x,z);
+    if(g.shore<.058||g.cone<6.5||g.channel<1.9||g.dry>.80||g.ridge>3.1||rng()>smooth(.31,.68,g.broad)*(.87-.58*g.dry))continue;
+    const y=bellyHeight(x,z)+.19+g.relief,h=(.10+.37*rng()**1.6)*(1-.36*g.ridge/3.2);
+    const conifer=g.ridge>1.15||g.grain>.66,autumn=g.autumn;
+    colour.set(conifer?'#385751':'#476c40').lerp(new T.Color('#ac722c'),autumn*(conifer?.26:.90)).multiplyScalar(.71+.67*rng());
+    (conifer?pines:woods).push([x,y+h*(conifer?.41:.35),z,h*(conifer?.46:.64),h*(conifer?1.36:.68),h*.51,rng()*TAU,colour.getHex()]);
+  }
+  const m=new T.MeshLambertMaterial();
+  for(const [g,entries] of [[new T.ConeGeometry(1,1,7),pines],[new T.IcosahedronGeometry(1,0),woods]]){
+    const forest=batch(parent,g,m,entries);forest.castShadow=true;forest.receiveShadow=true;
+  }
 }
 export function bellyContinent(parent){
   const p=[],uv=[],idx=[],rows=232,cols=220;
@@ -72,6 +93,7 @@ export function bellyContinent(parent){
   }
   const map=atlasTexture(),land=mesh(parent,geometry(p,idx,uv),mat(0xffffff,{map,alphaTest:.025,transparent:true,roughness:.89}));
   land.receiveShadow=true;
+  if(__VOYAGE__){land.castShadow=true;miniatureForest(parent);}
   const cloudMap=document.createElement('canvas');cloudMap.width=256;cloudMap.height=128;
   const ctx=cloudMap.getContext('2d'),pixels=ctx.createImageData(256,128);
   for(let j=0;j<128;j++)for(let i=0;i<256;i++){

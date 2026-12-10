@@ -25,29 +25,31 @@ try{
   await page.goto(pathToFileURL(pagePath).href+'?capture',{timeout:120000});
   await page.waitForFunction(()=>window.worldTurtle,undefined,{timeout:120000});
   console.log(await page.evaluate(()=>worldTurtle.gpu));
-  async function picture(t,portraitCheck=''){
+  async function picture(t,frameCheck=''){
     const encoded=await page.evaluate(([time,check])=>{
       worldTurtle.render(time);
       const canvas=document.querySelector('canvas');
       if(check){
         const gl=canvas.getContext('webgl2'),pixels=new Uint8Array(canvas.width*canvas.height*4);
         gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-        if(check==='save')window.portraitPixels=pixels;
+        window.checkFrames??=new Map();
+        if(check==='save')window.checkFrames.set(time,pixels);
         else{
           let maximum=0,changed=0,squares=0;
+          const baseline=window.checkFrames.get(time);
           for(let i=0;i<pixels.length;i++){
-            const delta=Math.abs(pixels[i]-window.portraitPixels[i]);
+            const delta=Math.abs(pixels[i]-baseline[i]);
             maximum=Math.max(maximum,delta);changed+=Number(delta!==0);squares+=delta*delta;
           }
           const rms=Math.sqrt(squares/pixels.length);
           // Check the original framebuffer. JPEG can amplify a one-code-value GPU difference across a block.
           if(maximum>4||rms>.06||changed>pixels.length*.005)
-            throw Error('Portrait changed after seeking: peak '+maximum+', RMS '+rms+', differing channels '+changed);
-          window.portraitDifference={maximum,rms,changed};
+            throw Error('Frame at '+time+' s changed after seeking: peak '+maximum+', RMS '+rms+', differing channels '+changed);
+          window.frameDifference={maximum,rms,changed};
         }
       }
       return canvas.toDataURL('image/jpeg',.946).split(',')[1];
-    },[t,portraitCheck]);
+    },[t,frameCheck]);
     if(errors.length||external.length)throw Error([...errors,...external].join('\n'));
     return Buffer.from(encoded,'base64');
   }
@@ -55,16 +57,18 @@ try{
     const portrait=voyage?28.85:5.8;
     const times=voyage?[0,2.4,5.20,5.27,6.5,7.7,8.55,9.28,10.8,12.2,14.2,15.1,15.8,16.5,17.4,18.2,19.85,21.0,21.95,23.6,24.23,24.27,25.8,27.1,28.85,29.04,29.06,30.6,32.2,34.2,35.98]:
       [0,1.45,2.8,3.65,4.35,5.2,5.80,6.57,7.65,8.7,9.98];
-    let eyeFrame;
+    const checks=new Map((voyage?[16.5,19.85,portrait]:[portrait]).map(t=>[t,null]));
     for(const t of times){
-      if(t===portrait)await picture(t);
-      const frame=await picture(t,t===portrait?'save':'');
-      if(t===portrait)eyeFrame=frame;
+      if(checks.has(t))await picture(t);
+      const frame=await picture(t,checks.has(t)?'save':'');
+      if(checks.has(t))checks.set(t,frame);
       await writeFile(path.join(output,'still-'+t.toFixed(2)+'.jpg'),frame);
     }
-    await picture(portrait);
-    const returned=await picture(portrait,'check');
-    console.log('Portrait after seek:',eyeFrame.equals(returned)?'identical JPEG':await page.evaluate(()=>window.portraitDifference));
+    for(const [t,original] of checks){
+      await picture(t);
+      const returned=await picture(t,'check');
+      console.log('Seek to '+t+' s:',original.equals(returned)?'identical JPEG':await page.evaluate(()=>window.frameDifference));
+    }
     const playback=await context.newPage();
     await playback.goto(pathToFileURL(pagePath).href);
     await playback.locator('#play').click({force:true});

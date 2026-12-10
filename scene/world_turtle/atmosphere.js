@@ -29,10 +29,13 @@ export function cosmos(scene) {
     fragmentShader:`varying vec2 v;varying vec3 dir;uniform sampler2D skyMap;uniform float valleyAir,groundAir;uniform vec3 horizonTint;void main(){
       vec3 d=normalize(dir);float air=exp(-pow((d.y-.045)/.25,2.))*valleyAir*.85;
       vec3 starDust=texture2D(skyMap,v).rgb;starDust=mix(starDust,vec3(dot(starDust,vec3(.25,.55,.20))),${__NURSERY__?'.46':'.22'})*${__NURSERY__?'.46':'.85'};
+      ${__VOYAGE__?`vec3 nebula=texture2D(skyMap,v).rgb;
+      float filament=smoothstep(.009,.076,max(nebula.r,nebula.g));
+      starDust=mix(starDust,nebula*vec3(.98,.90,1.06),.34+.48*filament);`:''}
       vec3 sky=mix(starDust,vec3(.13,.17,.20),air);
       vec3 local=mix(horizonTint,vec3(.040,.075,.138),smoothstep(-.025,.52,d.y));
       vec3 airColor=mix(sky,local,groundAir);
-      ${__VOYAGE__?'airColor=mix(airColor,horizonTint,smoothstep(0.,.58,groundAir)*(1.-smoothstep(.09,.44,d.y)));':''}
+      ${__VOYAGE__?'airColor=mix(airColor,horizonTint,smoothstep(0.,.31,groundAir)*(1.-smoothstep(.035,.33,d.y)));':''}
       gl_FragColor=vec4(airColor,1.);}`,
     side:T.BackSide,fog:false,depthWrite:false}));
   dome.renderOrder=-5;

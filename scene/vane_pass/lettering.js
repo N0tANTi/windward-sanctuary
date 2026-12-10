@@ -6,8 +6,6 @@ const letters={
   B:['0,4 34,0 51,7 55,23 48,37 58,44 58,62 45,78 3,84','18,18 19,34 32,30 36,22 32,16','20,49 21,64 36,59 39,49 33,45'],
   O:['0,24 13,5 40,0 55,10 59,49 49,72 27,82 7,72','18,29 21,58 29,62 40,54 40,26 34,18 25,19'],
   M:['1,79 3,4 19,0 33,31 45,2 63,0 68,78 47,82 46,43 34,61 22,44 23,79'],
-  K:['2,3 21,1 19,34 42,1 65,0 39,39 62,74 41,83 21,51 20,78 0,83'],
-  R:['1,5 36,0 52,8 55,29 43,44 61,74 40,82 23,53 21,78 2,83','20,19 20,37 32,31 36,21 31,17'],
   A:['0,80 17,5 40,0 64,77 43,82 39,63 23,65 19,81','26,47 36,45 30,24'],
   '!':['5,2 27,0 19,51 7,55','5,65 22,62 21,78 4,82']
 };
@@ -77,7 +75,7 @@ function impactMap(cloud){
     }
   });
 }
-const names=['BOOM!','BAM!','KRAK!'];
+const names=['BAM!','BOOM!'];
 let atlas;
 function sprite(parent,map,order,depthTest=true){
   const material=new T.SpriteMaterial({map,transparent:true,depthWrite:false,depthTest,toneMapped:false});
@@ -109,12 +107,12 @@ export function comicImpact(parent,titles){
     // Lettering follows the projected detonation with a slight outward rise.
     // Typeset in frame units to keep its silhouette legible throughout the dive.
     const side=id%2?-1:1,pop=.54+.58*ease(.052,.143,age)-.12*ease(.15,.25,age);
-    const fade=1-ease(.60,.83,age),scale=.37*pop*(.86+.14*fade);
+    const fade=1-ease(.60,.83,age),scale=.30*pop*(.86+.14*fade);
     const halfWidth=scale/camera.aspect;
     local.x=clamp(local.x+side*.123/camera.aspect,-.98+halfWidth,.98-halfWidth);
     local.y=clamp(local.y+.14+.24*age,-.70,.76);
     word.position.copy(local.unproject(camera));
-    word.visible=true;word.material.map=atlas.words[id===9?0:id%3];
+    word.visible=true;word.material.map=atlas.words[id];
     word.material.opacity=fade;word.scale.set(span*scale,span*scale*.5,1);
     word.material.rotation=side*.066+.12*(1-ease(.052,.23,age));
   }};

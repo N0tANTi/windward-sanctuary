@@ -74,12 +74,45 @@ def comparison_movie(films):
         target.replace(NEW / "comparison.mp4")
 
 
+def traverse_camera_sheet(reference):
+    """Pair shots by their role in the edit, with original playback times."""
+    folder = FIRST / "traverse"
+    movie = folder / "traverse.mp4"
+    rows = [
+        ("低位跟拍穿障", (19.5, 21.0), (3.35, 5.05)),
+        ("从近处切到全景，交代空间尺度", (26.1, 28.2), (8.45, 10.30)),
+        ("沿巨构掠过，让构件从前景穿过", (37.2, 39.55), (21.4, 26.3)),
+        ("用一次大字击破收住动作，再回到飞行", (46.7, 57.5), (32.40, 39.70)),
+    ]
+    w, h, margin = 400, 225, 28
+    columns_x = [margin, margin + w + 6, margin + 2*w + 30, margin + 3*w + 36]
+    row_h = h + 68
+    sheet = Image.new("RGB", (columns_x[-1] + w + margin, 119 + len(rows)*row_h + 12), "#f1eadb")
+    draw = ImageDraw.Draw(sheet)
+    draw.text((margin, 13), "高速穿越 · 镜头对照", font=font(32, True), fill="#22282b")
+    draw.text((margin, 65), "参考片   /   60 秒", font=font(22, True), fill="#8c4c39")
+    draw.text((columns_x[2], 65), "赤锈矿海   /   40 秒", font=font(22, True), fill="#236967")
+    for i, (label, refs, ours) in enumerate(rows):
+        y = 109 + i * row_h
+        draw.line((margin, y, sheet.width-margin, y), fill="#b9b0a0", width=1)
+        draw.text((margin, y + 7), label, font=font(19, True), fill="#262b2c")
+        for j, (path, time) in enumerate(zip((reference, reference, movie, movie), (*refs, *ours))):
+            x, top = columns_x[j], y + 39
+            sheet.paste(still(path, time).resize((w, h), Image.Resampling.LANCZOS), (x, top))
+            draw.text((x, top + h + 2), f"{time:.2f} s", font=font(14), fill="#504d45")
+    sheet.save(folder / "camera-study.jpg", quality=93)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("--movie", action="store_true")
+    parser.add_argument("--traverse", action="store_true", help="compare the reference and the 40-second scenic cut")
     opts = parser.parse_args()
-    movies = [opts.reference, FIRST / "vane-pass.mp4", NEW / "vane-pass.mp4"]
-    contact_sheet(movies)
-    if opts.movie:
-        comparison_movie(movies)
+    if opts.traverse:
+        traverse_camera_sheet(opts.reference)
+    else:
+        movies = [opts.reference, FIRST / "vane-pass.mp4", NEW / "vane-pass.mp4"]
+        contact_sheet(movies)
+        if opts.movie:
+            comparison_movie(movies)

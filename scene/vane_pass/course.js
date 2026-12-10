@@ -65,13 +65,48 @@ export function pose(t,lateral=0,lift=0,lean=0) {
 export function wingPhase(t){
   return Math.PI*2*(1.05*t+.14*Math.sin(1.12*t)+.10*Math.sin(.41*t));
 }
-export function chase(t,lateral=0,lift=0){
-  const reveal=ease(8,11,t),lag=pose(t-.14,lateral*.69,lift*.75),back=7.2+1.4*reveal;
-  return {x:lag.x+Math.sin(lag.yaw)*back,y:lag.y+3.1+.84*reveal,z:lag.z+Math.cos(lag.yaw)*back,roll:lag.roll};
+// Cut on forward movement. The quarry and conveyor shots have their own
+// camera tracks so the pilot can cross the composition at full flight speed.
+const takes=[
+  {at:0,view:'tail'}, {at:8.5,view:'quarry'}, {at:14.5,view:'tail'},
+  {at:23.75,view:'conveyor'}, {at:29.5,view:'tail'}, {at:35.5,view:'exit'}
+];
+export function takeAt(t){return takes.findLast(take=>take.at<=t)??takes[0];}
+export function shutterTimes(t){
+  const last=takeAt(t).at,next=takes.find(take=>take.at>t)?.at??duration+1;
+  return [Math.max(last,t-1/240),Math.min(next-.00001,duration,t+1/240)];
 }
-export function frameFlight(cam,t,a,lateral=0,lift=0){
-  const reveal=ease(8,11,t),lag=chase(t,lateral,lift),lead=pose(t+.24,lateral*.55,lift*.70);
+export function cameraStation(t,lateral=0,lift=0,pilotOnly=false){
+  const view=pilotOnly?'tail':takeAt(t).view;
+  const a=pose(t,lateral*.80,lift*.85);
+  if(view==='quarry'){
+    const f=ease(8.5,14.5,t);
+    return {x:a.x*.66-20-11*f,y:a.y+28+12*f,z:a.z+46+8*f,
+      aimX:a.x*.83+6,aimY:a.y+14+4*f,aimZ:a.z-22-4*f,fov:60};
+  }
+  if(view==='conveyor'){
+    const f=(t-23.75)/5.75;
+    return {x:35+55*f,y:101-34*f,z:-397+18*f,
+      aimX:a.x*.82+4,aimY:a.y-8,aimZ:a.z-12,fov:46};
+  }
+  if(view==='exit'){
+    const f=ease(35.5,40,t);
+    return {x:a.x+50+25*f,y:a.y-5-5*f,z:a.z-45-20*f,
+      aimX:a.x*.83+49*.17,aimY:a.y-5,aimZ:a.z+20+5*f,fov:55+6*f};
+  }
+  const reveal=ease(8,11,t),lag=pose(t-.14,lateral*.69,lift*.75),back=7.25+1.6*reveal;
+  const shoulder=.85*Math.sin(.68*t)*Math.cos(lag.yaw);
+  return {x:lag.x+Math.sin(lag.yaw)*back+shoulder,y:lag.y+2.88+1.1*reveal,
+    z:lag.z+Math.cos(lag.yaw)*back,roll:lag.roll};
+}
+export function frameFlight(cam,t,a,lateral=0,lift=0,pilotOnly=false){
+  const reveal=ease(8,11,t),lag=cameraStation(t,lateral,lift,pilotOnly);
   cam.position.set(lag.x,lag.y,lag.z);
+  if(lag.fov){
+    cam.fov=lag.fov+(cam.aspect<1?18:0);cam.updateProjectionMatrix();
+    cam.up.set(0,1,0);cam.lookAt(lag.aimX,lag.aimY,lag.aimZ);cam.updateMatrixWorld();return;
+  }
+  const lead=pose(t+.31,lateral*.55,lift*.70);
   cam.fov=(cam.aspect<1?78:58)+3*reveal+6.2*throttle(t);cam.updateProjectionMatrix();
   // Frame the pilot below the horizon on steep climbs as well as in the flats.
   // Looking a little into the turn leaves room for a crossing drone.

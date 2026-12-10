@@ -1,6 +1,6 @@
 # Windward Sanctuary
 
-- 《风刻峡》使用 `scene/vane_pass/` 的 Three.js 和 GLSL，按 `docs/runbooks/vane-pass.md` 重建。首版成品保存在本机 `output/vane_pass/`，15 秒《赤锈矿海》与参考对照在 `ironreach/`，40 秒振翼射击版在 `wingrun/`，40 秒漫画追击版试玩及两档成片在 `overdrive/`。
+- 《风刻峡》使用 `scene/vane_pass/` 的 Three.js 和 GLSL，按 `docs/runbooks/vane-pass.md` 重建。当前 40 秒高速穿越版、试玩和参考片运镜对照在本机 `output/vane_pass/traverse/`。首版在 `output/vane_pass/`，历次改版依次在 `ironreach/`、`wingrun/` 和 `overdrive/`。
 
 - 《负星海》36 秒完整版使用 `--voyage` 并输出到 `output/world_turtle/nursery/voyage/`。10 秒奶娃样片默认输出到 `output/world_turtle/nursery/`，世界龟版使用 `--turtle`。各版使用 `scene/world_turtle/` 的 Three.js 和程序化材质。按 `docs/runbooks/world-turtle.md` 生成离线播放器、原创配乐和成片，媒体只存本机 `output/world_turtle/`。
 

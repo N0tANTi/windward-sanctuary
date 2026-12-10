@@ -42,14 +42,17 @@ export function soundtrack(){
   }
   for(let i=0;i<120;i++){
     const chord=progression[form[Math.floor(i/8)%form.length]],t=.07+i*beat,accent=i%8;
-    const breakdown=t>10&&t<12.0||t>23.35&&t<25.05;
+    const panorama=t>=8.5&&t<14.5||t>=23.75&&t<29.5||t>=35.5;
     note(t,.64,chord[[0,2,1,3,1,2,0,3][accent]],accent%4===0?.131:.082,i%2?.30:-.35,'pluck');
-    if(!breakdown){
+    if(!panorama){
       if(accent%2===0||accent===7)note(t,.42,0,.235,0,'drum');
       if(accent%4===2)percussion(t,'snare',.265,-.09);
-      if(accent===7||t>35)percussion(t+beat*.75,'hat',.064,-.24);
+      if(accent===7)percussion(t+beat*.75,'hat',.064,-.24);
       percussion(t+beat*.50,'hat',accent%2?.089:.13,.31);
       note(t+beat*(accent%2?.50:0),.26,chord[0]-12,.112,.02,'pluck');
+    }else if(accent===0||accent===4){
+      note(t,.86,chord[0]-12,.13,.02,'pluck');
+      note(t+.09,1.52,chord[3]+12,.053,.54,'pluck');
     }
     if(i%8===0)note(t,1.8,chord[0]-12,.065,-.13,'reed');
   }
@@ -58,6 +61,12 @@ export function soundtrack(){
     note(t,secs,midi,.123,-.10,'reed');
   }
   for(const t of [6.63,7.02,11.96,12.24])note(t,1.9,t<10?81:86,.067,.6,'pluck');
+  // The wheel's clatter moves from the right wing toward the left on the pass.
+  for(let i=0;i<15;i++){
+    const t=19.2+i*.39,volume=.076*Math.sin(Math.PI*(i+1)/16);
+    const pan=.41-i*.052;
+    percussion(t,'hat',volume,pan);note(t,.28,42+(i%2)*7,volume,pan,'pluck');
+  }
   for(const [t,secs,pitch] of [[15.4,1.4,65],[17.2,.76,67],[18.4,1.8,72],[20.7,.92,69],[22.0,1.6,67],
     [24.3,1.05,65],[25.7,.63,69],[26.8,1.8,72],[29.0,1.15,74],[30.6,.74,72],[31.7,1.5,69],
     [33.5,.84,67],[34.55,.65,65],[35.6,1.37,64],[37.4,2.16,62]])note(t,secs,pitch,.117,-.10,'reed');

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {V,clamp,mix} from './ink.js';
-import {duration,pose,frameFlight,throttle} from './course.js';
+import {duration,pose,frameFlight,throttle,shutterTimes,takeAt} from './course.js';
 import {landscape} from './canyon.js';
 import {kite,wake} from './kite.js';
 import {sky} from './sky.js';
@@ -53,7 +53,7 @@ function start(){
     craft.position.set(a.x,a.y,a.z);craft.rotation.set(a.pitch,a.yaw,a.roll,'YXZ');
     craft.userData.animate(time,a.roll);
     const drive=throttle(time);
-    frameFlight(cam,time,a,lateral,lift);
+    frameFlight(cam,time,a,lateral,lift,manual);
     const focus=V(a.x,a.y-1,a.z-36);
     const texel=182/sun.shadow.mapSize.x;
     for(const axis of [lightX,lightY]){const d=focus.dot(axis);focus.addScaledVector(axis,Math.round(d/texel)*texel-d);}
@@ -62,7 +62,7 @@ function start(){
     stream.forEach((w,i)=>w.update(time,i?1:-1,trailPoses));
     land.userData.animate(time);
     pulses.draw(time,shots,cam,craft);
-    contour.draw(scene,drive,time,tap);
+    contour.draw(scene,manual||takeAt(time).view==='tail'?drive:0,time,tap);
     if(tap!==1){
       renderer.autoClear=false;renderer.render(pulses.titles,cam);renderer.autoClear=true;
     }
@@ -139,7 +139,8 @@ function start(){
   draw(0);
   window.vane={get state(){return {t,running,lateral,lift,sound:audio.enabled,manual,
     shots:shots.filter(s=>s.t<=t).length,hits:shots.filter(s=>s.target>=0&&s.arrival<=t).length,
-    breaks:shots.filter(s=>s.terminal&&s.arrival<=t).length,position:craft.position.toArray()};}};
+    breaks:shots.filter(s=>s.terminal&&s.arrival<=t).length,position:craft.position.toArray(),
+    cameraDistance:cam.position.distanceTo(craft.position)};}};
   if(film){
     window.vane.shotTimes=demo.map(({t,arrival,target,terminal})=>({t,arrival,target,terminal}));
     window.vane.visibleWords=()=>pulses.titles.children.filter(word=>word.visible&&word.material.opacity>.1)
@@ -150,7 +151,7 @@ function start(){
       return btoa(raw);
     };
     window.vane.frame=time=>{
-      t=time;draw(Math.max(0,time-1/240),1);draw(Math.min(duration,time+1/240),2);
+      t=time;const [early,late]=shutterTimes(time);draw(early,1);draw(late,2);
       return canvas.toDataURL('image/jpeg',.94).split(',')[1];
     };
     window.vane.pcm=()=>{

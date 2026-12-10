@@ -28,7 +28,7 @@ try{
   const shots=await page.evaluate(()=>window.vane.shotTimes);
   console.log('Shots',shots.length,'hits',shots.filter(s=>s.target>=0).length,'breaks',shots.filter(s=>s.terminal).length);
   const breaks=shots.filter(s=>s.terminal);
-  assert.equal(breaks.length,10);
+  assert.equal(shots.length,2);assert.equal(breaks.length,1);
   for(const hit of breaks){
     for(const offset of [-.04,.19,.46,.92]){
       const words=await page.evaluate(t=>{window.vane.frame(t);return window.vane.visibleWords();},hit.arrival+offset);
@@ -41,8 +41,8 @@ try{
   }).sort((a,b)=>a.y-b.y));
   console.log('Wingtip vertical travel',phases.at(-1).y-phases[0].y);assert(phases.at(-1).y-phases[0].y>3);
   for(const [label,t] of [['wing-up',phases.at(-1).t],['wing-down',phases[0].t],['pulse',(shots[1].t+shots[1].arrival)/2],
-    ['hit',breaks[0].arrival+.19],['bam',breaks[1].arrival+.25],['krak',breaks[2].arrival+.28],
-    ['last-boom',breaks.at(-1).arrival+.23],['arch',5.05],['crest',10.3],['quarry',22.7],['sweep',30.1],['finish',39.7]]){
+    ['hit',breaks[0].arrival+.19],['flyby',7.2],['arch',5.05],['crest',10.3],['wheel',22.7],
+    ['conveyor',26.3],['sweep',30.1],['finish',39.7]]){
     await writeFile(dest(label+'.jpg'),await frame(t));
   }
   const opening=await frame(1.1),reveal=await frame(38.6);
@@ -63,7 +63,7 @@ try{
       await new Promise((resolve,reject)=>encoder.stdin.write(jpeg,e=>e?reject(e):resolve()));
       if((i+1)%300===0)console.log((i+1)+'/'+frames);
     }
-    encoder.stdin.end();const [code]=await finished;assert.equal(code,0);await rename(partial,dest('overdrive.mp4'));
+    encoder.stdin.end();const [code]=await finished;assert.equal(code,0);await rename(partial,dest('traverse.mp4'));
   }
   if(!process.argv.includes('--stills')){
     await page.goto(url);await page.waitForFunction(()=>window.vane?.state.t>.1);
@@ -76,15 +76,16 @@ try{
     await page.locator('#audio').click();await page.waitForFunction(()=>window.vane.state.sound);
     await page.locator('#pause').click();await page.waitForFunction(t=>window.vane.state.t>t+.12,stopped.t);
     await page.keyboard.press('KeyR');await page.waitForFunction(()=>window.vane.state.t<1&&window.vane.state.lateral===0&&window.vane.state.lift===0);
-    await page.waitForFunction(()=>window.vane.state.t>.48);
+    await page.waitForFunction(()=>window.vane.state.t>6.35);
     await page.keyboard.down('KeyJ');await page.waitForFunction(()=>window.vane.state.manual&&window.vane.state.breaks>=1);await page.keyboard.up('KeyJ');
     const completed=await page.evaluate(()=>window.vane.state.shots);
     await page.waitForFunction(()=>window.vane.state.t===40&&!window.vane.state.running,null,{timeout:65000});
     assert.equal(await page.evaluate(()=>window.vane.state.shots),completed);
     await page.locator('#pause').click();await page.waitForFunction(()=>window.vane.state.running&&window.vane.state.t<2);
     await page.setViewportSize({width:740,height:400});
+    await page.waitForFunction(()=>window.vane.state.t>8.55&&window.vane.state.cameraDistance>40);
     await page.mouse.move(300,210);await page.mouse.down();await page.mouse.move(210,120);
-    await page.waitForFunction(()=>window.vane.state.lateral<-.4&&window.vane.state.lift>.3);
+    await page.waitForFunction(()=>window.vane.state.lateral<-.4&&window.vane.state.lift>.3&&window.vane.state.cameraDistance<24);
     await page.mouse.up();await page.locator('#fire').click();
     assert(await page.evaluate(()=>window.vane.state.shots>=1));await page.keyboard.press('KeyM');await page.waitForFunction(()=>!window.vane.state.sound);
     clean();console.log('Offline flight, manual pulses and hits, steering, lift, drag, sound, pause, finish and restart passed.');

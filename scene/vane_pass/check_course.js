@@ -1,9 +1,9 @@
 import * as T from 'three';
 import {landscape} from './canyon.js';
-import {pose,duration,chase,frameFlight} from './course.js';
+import {pose,duration,cameraStation,frameFlight,takeAt,shutterTimes} from './course.js';
 import {V} from './ink.js';
 import {joints,bendPoint} from './wingbeat.js';
-import {beacon,flightShots,gates} from './encounters.js';
+import {beacon,flightShots,gates,volleys} from './encounters.js';
 
 // Sample the actual built triangle soup, including the arch masonry and near
 // scenery. Index only the part of the world reachable during this flight.
@@ -43,11 +43,11 @@ export function checkCourse(){
     for(let i=0;i<count;i+=3){
       const p=[i,i+1,i+2].map(j=>new T.Vector3().fromBufferAttribute(a,indices?indices.getX(j):j).applyMatrix4(o.matrixWorld));
       const box=new T.Box3().setFromPoints(p);
-      if(box.max.z< -590||box.min.z>24||box.max.x< -118||box.min.x>184||box.max.y<0||box.min.y>100)continue;
+      if(box.max.z< -710||box.min.z>26||box.max.x< -145||box.min.x>220||box.max.y<0||box.min.y>145)continue;
       const tri=new T.Triangle(...p);
       if(tri.getArea()<1e-8)continue;
-      const minX=Math.floor(Math.max(-120,box.min.x-2)/cell),maxX=Math.floor(Math.min(186,box.max.x+2)/cell);
-      const minZ=Math.floor(Math.max(-592,box.min.z-2)/cell),maxZ=Math.floor(Math.min(26,box.max.z+2)/cell);
+      const minX=Math.floor(Math.max(-147,box.min.x-2)/cell),maxX=Math.floor(Math.min(222,box.max.x+2)/cell);
+      const minZ=Math.floor(Math.max(-712,box.min.z-2)/cell),maxZ=Math.floor(Math.min(28,box.max.z+2)/cell);
       for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
         const key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(tri);
       }
@@ -55,6 +55,8 @@ export function checkCourse(){
   });
   const near=V(0,0,0),probe=V(0,0,0),angles=new T.Euler(0,0,0,'YXZ');
   const view=new T.PerspectiveCamera(60,16/9,.16,1450);
+  const ray=new T.Raycaster(),solids=[],occluded=[];
+  land.traverse(o=>{if(o.isMesh&&!o.material.transparent)solids.push(o);});
   let screenEdge=0;
   const parts=[V(0,-.50,0),V(0,1.24,0),V(0,0,-2.18),V(0,0,2.45)];
   for(const x of [-4.98,-3,-1.5,1.5,3,4.98])parts.push(V(x,.10,.5),V(x,.22,-.55));
@@ -70,6 +72,7 @@ export function checkCourse(){
     if(archSeconds===undefined&&automatic.s>=123)archSeconds=t;
     previous=automatic;
     frameFlight(view,t,automatic);
+    if(shutterTimes(t).some(time=>takeAt(time)!==takeAt(t)))throw new Error('Shutter crosses a cut');
     angles.set(automatic.pitch,automatic.yaw,automatic.roll);
     const jointPair=[joints(t,-1,automatic.roll),joints(t,1,automatic.roll)];
     for(const part of parts){
@@ -79,16 +82,25 @@ export function checkCourse(){
       screenEdge=Math.max(screenEdge,Math.abs(probe.x),Math.abs(probe.y));
     }
     land.userData.animate(t);
+    if(frame%6===0&&takeAt(t).view!=='tail'){
+      land.updateMatrixWorld(true);
+      const dir=probe.set(automatic.x,automatic.y,automatic.z).sub(view.position);
+      ray.near=.2;ray.far=dir.length()-.3;ray.set(view.position,dir.normalize());
+      if(ray.intersectObjects(solids,false).length)occluded.push(t);
+    }
     for(const b of barges){b.ship.updateWorldMatrix(true,false);b.inverse.copy(b.ship.matrixWorld).invert();}
     movingBox.copy(carBox).translate(shift.copy(car.position).sub(carAtStart));
     for(const lateral of [-4.4,0,4.4])for(const lift of [-1.5,0,3.6]){
-      const camera=chase(t,lateral,lift);
-      probe.set(camera.x,camera.y,camera.z);
-      checkWheel(probe.x,probe.y,probe.z);
-      for(const tri of cells.get(Math.floor(probe.x/cell)+','+Math.floor(probe.z/cell))||[]){
-        tri.closestPointToPoint(probe,near);staticCamera=Math.min(staticCamera,near.distanceTo(probe));
+      const camera=cameraStation(t,lateral,lift);
+      const positions=camera.fov?[camera,cameraStation(t,lateral,lift,true)]:[camera];
+      for(const eye of positions){
+        probe.set(eye.x,eye.y,eye.z);
+        checkWheel(probe.x,probe.y,probe.z);
+        for(const tri of cells.get(Math.floor(probe.x/cell)+','+Math.floor(probe.z/cell))||[]){
+          tri.closestPointToPoint(probe,near);staticCamera=Math.min(staticCamera,near.distanceTo(probe));
+        }
+        for(const b of barges)cameraBarge=Math.min(cameraBarge,b.bounds.distanceToPoint(local.copy(probe).applyMatrix4(b.inverse))*b.ship.scale.x);
       }
-      for(const b of barges)cameraBarge=Math.min(cameraBarge,b.bounds.distanceToPoint(local.set(camera.x,camera.y,camera.z).applyMatrix4(b.inverse))*b.ship.scale.x);
       for(const roll of [-1,0,1]){
         const a=pose(t,lateral,lift,roll);
         angles.set(a.pitch,a.yaw,a.roll);
@@ -113,12 +125,17 @@ export function checkCourse(){
   console.log(JSON.stringify({course:worst,passage:gate,movingCar:carClearance,cameraBarge,gliderBarge,staticCamera,
     wheelClearance,travel,peakSpeed,archSeconds,screenEdge,approachMaxDegreesPerFrame:peakRollStep}));
   if(screenEdge>.97)throw new Error('Aircraft clipped by the film frame');
+  console.log('Exterior shots, occluded pilot at 10 Hz:',JSON.stringify(occluded));
+  if(occluded.some((t,i)=>i>=3&&t-occluded[i-3]<.31))throw new Error('Scenery hides the pilot for four consecutive samples');
   if(peakRollStep>1.5)throw new Error('Abrupt bank change in the approach');
   if(worst.distance<.35)console.log(JSON.stringify(sections));
   if(Math.min(worst.distance,carClearance,gliderBarge,cameraBarge,staticCamera,wheelClearance)<.35)throw new Error('Sampled clearance below 0.35 world units');
   const shots=flightShots(),hits=shots.filter(s=>s.target>=0);
   const breaks=new Set(hits.filter(s=>s.terminal).map(s=>s.target));
   const miss=Math.max(...hits.map(s=>s.end.distanceTo(beacon(s.target,s.arrival))));
-  console.log(JSON.stringify({shots:shots.length,hits:hits.length,cleared:breaks.size,maxContactError:miss}));
-  if(breaks.size!==gates.length||hits.length!==gates.length*2||miss>.02)throw new Error('Beacon contact regression');
+  const end=hits.find(s=>s.terminal)?.arrival,cleanSeconds=duration-(
+    gates[0].end-gates[0].start+end+.86-gates[1].start);
+  console.log(JSON.stringify({shots:shots.length,hits:hits.length,cleared:breaks.size,cleanSeconds,maxContactError:miss}));
+  if(gates.length!==2||volleys.length!==1||shots.length!==2||breaks.size!==1||!breaks.has(1)||
+      hits.length!==2||miss>.02||!(cleanSeconds>=35))throw new Error('Encounter spacing or contact regression');
 }

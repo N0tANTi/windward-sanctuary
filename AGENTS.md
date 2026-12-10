@@ -1,6 +1,6 @@
 # Windward Sanctuary
 
-- 《风刻峡》使用 `scene/vane_pass/` 的 Three.js 和 GLSL，按 `docs/runbooks/vane-pass.md` 重建。首版成品保存在本机 `output/vane_pass/`，《赤锈矿海》试玩、短片和参考片对照保存在其 `ironreach/` 子目录。
+- 《风刻峡》使用 `scene/vane_pass/` 的 Three.js 和 GLSL，按 `docs/runbooks/vane-pass.md` 重建。首版成品保存在本机 `output/vane_pass/`，15 秒《赤锈矿海》与参考对照在 `ironreach/` 子目录，40 秒振翼射击版试玩及两档成片在 `wingrun/` 子目录。
 
 - 《负星海》世界龟样片使用 `scene/world_turtle/` 的 Three.js 和程序化材质。按 `docs/runbooks/world-turtle.md` 生成离线播放器、原创配乐和成片，媒体只存本机 `output/world_turtle/`。
 

@@ -1,7 +1,9 @@
 import * as T from 'three';
 import {landscape} from './canyon.js';
-import {pose,duration} from './course.js';
+import {pose,duration,chase} from './course.js';
 import {V} from './ink.js';
+import {joints,bendPoint} from './wingbeat.js';
+import {beacon,flightShots,gates} from './encounters.js';
 
 // Sample the actual built triangle soup, including the arch masonry and near
 // scenery. Index only the part of the world reachable during this flight.
@@ -10,17 +12,25 @@ export function checkCourse(){
   land.userData.animate(0);land.updateMatrixWorld(true);
   const car=land.getObjectByName('ore-car'),carBox=new T.Box3().setFromObject(car);
   const carAtStart=car.position.clone(),movingBox=new T.Box3(),shift=new T.Vector3();
+  const barges=[0,1,2].map(i=>{
+    const ship=land.getObjectByName('barge-'+i);
+    const bounds=new T.Box3();
+    ship.children.forEach(child=>{child.geometry.computeBoundingBox();bounds.union(child.geometry.boundingBox);});
+    return {ship,bounds,inverse:new T.Matrix4()};
+  });
+  let cameraBarge=Infinity,gliderBarge=Infinity;
+  const local=V(0,0,0);
   land.traverse(o=>{
     if(!o.isMesh)return;
     const a=o.geometry.attributes.position,indices=o.geometry.index,count=indices?.count??a.count;
     for(let i=0;i<count;i+=3){
       const p=[i,i+1,i+2].map(j=>new T.Vector3().fromBufferAttribute(a,indices?indices.getX(j):j).applyMatrix4(o.matrixWorld));
       const box=new T.Box3().setFromPoints(p);
-      if(box.max.z< -328||box.min.z>8||box.max.x< -32||box.min.x>32||box.max.y<0||box.min.y>58)continue;
+      if(box.max.z< -498||box.min.z>8||box.max.x< -116||box.min.x>32||box.max.y<0||box.min.y>85)continue;
       const tri=new T.Triangle(...p);
       if(tri.getArea()<1e-8)continue;
-      const minX=Math.floor(Math.max(-34,box.min.x-2)/cell),maxX=Math.floor(Math.min(34,box.max.x+2)/cell);
-      const minZ=Math.floor(Math.max(-330,box.min.z-2)/cell),maxZ=Math.floor(Math.min(9,box.max.z+2)/cell);
+      const minX=Math.floor(Math.max(-118,box.min.x-2)/cell),maxX=Math.floor(Math.min(34,box.max.x+2)/cell);
+      const minZ=Math.floor(Math.max(-500,box.min.z-2)/cell),maxZ=Math.floor(Math.min(9,box.max.z+2)/cell);
       for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
         const key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(tri);
       }
@@ -28,29 +38,48 @@ export function checkCourse(){
   });
   const near=V(0,0,0),probe=V(0,0,0),angles=new T.Euler(0,0,0,'YXZ');
   const parts=[V(0,-.50,0),V(0,1.24,0),V(0,0,-2.18),V(0,0,2.45)];
-  for(const x of [-4.98,-3,-1.5,1.5,3,4.98])parts.push(V(x,.10,.5));
+  for(const x of [-4.98,-3,-1.5,1.5,3,4.98])parts.push(V(x,.10,.5),V(x,.22,-.55));
   let worst={distance:Infinity},gate={distance:Infinity},carClearance=Infinity;
-  for(let frame=0;frame<=duration*30;frame++){
-    const t=frame/30;
+  let previousRoll=pose(0).roll,peakRollStep=0;
+  const sections=Array.from({length:10},()=>({distance:Infinity}));
+  for(let frame=0;frame<=duration*60;frame++){
+    const t=frame/60;
+    const automatic=pose(t);
+    if(automatic.s<=150)peakRollStep=Math.max(peakRollStep,Math.abs(automatic.roll-previousRoll)*180/Math.PI);
+    previousRoll=automatic.roll;
     land.userData.animate(t);
+    for(const b of barges){b.ship.updateWorldMatrix(true,false);b.inverse.copy(b.ship.matrixWorld).invert();}
     movingBox.copy(carBox).translate(shift.copy(car.position).sub(carAtStart));
     for(const lateral of [-4.4,0,4.4])for(const lift of [-1.5,0,3.6]){
+      const camera=chase(t,lateral,lift);
+      for(const b of barges)cameraBarge=Math.min(cameraBarge,b.bounds.distanceToPoint(local.set(camera.x,camera.y,camera.z).applyMatrix4(b.inverse))*b.ship.scale.x);
       for(const roll of [-1,0,1]){
         const a=pose(t,lateral,lift,roll);
         angles.set(a.pitch,a.yaw,a.roll);
+        const left=joints(t,-1,a.roll),right=joints(t,1,a.roll);
         for(const p of parts){
-          probe.copy(p).applyEuler(angles);probe.x+=a.x;probe.y+=a.y;probe.z+=a.z;
+          if(p.x)bendPoint(probe,p.x,p.y,p.z,p.x<0?left:right);else probe.copy(p);
+          probe.applyEuler(angles);probe.x+=a.x;probe.y+=a.y;probe.z+=a.z;
           carClearance=Math.min(carClearance,movingBox.distanceToPoint(probe));
+          for(const b of barges)gliderBarge=Math.min(gliderBarge,b.bounds.distanceToPoint(local.copy(probe).applyMatrix4(b.inverse))*b.ship.scale.x);
           const tris=cells.get(Math.floor(probe.x/cell)+','+Math.floor(probe.z/cell))||[];
           for(const tri of tris){
             tri.closestPointToPoint(probe,near);const distance=near.distanceTo(probe);
             if(distance<worst.distance)worst={distance,t,lateral,lift,roll,position:probe.toArray()};
+            const slot=Math.min(9,Math.floor(t/4));if(distance<sections[slot].distance)sections[slot]={distance,t,x:probe.x,y:probe.y,z:probe.z};
             if(Math.abs(a.s-123)<4&&distance<gate.distance)gate={distance,t,lateral,lift,roll,position:probe.toArray()};
           }
         }
       }
     }
   }
-  console.log(JSON.stringify({course:worst,passage:gate,movingCar:carClearance}));
-  if(Math.min(worst.distance,carClearance)<.35)throw new Error('A sampled glider point approaches scenery closer than 0.35 world units');
+  console.log(JSON.stringify({course:worst,passage:gate,movingCar:carClearance,cameraBarge,gliderBarge,approachMaxDegreesPerFrame:peakRollStep}));
+  if(peakRollStep>1.5)throw new Error('Abrupt bank change in the approach');
+  if(worst.distance<.35)console.log(JSON.stringify(sections));
+  if(Math.min(worst.distance,carClearance,gliderBarge,cameraBarge)<.35)throw new Error('Sampled clearance below 0.35 world units');
+  const shots=flightShots(),hits=shots.filter(s=>s.target>=0);
+  const breaks=new Set(hits.filter(s=>s.terminal).map(s=>s.target));
+  const miss=Math.max(...hits.map(s=>s.end.distanceTo(beacon(s.target,s.arrival))));
+  console.log(JSON.stringify({shots:shots.length,hits:hits.length,cleared:breaks.size,maxContactError:miss}));
+  if(breaks.size!==gates.length||hits.length!==gates.length*2||miss>.02)throw new Error('Beacon contact regression');
 }

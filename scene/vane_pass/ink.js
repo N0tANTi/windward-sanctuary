@@ -62,7 +62,7 @@ const print = new T.ShaderMaterial({
       c=mix(c*vec3(.51,.52,.65)+vec3(.038,.030,.067),c,shadow);
       c=etch(c,local,n,kind,sun*shadow);
       float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))-.5;
-      gl_FragColor=vec4(atmosphere(c,depth)+grain*.012,1.);
+      gl_FragColor=vec4(atmosphere(c,depth)+grain*.004,1.);
     }`
 });
 print.shadowSide=T.DoubleSide;

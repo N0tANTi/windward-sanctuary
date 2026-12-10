@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {Plate,V,mix} from './ink.js';
+import {joints,bendPoint} from './wingbeat.js';
 
 const dark='#36323a',teal='#256366',cloth='#ffe2a4',brass='#e6a347',leather='#a95638';
 const tau=Math.PI*2;
@@ -70,8 +71,7 @@ function wing(p,side) {
   p.cap(patch,side<0?'#e8b77a':'#83948a');p.stroke(patch,dark,true);
 }
 export function kite(){
-  const p=new Plate();
-  wing(p,-1);wing(p,1);
+  const p=new Plate(),wings=[];
   const sections=[[-2.18,.025,.10,-.02],[-1.83,.24,.25,0],[-1.15,.44,.41,.02],
     [-.29,.51,.47,0],[.60,.44,.44,-.02],[1.28,.32,.32,-.02],[1.96,.11,.18,-.02],[2.18,.04,.08,0]];
   const hull=sections.map(([z,w,h,mid])=>Array.from({length:10},(_,i)=>{
@@ -89,11 +89,20 @@ export function kite(){
     const x=side;
     // Twin salvaged impellers under the spars. Their cream cowls silhouette
     // against the dark open exhausts in the chase camera.
-    const hubx=side*1.36;
-    p.beam(V(hubx,.34,-.69),V(hubx,.24,1.08),.25,side<0?'#be5636':'#ad8252',10,true);
-    p.beam(V(hubx,.25,.69),V(hubx,.23,1.12),.263,brass,10,true);
-    p.beam(V(hubx,.23,1.12),V(hubx,.22,1.16),.202,dark,10,true);
-    for(const dz of [-.38,.02,.45])p.beam(V(hubx,.33,dz),V(hubx,.32,dz+.066),.255,dark,10);
+    const foil=new Plate(),hubx=side*1.36;wing(foil,side);
+    foil.beam(V(hubx,.34,-.69),V(hubx,.24,1.08),.25,side<0?'#be5636':'#ad8252',10,true);
+    foil.beam(V(hubx,.25,.69),V(hubx,.23,1.12),.263,brass,10,true);
+    foil.beam(V(hubx,.23,1.12),V(hubx,.22,1.16),.202,dark,10,true);
+    for(const dz of [-.38,.02,.45])foil.beam(V(hubx,.33,dz),V(hubx,.32,dz+.066),.255,dark,10);
+    foil.beam(V(side*1.98,.34,-.69),V(side*2.04,.33,-1.54),.15,teal,8,true);
+    foil.beam(V(side*2.04,.33,-1.54),V(side*2.04,.33,-1.65),.13,'#bdf9dd',8,true);
+    const group=foil.build(),skins=group.children.map(mesh=>{
+      const pos=mesh.geometry.attributes.position,norm=mesh.geometry.attributes.normal;
+      pos.setUsage(T.DynamicDrawUsage);if(norm)norm.setUsage(T.DynamicDrawUsage);
+      mesh.frustumCulled=false;
+      return {pos,norm,rest:pos.array.slice(),normals:norm?.array.slice()};
+    });
+    wings.push({side,group,skins});
     p.beam(V(x*.41,-.14,.39),V(x*.71,.04,2.25),.06,'#75634d',6);
     const fin=[V(x*.51,.10,1.37),V(x*1.54,.16,1.98),V(x*1.99,.05,2.64),V(x*.64,.05,2.31)];
     p.cap(fin,'#e5b574');p.stroke(fin,dark,true);
@@ -124,11 +133,29 @@ export function kite(){
   const screen=[V(-.33,.38,-.69),V(-.22,.70,-.59),V(.22,.70,-.59),V(.33,.38,-.69)];
   p.cap(screen,'#a6d3bf');p.stroke(screen,brass,true);
   const model=p.build(),ribbon=new T.BufferGeometry(),ribbonPoints=new Float32Array(12*2*3),indices=[];
+  model.add(...wings.map(w=>w.group));
   for(let i=0;i<11;i++)indices.push(2*i,2*i+1,2*i+2,2*i+1,2*i+3,2*i+2);
   ribbon.setAttribute('position',new T.BufferAttribute(ribbonPoints,3).setUsage(T.DynamicDrawUsage));ribbon.setIndex(indices);
   const streamer=new T.Mesh(ribbon,new T.MeshBasicMaterial({color:'#ffe1a0',side:T.DoubleSide}));
   streamer.frustumCulled=false;model.add(streamer);
-  model.userData.animate=t=>{
+  const v=V(0,0,0);
+  model.userData.animate=(t,bank)=>{
+    for(const {side,skins} of wings){
+      const j=joints(t,side,bank);
+      for(const {pos,norm,rest,normals} of skins){
+        for(let i=0;i<rest.length;i+=3){
+          bendPoint(v,rest[i],rest[i+1],rest[i+2],j);
+          pos.array[i]=v.x;pos.array[i+1]=v.y;pos.array[i+2]=v.z;
+          if(norm){
+            // Transform a short normal lever through the exact same articulated pose.
+            const x=v.x,y=v.y,z=v.z;
+            bendPoint(v,rest[i]+normals[i]*.025,rest[i+1]+normals[i+1]*.025,rest[i+2]+normals[i+2]*.025,j);
+            norm.array[i]=(v.x-x)*40;norm.array[i+1]=(v.y-y)*40;norm.array[i+2]=(v.z-z)*40;
+          }
+        }
+        pos.needsUpdate=true;if(norm)norm.needsUpdate=true;
+      }
+    }
     for(let i=0;i<12;i++){
       const f=i/11,w=.067*(1-.73*f),x=-.19+f*(-.21+.13*Math.sin(9*t-f*6)),y=.81+f*(.11*Math.sin(12*t-7*f)-.18);
       ribbonPoints.set([x-w,y,.17+f*1.26,x+w,y+.03,.17+f*1.26],6*i);
@@ -139,7 +166,7 @@ export function kite(){
 }
 
 export function wake() {
-  const n=40, data=new Float32Array(n*2*3), colors=new Float32Array(n*2*3), index=[];
+  const n=28, data=new Float32Array(n*2*3), colors=new Float32Array(n*2*3), index=[];
   for(let i=0;i<n;i++){
     const f=i/(n-1);for(let j=0;j<2;j++)colors.set([.99,.91+.04*f,.72+.14*f],(i*2+j)*3);
     if(i<n-1){const a=2*i;index.push(a,a+1,a+2,a+1,a+3,a+2);}
@@ -149,11 +176,11 @@ export function wake() {
   geometry.setAttribute('color',new T.BufferAttribute(colors,3));geometry.setIndex(index);
   const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.62,depthWrite:false}));
   mesh.frustumCulled=false;
-  return {mesh,update(t,side,positionAt){
+  return {mesh,update(t,side,poses){
     for(let i=0;i<n;i++){
       const f=i/(n-1),age=f*1.23;
-      const historical=positionAt(t-age),rot=new T.Euler(historical.pitch,historical.yaw,historical.roll,'YXZ');
-      const v=V(side*4.90,-.10,.54).applyEuler(rot).add(V(historical.x,historical.y,historical.z));
+      const historical=poses[i],rot=new T.Euler(historical.pitch,historical.yaw,historical.roll,'YXZ');
+      const v=bendPoint(V(0,0,0),side*4.90,-.10,.54,joints(t-age,side,historical.roll)).applyEuler(rot).add(V(historical.x,historical.y,historical.z));
       v.x+=side*(.76*f+f*.34*Math.sin(t*4-f*7));v.y+=f*(.34*Math.sin(t*3-f*6)-.32);
       const width=(.026+.15*Math.sin(f*Math.PI)**.7)*(1-f);
       data.set([v.x-width,v.y-width*.6,v.z,v.x+width,v.y+width*.6,v.z],i*6);

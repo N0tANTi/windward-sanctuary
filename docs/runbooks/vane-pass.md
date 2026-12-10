@@ -1,6 +1,6 @@
 # 风刻峡 · Vane Pass
 
-15 秒第三人称滑翔试玩和本地有声短片。当前版《赤锈矿海》从废轨和工坊间贴地穿拱，越过峡口后飞向露天矿场。斗轮、吊臂、履带、输送带、货斗、风尘和音乐都由代码生成。首版的观象台航线保存在提交 `6c75d93`，本机成品位于 `output/vane_pass/`。当前版只写入其 `ironreach/` 子目录。
+《赤锈矿海》当前为 40 秒振翼飞行版。从废轨与工坊间穿拱，越过吊斗后沿西侧矿台绕飞，交替发射脉冲击中五个双充能飞靶。场景、动作、声音均由代码生成。成品在 `output/vane_pass/wingrun/`。观象台首版对应 `6c75d93` 和 `output/vane_pass/`；15 秒采盐机版对应 `0db2dae` 和其 `ironreach/` 子目录。
 
 ## 本机重建
 
@@ -10,18 +10,22 @@
 node scene/vane_pass/build.mjs
 node scene/vane_pass/verify.mjs
 node scene/vane_pass/capture.mjs --movie
+python scene/vane_pass/verify_movie.py
 ```
 
-直接打开 `output/vane_pass/ironreach/index.html` 即可离线试玩。方向键或 WASD 横移、升降，也可在画面上拖动。空格暂停或继续，R 重飞，M 切换声音。页面默认自动飞行，15 秒到站停住。玩家在航线附近微调位置，低空压翼时会自动保留离地空间。
+直接打开 `output/vane_pass/wingrun/index.html` 即可离线试玩。默认自动飞行、振翼和射击。方向键、WASD 或拖动接管横移与升降，J 或画面底部的「发射」按钮支持单发和按住连发。接管后由玩家开火，目标在前方辅助瞄准范围内时可击中。空格暂停或继续，R 重飞并恢复自动演示，M 切换声音。
 
-`capture.mjs` 使用断网桌面 Edge，省略 `--movie` 可只抽五张静帧并检查操作。成片按固定时间步长直接取 WebGL 画布，原生分辨率 1920×1080，30 fps。试玩与成片共用同一份 48 kHz 双声道合成乐谱。可通过 `FFMPEG_PATH` 指定实际的编码器可执行文件。
+`capture.mjs` 使用断网桌面 Edge。省略 `--movie` 可抽帧并跑交互测试，`--stills` 只检查画面和事件。成片 `wingrun.mp4` 为 1920×1080、60 fps，每帧在两个快门时刻分别渲染后合成。`verify_movie.py` 会生成同帧率的轻量版 `wingrun-720p.mp4`，逐帧检查时间戳、相邻帧缩图、音轨和解码。视频编码分别限为 18 和 6 Mbps 的 VBV 目标上限。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。
 
 ## 核验和修改
 
-- `course.js` 控制路线、侧倾与爬升，`kite.js` 生成分片布翼、尾舵与翼尖尾迹。改航线、机体尺寸或障碍物后运行 `verify.mjs`。它以每秒 30 次采样，在横移、升降与压翼的中间及极限位置，测量机体十个代表点到场景三角面的距离。阈值为 0.35 个场景单位。这属于离线采样检查。
+- `course.js` 控制路线与侧倾。转弯使用前后各半秒的航向变化计算倾角，镜头采样同一条连续路径。`wingbeat.js` 的翼根与翼腕变形同时驱动布面、翼肋、发射口、尾迹和净距检查。`verify.mjs` 每秒采样 60 次，在横移、升降和压翼的中间及极限位置检查机身和活动翼面代表点。阈值为 0.35 个场景单位。
 - `canyon.js` 生成岩壁、工坊、风车、水渠与观象台。`ink.js` 和 `contour.js` 控制色阶、压线和深度轮廓，`sky.js` 绘制天空和云。`sound.js` 合成风声、拨弦、笛声和鼓点。
-- 查看 `arch.jpg`、`underpass.jpg` 和 `basin.jpg`，核对断拱入口、穿拱侧倾和盐湖打开的位置。离线浏览器验收覆盖键盘、指针拖动、暂停、声音、到站与重飞。另用 FFprobe 检查 `vane-pass.mp4` 的视频帧数为 450，音视频各 15 秒，再用 FFmpeg 完整解码。
+- `encounters.js` 控制飞靶航迹、脉冲飞行时间和命中事件。`pulse.js` 按事件绘制发射闪光、弹迹、盾环和碎片，音效用相同事件时间合成。未接管的试玩与成片共享 15 次发射的演示时间表。开声时由内嵌 Worker 计算乐谱。
+- 比较 `wing-up.jpg` 与 `wing-down.jpg`，再看 `pulse.jpg`、`hit.jpg` 与 `sweep.jpg`。离线交互检查覆盖开火、命中、停止连发、横移、升降、拖动、开关声音、暂停、到站与重飞。使用 `node scene/vane_pass/pace.mjs --sound output/vane_pass/ironreach/index.html output/vane_pass/wingrun/index.html` 可在 1080p 视口测量两版的动画回调间隔。此项结果随设备与系统负载变化。
 - 试玩 HTML、成片、配乐和检查图仅留在本机 `output/vane_pass/`。还原到某次提交后，可据该版本源码和锁文件重建。
+
+2026-12-10 本机 1080p 视口测试中，播放动画时首次开声，旧版回调最长间隔 329.9 毫秒，新版 20.2 毫秒，两版中位数均为 10 毫秒。旧片 450 帧时间戳均匀，但进谷时约第 5 秒出现单帧 18.12° 的侧倾变化。新版进谷最大单帧变化为 0.53°，五个飞靶的十次命中与飞靶中心的最大数值偏差低于 0.001 个场景单位。本机 Edge 实际播放整支高清 MP4，报告 40 秒、2400 帧、0 丢帧。可向 `pace.mjs` 传入本地 MP4 路径复验。
 
 ## 赤锈矿海与参考片对照
 

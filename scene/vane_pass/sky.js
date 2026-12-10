@@ -68,7 +68,7 @@ export function sky(){
       sand=mix(sand,vec3(1.,.86,.62),smoothstep(bank-.033,bank-.008,skyPos.y));
       c=mix(c,sand,storm*.88);
       float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))-.5;
-      gl_FragColor=vec4(c+.013*grain,1.);
+      gl_FragColor=vec4(c+.004*grain,1.);
     }`});
   const mesh=new T.Mesh(new T.SphereGeometry(1,48,32),mat);mesh.frustumCulled=false;mesh.renderOrder=-100;return mesh;
 }

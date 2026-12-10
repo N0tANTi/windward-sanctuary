@@ -311,6 +311,7 @@ function oreDock(p){
 export function ironworks(){
   const group=new T.Group(),plates=new Plate(),rig=saltRig();passIndustry(plates);fossilBed(plates);oreDock(plates);
   const cargo=[barge(),barge(),barge()];
+  cargo.forEach((ship,i)=>ship.name='barge-'+i);
   const loc=[[-98,68,-397,1.32],[-135,59,-422,.88],[135,74,-475,1.16]];
   const suspended=new Plate();hopper(suspended,0,0,0,2.5);const car=suspended.build();
   car.name='ore-car';
@@ -319,7 +320,7 @@ export function ironworks(){
   group.add(plates.build(),rig,car,...cargo);
   group.userData.animate=t=>{
     rig.userData.animate(t);
-    const f=.20+.022*t;car.position.copy(A).lerp(B,f);car.position.y-=6*4*f*(1-f)+4.1;
+    const f=t<32?.20+.022*t:.904+.088*(1-Math.exp(-.25*(t-32)));car.position.copy(A).lerp(B,f);car.position.y-=6*4*f*(1-f)+4.1;
     cargo.forEach((ship,i)=>{const [x,y,z,k]=loc[i];ship.position.set(x+t*(.9+.32*i),y+.42*Math.sin(.57*t+i),z);
       ship.rotation.y=-.18+i*.23;ship.rotation.z=.025*Math.sin(.57*t+i);ship.scale.setScalar(k);});
   };

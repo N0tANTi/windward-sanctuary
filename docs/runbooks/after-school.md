@@ -55,3 +55,22 @@ python scene/after_school/dusk/check.py $dusk
 ```
 
 先建好上一节的原版分层素材。只看新造型可以给换角构建命令传入 `--still` 和单独的 `--out` 目录。检查脚本从编码成片中取出 `preview.jpg`，核对 401 帧的显示时刻、原声、发色、服装、地毯色调和工程中的角色替换。
+
+## 高清人像版
+
+本机 `output/after_school/portrait/portrait.mp4` 沿用暮色客厅。人物的五官和斜刘海取自 3840×1600 的雨伞图，直接保留两眼、鼻尖与笑线的相对位置。发顶按轮廓补齐，用 600×375 暖光图调反光。下颌被花遮住的部分单独绘制。244×408 的透明全身图提供上臂与地毯上的鞋。手柄和手指逐帧取自原人物轨，长袜沿实际腿脚轮廓生成。三张用户原图与所有合成媒体留在本机。
+
+先生成原版和暮色版的分层素材，然后运行以下命令。要预览三个姿势，在人物生成命令末尾加 `--still --out .local/after-school-portrait-check`。
+
+```powershell
+$art = '.local/after-school-dusk-reference'
+$cut = 'output/after_school/portrait'
+$blenderExe = 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$sourceFilm = 'D:/download/XDown.app_bEnwNJyluXTnhE-U_1440p.mp4'
+python scene/after_school/portrait/render.py "$art/portrait.png" "$art/warm.png" "$art/rain.png"
+& $blenderExe -b --factory-startup --python-exit-code 1 --python scene/after_school/timeline.py -- $cut
+& $blenderExe -b --factory-startup --python-exit-code 1 --python scene/after_school/timeline.py -- $cut --check
+python scene/after_school/portrait/review.py $cut $sourceFilm
+```
+
+检查脚本从编码成片的第 118 帧导出 `closeup.jpg`，并与上一版的同一帧拼成 `comparison.jpg`。它检查眨眼前后可见的虹膜，比较游戏画面闪光时两只手腕接缝两侧的颜色，还核对全部显示时刻、原声和工程人物轨的替换效果。

@@ -2,77 +2,15 @@ import * as T from 'three';
 import {TAU,random,smooth,geometry,mesh,vec} from './core.js';
 import {macaw,vapor} from './flight.js';
 import {station,trackX,riverWidth,shore,waterLevel} from './voyage-camera.js';
-import {surfaceHeight as relief,springs,springBed} from './voyage-surface.js';
-
-function cascades(parent,time){
-  const p=[],uv=[],ix=[],spray=[],seeds=[],rng=random(84671);
-  for(const spring of springs){
-    const start=p.length/3,along=76,across=32;
-    for(let i=0;i<=along;i++)for(let j=0;j<=across;j++){
-      const u=i/along,v=j/across*2-1;
-      const {x,s}=springBed(spring,u,v*(.45+.43*u));
-      p.push(x,Math.max(waterLevel+.045,relief(x,s)+.19),-s);uv.push(v,u);
-      const k=start+i*(across+1)+j;
-      if(i<along&&j<across)ix.push(k,k+1,k+across+1,k+1,k+across+2,k+across+1);
-    }
-    for(let j=0;j<1500;j++){
-      const {x,s}=springBed(spring,.86+.13*rng(),(rng()-.5)*1.55);
-      spray.push(x,waterLevel+.055,-s);seeds.push(rng(),rng(),rng(),spring.side);
-    }
-  }
-  mesh(parent,geometry(p,ix,uv),new T.ShaderMaterial({uniforms:{time,...T.UniformsUtils.clone(T.UniformsLib.fog)},fog:true,
-    transparent:true,depthWrite:false,side:T.DoubleSide,
-    vertexShader:`varying vec2 flow;
-    #include <fog_pars_vertex>
-    void main(){flow=uv;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
-    #include <fog_vertex>
-    }`,
-    fragmentShader:`varying vec2 flow;uniform float time;
-    #include <fog_pars_fragment>
-    float hash(vec2 p){return fract(sin(dot(p,vec2(45.81,19.73)))*3448.33);}
-    float noise(vec2 p){vec2 i=floor(p),a=fract(p);a=a*a*(3.-2.*a);
-      return mix(mix(hash(i),hash(i+vec2(1,0)),a.x),mix(hash(i+vec2(0,1)),hash(i+1.),a.x),a.y);}
-    void main(){float v=flow.y;
-      float offset=.065*noise(vec2(flow.x*8.,v*7.-time*.67))+.025*sin(v*12.+flow.x*13.);
-      float lanes=noise(vec2((flow.x+offset)*21.,v*7.-time*3.7));
-      float fine=noise(vec2((flow.x+offset)*83.,v*26.-time*9.));
-      float rivulet=noise(vec2(flow.x*6.+1.4*sin(v*2.3),15.));
-      float crest=smoothstep(.27,.61,v)*(1.-smoothstep(.77,.97,v));
-      float foam=smoothstep(.37,.79,.62*lanes+.38*fine+.10*crest);
-      float sides=1.-smoothstep(.66,.99,abs(flow.x)+.25*(lanes-.5));
-      float ends=smoothstep(.0,.10,v)*(1.-smoothstep(.81,1.,v+.06*(lanes-.5)));
-      float broken=smoothstep(.15,.65,rivulet+.21*lanes);
-      vec3 col=mix(vec3(.021,.109,.114),vec3(.57,.79,.78),foam);
-      col+=vec3(.39,.36,.29)*smoothstep(.70,.90,fine+.08*lanes);
-      gl_FragColor=vec4(col,ends*sides*broken*(.28+.64*foam));
-      #include <fog_fragment>
-    }`}));
-  const drops=new T.BufferGeometry();
-  drops.setAttribute('position',new T.Float32BufferAttribute(spray,3));
-  drops.setAttribute('seed',new T.Float32BufferAttribute(seeds,4));
-  const frameHeight={value:1};
-  const points=new T.Points(drops,new T.ShaderMaterial({uniforms:{time,frameHeight},transparent:true,depthWrite:false,
-    vertexShader:`uniform float time,frameHeight;attribute vec4 seed;varying float alpha,glint;
-    void main(){
-      float u=fract(time*(.82+.67*seed.y)+seed.x),h=(.19+2.2*seed.y*seed.y)*4.*u*(1.-u);
-      vec3 q=position+vec3(-seed.w*u*(.72+3.1*seed.y),h,u*(seed.z-.5)*2.4);
-      vec4 mv=modelViewMatrix*vec4(q,1.);gl_Position=projectionMatrix*mv;
-      float diameter=(.011+.044*seed.z)*.18*frameHeight/max(.10,-mv.z);
-      gl_PointSize=clamp(diameter,1.,frameHeight*.009);
-      alpha=min(1.,diameter)*smoothstep(0.,.13,u)*(1.-smoothstep(.77,1.,u))*(1.-smoothstep(5.,14.,-mv.z));
-      glint=smoothstep(.35,.98,seed.y)*(.60+.40*cos(u*3.));
-    }`,fragmentShader:`varying float alpha,glint;
-    void main(){float r=length(gl_PointCoord-.5)*2.;
-      gl_FragColor=vec4(mix(vec3(.31,.57,.60),vec3(1.47,1.52,1.36),glint),
-        (1.-smoothstep(.20,1.,r))*alpha*.82);}`}));
-  parent.add(points);return h=>{frameHeight.value=h;};
-}
+import {surfaceHeight as relief} from './voyage-surface.js';
+import {cascades} from './cascades.js';
 
 function waterfall(parent,time){
   const p=[],uv=[],ix=[],n=75,m=35;
   for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){
     const u=i/n,v=j/m,x=trackX(318)+(u-.5)*2*riverWidth(318);
-    p.push(x,waterLevel-.016-29*v**1.65,-shore(x)-2.7*Math.sin(v*1.5));
+    const thread=Math.sin(u*93.+Math.sin(u*18.)*2.);
+    p.push(x+v*v*(.87*thread+(u-.5)*2.4),waterLevel-.016-29*v**1.65,-shore(x)-(2.7+.38*thread)*Math.sin(v*1.5));
     uv.push(u,v);if(i<n&&j<m){const k=i*(m+1)+j;ix.push(k,k+1,k+m+1,k+1,k+m+2,k+m+1);}
   }
   mesh(parent,geometry(p,ix,uv),new T.ShaderMaterial({
@@ -82,7 +20,9 @@ function waterfall(parent,time){
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
       void main(){vec2 t=tex;float n=.63*noise(vec2(t.x*180.,t.y*6.-time*1.4))+.37*noise(vec2(t.x*68.,t.y*16.-time*3.));
       float a=smoothstep(.0,.07,t.x)*(1.-smoothstep(.93,1.,t.x))*(1.-smoothstep(.53,1.,t.y));
-      gl_FragColor=vec4(mix(vec3(.045,.28,.29),vec3(.87,.97,.95),smoothstep(.28,.71,n)),a*(.35+.62*n));}`
+      float ropes=noise(vec2(t.x*43.+.33*sin(t.y*8.),1.7));
+      float breaks=smoothstep(.13,.55,ropes+.30*n-.23*t.y);
+      gl_FragColor=vec4(mix(vec3(.045,.24,.26),vec3(.77,.94,.92),smoothstep(.28,.74,n)),a*breaks*(.29+.65*n));}`
   }));
 }
 export function riverLife(parent,time){

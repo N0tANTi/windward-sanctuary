@@ -65,7 +65,7 @@ float sprayBank(vec3 p,vec3 foot,float side){
   float shape=1.-dot(q/vec3(4.+.42*h,7.4,4.7+.25*h),q/vec3(4.+.42*h,7.4,4.7+.25*h));
   if(shape<-.48)return 0.;
   vec3 uv=p*.087+vec3(.08*side,-.15,-.05)*time;
-  return .11*max(0.,shape+1.85*(n(uv)-.50)+.73*(n(uv*3.4)-.50));
+  return .084*max(0.,shape+1.85*(n(uv)-.50)+.73*(n(uv*3.4)-.50));
 }
 vec3 densities(vec3 p){
   float s=p.z,t=time;

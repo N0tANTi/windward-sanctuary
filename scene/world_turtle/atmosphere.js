@@ -23,15 +23,41 @@ export function cosmos(scene) {
   s.putImageData(pix,0,0);ctx.drawImage(small,0,0,canvas.width,canvas.height);
   const sky=canvasTexture(canvas);sky.mapping=T.EquirectangularReflectionMapping;
   // A background sphere retains the full resolution of the painted stars.
-  const valleyAir={value:1},groundAir={value:0},horizonTint={value:new T.Color()};
-  const dome=mesh(scene,new T.SphereGeometry(700,64,40),new T.ShaderMaterial({uniforms:{skyMap:{value:sky},valleyAir,groundAir,horizonTint},
+  const valleyAir={value:1},groundAir={value:0},deepSpace={value:0},horizonTint={value:new T.Color()};
+  const dome=mesh(scene,new T.SphereGeometry(700,64,40),new T.ShaderMaterial({uniforms:{skyMap:{value:sky},valleyAir,groundAir,horizonTint,deepSpace},
     vertexShader:'varying vec2 v;varying vec3 dir;void main(){v=uv;dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`varying vec2 v;varying vec3 dir;uniform sampler2D skyMap;uniform float valleyAir,groundAir;uniform vec3 horizonTint;void main(){
+    fragmentShader:`varying vec2 v;varying vec3 dir;uniform sampler2D skyMap;uniform float valleyAir,groundAir,deepSpace;uniform vec3 horizonTint;
+      ${__VOYAGE__?`
+      float cell(vec3 q){q=fract(q*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+      float cloudNoise(vec3 p){
+        vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(mix(cell(i),cell(i+vec3(1,0,0)),f.x),mix(cell(i+vec3(0,1,0)),cell(i+vec3(1,1,0)),f.x),f.y),
+          mix(mix(cell(i+vec3(0,0,1)),cell(i+vec3(1,0,1)),f.x),mix(cell(i+vec3(0,1,1)),cell(i+1.),f.x),f.y),f.z);
+      }
+      vec3 galaxy(vec3 d,vec3 nebula){
+        float large=cloudNoise(d*5.4+17.);
+        float knot=cloudNoise(d*18.+3.6*large),fine=cloudNoise(d*58.+2.8*knot);
+        float lane=dot(d,normalize(vec3(-.92,.34,.18)))-.09+.16*(large-.5);
+        float ribbon=exp(-lane*lane*29.);
+        float fleck=cloudNoise(d*169.+3.6*fine),wisps=cloudNoise(d*336.+4.1*fleck);
+        float gas=.27*large+.33*knot+.25*fine+.15*fleck;
+        float dust=lane+.029+.055*(2.*knot-1.)+.023*(2.*fine-1.);
+        float secondary=dust-.098+.033*(fine-.5);
+        float extinction=(1.-.72*exp(-dust*dust*590.))*(1.-.37*exp(-secondary*secondary*2900.));
+        float bulge=exp(-6.*dot(d-vec3(-.58,-.809,.092),d-vec3(-.58,-.809,.092)));
+        float light=ribbon*extinction*(.25+1.46*smoothstep(.29,.78,gas))*(.51+.70*bulge);
+        vec3 base=vec3(.009,.015,.035)+nebula*vec3(.63,.86,1.10);
+        vec3 stars=mix(vec3(.034,.075,.135),vec3(.155,.124,.126),bulge*(.51+.49*knot));
+        float clouds=smoothstep(.48,.76,gas+.14*(wisps-.5));
+        return base+stars*light*(.82+.36*fleck)+vec3(.043,.062,.087)*ribbon*clouds;
+      }`:''}
+      void main(){
       vec3 d=normalize(dir);float air=exp(-pow((d.y-.045)/.25,2.))*valleyAir*.85;
       vec3 starDust=texture2D(skyMap,v).rgb;starDust=mix(starDust,vec3(dot(starDust,vec3(.25,.55,.20))),${__NURSERY__?'.46':'.22'})*${__NURSERY__?'.46':'.85'};
       ${__VOYAGE__?`vec3 nebula=texture2D(skyMap,v).rgb;
       float filament=smoothstep(.009,.076,max(nebula.r,nebula.g));
-      starDust=mix(starDust,nebula*vec3(.98,.90,1.06),.34+.48*filament);`:''}
+      starDust=mix(starDust,nebula*vec3(.98,.90,1.06),.34+.48*filament);
+      if(deepSpace>0.)starDust=mix(starDust,galaxy(d,nebula),deepSpace);`:''}
       vec3 sky=mix(starDust,vec3(.13,.17,.20),air);
       vec3 local=mix(horizonTint,vec3(.040,.075,.138),smoothstep(-.025,.52,d.y));
       vec3 airColor=mix(sky,local,groundAir);
@@ -54,6 +80,25 @@ export function cosmos(scene) {
     vertexShader:'attribute float sz;uniform float pixels;varying vec3 col;void main(){col=color;gl_PointSize=max(1.,sz*pixels);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'varying vec3 col;uniform float starAlpha;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(col,starAlpha*exp(-2.1*d*d)*smoothstep(1.,.55,d));}'}));
   stars.frustumCulled=false;scene.add(stars);stars.renderOrder=-4;
+  let beacons;
+  if(__VOYAGE__){
+    const pos=[],size=[],color=[],draw=random(11986);
+    for(let i=0;i<3900;i++){
+      const a=TAU*draw(),y=2*draw()-1,r=Math.sqrt(1-y*y),q=draw()**3;
+      pos.push(510*r*Math.cos(a),510*y,510*r*Math.sin(a));size.push(1.7+5.4*q);
+      const tint=new T.Color(draw()<.23?'#ffce98':draw()<.64?'#b8deff':'#fff3e6');
+      tint.multiplyScalar(.70+1.65*q).toArray(color,color.length);
+    }
+    const g=new T.BufferGeometry();
+    for(const [name,data,n] of [['position',pos,3],['size',size,1],['color',color,3]])g.setAttribute(name,new T.Float32BufferAttribute(data,n));
+    beacons=new T.Points(g,new T.ShaderMaterial({uniforms:{deepSpace,pixels},transparent:true,blending:T.AdditiveBlending,
+      depthWrite:false,vertexColors:true,vertexShader:`attribute float size;uniform float pixels;varying vec3 energy;
+      void main(){energy=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=max(2.,size*pixels);}`,
+      fragmentShader:`uniform float deepSpace;varying vec3 energy;void main(){vec2 p=(gl_PointCoord-.5)*2.;
+      float q=dot(p,p),light=exp(-q*36.)+.16*exp(-q*7.);
+      gl_FragColor=vec4(energy,deepSpace*light*(1.-smoothstep(.66,1.,q)));}`}));
+    beacons.frustumCulled=false;beacons.renderOrder=-3;scene.add(beacons);
+  }
   const lens=mesh(scene,new T.PlaneGeometry(1,1),new T.ShaderMaterial({
     uniforms:{time},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`
@@ -81,7 +126,13 @@ export function cosmos(scene) {
   }));
   lens.visible=!__VOYAGE__;lens.scale.setScalar(__NURSERY__?95:78);
   if(__NURSERY__)lens.position.set(-208,-151,75);else lens.position.set(-140,21,-80);lens.renderOrder=-1;
-  return (t,cam,air=1-smooth(2.4,4.1,t),local=false)=>{groundAir.value=Number(local);starAlpha.value=1-groundAir.value;horizonTint.value.copy(scene.fog.color);stars.visible=starAlpha.value>0;dome.position.copy(cam.position);stars.position.copy(cam.position);pixels.value=document.querySelector('canvas').height/700;lens.quaternion.copy(cam.quaternion);time.value=t;valleyAir.value=air;};
+  return (t,cam,air=1-smooth(2.4,4.1,t),local=false)=>{
+    groundAir.value=Number(local);starAlpha.value=1-groundAir.value;
+    deepSpace.value=smooth(24.5,29.4,t)*starAlpha.value;
+    if(beacons){beacons.visible=deepSpace.value>0;beacons.position.copy(cam.position);}
+    horizonTint.value.copy(scene.fog.color);stars.visible=starAlpha.value>0;dome.position.copy(cam.position);stars.position.copy(cam.position);
+    pixels.value=document.querySelector('canvas').height/700;lens.quaternion.copy(cam.quaternion);time.value=t;valleyAir.value=air;
+  };
 }
 const vertex=`varying vec2 v;varying vec3 w;void main(){v=uv;vec4 world=modelMatrix*vec4(position,1.);w=world.xyz;gl_Position=projectionMatrix*viewMatrix*world;}`;
 const hash=`float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}

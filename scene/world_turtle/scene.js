@@ -116,6 +116,9 @@ function render(t) {
 }
 const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
 window.worldTurtle={duration,render,gpu:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'WebGL2'};
+// Populate both terrain scales and their reflection/shadow programs before
+// the first displayed valley frame, including in direct-seek captures.
+if(__VOYAGE__)render(duration);
 render(0);
 if(!manual){
   const toggle=document.querySelector('#play'),audio=document.querySelector('audio'),sound=document.querySelector('#sound'),seek=document.querySelector('input');

@@ -5,6 +5,7 @@ import {riverLife} from './river-life.js';
 import {shoreDetail} from './shore-detail.js';
 import {firePulse,ventFloor} from './mountain-air.js';
 import {leafSpray,mottled,palmLeaves} from './land.js';
+import {leafBranch,thinLeafMaterial} from './leaf-branches.js';
 import {trackX,vent,station,riverWidth,riverAxis,riverLevel,shore,mouth,waterLevel,SCALE} from './voyage-camera.js';
 import {surfaceHeight as relief,inCascade} from './voyage-surface.js';
 
@@ -191,8 +192,9 @@ function firCrown(seed,frost){
   const map=canvasTexture(tile),m=new T.MeshLambertMaterial({map,alphaTest:.29,side:T.DoubleSide,vertexColors:true});
   return [geometry(p,ix,uv,col),m];
 }
-function grove(parent){
+function grove(parent,time){
   const rng=random(710),trunks=[],crowns=[],leaves=[],stones=[],firs=[[],[],[]];
+  const forks=random(42719),branches=Array.from({length:6},()=>[]);
   const palette=['#923c29','#b54422','#d46120','#e68025','#e7a536','#d2ac41','#829049'];
   const palms=[],green=['#235e52','#246b51','#387b4e','#498441','#709643','#86a340','#a6ad54'];
   for(let i=0;i<15600;i++){
@@ -213,16 +215,30 @@ function grove(parent){
       palms.push([x,y+h*1.52,-s,w,w,w,rot,'#cfdb9d']);trunks.push([x,y+h*.70,-s,h*.044,h*1.66,h*.044,rot,'#766047']);continue;
     }
     trunks.push([x,y+.42*h,-s,h*.030,h*.88,h*.030,rot,'#665340']);
+    const distance=Math.abs(x-riverAxis(s))-riverWidth(s);
+    const open=distance<11.5+7.8*noise(x*.16,s*.17);
+    if(open){
+      const limbs=young?6:umbrella?10:8;
+      for(let k=0;k<limbs;k++){
+        const level=k/(limbs-1),angle=rot+k*2.40+.40*forks();
+        const spread=w*(1.47-.72*level)*(.72+.46*forks());
+        branches[(autumn?3:0)+Math.floor(forks()*3)].push([
+          x,y+h*(.38+.40*level),-s,spread,h*(.52+.20*forks()),spread,
+          angle,c,.12+.34*level+.16*(forks()-.5),.32*(forks()-.5)]);
+      }
+    }
     const count=young?3:umbrella?6:4,vertical=umbrella?.43:autumn?.86:.70;
     for(let j=0;j<count;j++){
       const a=rot+j*2.4+.52*rng(),r=j?w*(.37+.41*rng()):0;
       const xx=x+r*Math.cos(a),z=-s+r*Math.sin(a),yy=y+h-(j?h*(.10+.21*rng()):0);
       const size=w*(.47+.24*rng()),tall=size*vertical;
-      crowns.push([xx,yy,z,size,tall,size*(.78+.38*rng()),a,c]);
+      const depth=size*(.78+.38*rng());
+      if(!open)crowns.push([xx,yy,z,size,tall,depth,a,c]);
       if(Math.abs(x-trackX(s))<39)for(let k=0;k<9;k++){
         const turn=k*2.399+a,lat=(k+.45)/9*Math.PI,rad=size*Math.sin(lat);
-        leaves.push([xx+Math.cos(turn)*rad,yy+tall*Math.cos(lat),z+Math.sin(turn)*rad,
-          size*(1.16+.36*rng()),size*1.48,size*1.4,turn,c,.18*rng(),.24+.94*Math.cos(lat)]);
+        const scale=size*(1.16+.36*rng()),tilt=.18*rng();
+        if(!open)leaves.push([xx+Math.cos(turn)*rad,yy+tall*Math.cos(lat),z+Math.sin(turn)*rad,
+          scale,size*1.48,size*1.4,turn,c,tilt,.24+.94*Math.cos(lat)]);
       }
     }
   }
@@ -231,6 +247,12 @@ function grove(parent){
     const k=.83+.36*noise(v.getX(i)*9+v.getZ(i)*7,v.getY(i)*12);v.setXYZ(i,v.getX(i)*k,v.getY(i)*k,v.getZ(i)*k);
   }rough.computeVertexNormals();
   const bark=mat(0xffffff);
+  const translucent=thinLeafMaterial(time),twigs=new T.MeshLambertMaterial({color:'#655040'});
+  branches.forEach((entries,i)=>{
+    const bough=leafBranch(170+i*27,i>=3);
+    forestBatches(parent,bough.leaves,translucent,entries,true);
+    forestBatches(parent,bough.wood,twigs,entries.map(e=>[...e.slice(0,7),null,...e.slice(8)]));
+  });
   forestBatches(parent,palmLeaves(),new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),palms);
   forestBatches(parent,rough,mottled('leaf'),crowns,true);
   const [spray,foliage]=leafSpray();forestBatches(parent,spray,foliage,leaves);
@@ -475,7 +497,7 @@ function weather(parent,time){
   return s=>{aurora.visible=s>107&&s<209;aurora.material.uniforms.intensity.value=smooth(107,150,s)*(1-smooth(185,209,s));};
 }
 export function transect(parent){
-  const time={value:0};ground(parent);redRocks(parent);grove(parent);bankside(parent);shoreDetail(parent);stream(parent,time);const lights=weather(parent,time);
+  const time={value:0};ground(parent);redRocks(parent);grove(parent,time);bankside(parent);shoreDetail(parent);stream(parent,time);const lights=weather(parent,time);
   const plume=eruption(parent,time),life=riverLife(parent,time),ash=airborneAsh(parent,time);
   return (t,h)=>{time.value=t;lights(station(t));plume(t,h);life(t,h);ash.visible=t>15&&t<24.6;};
 }

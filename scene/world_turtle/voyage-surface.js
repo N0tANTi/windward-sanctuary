@@ -27,7 +27,7 @@ export function surfaceHeight(x,s){
     if(Math.abs(along)>spring.width*2.4)continue;
     const bank=(x-riverAxis(s))*spring.side-riverWidth(s);
     const seam=.67*Math.sin(along*.86)+.36*Math.cos(along*1.7);
-    const shelf=(.77*smooth(-1.3,2.2,bank+seam)+.23*smooth(-3.4,-1.6,bank+seam*.8))*(1-smooth(8.6,20,bank));
+    const shelf=(.77*smooth(-.10,1.64,bank+seam)+.23*smooth(-3.4,-1.6,bank+seam*.8))*(1-smooth(8.6,20,bank));
     const gully=1-.18*Math.exp(-(((along-1.1)/(spring.width*.66))**2));
     y+=spring.height*shelf*(1-smooth(spring.width*.76,spring.width*2.4,Math.abs(along)))*gully;
   }

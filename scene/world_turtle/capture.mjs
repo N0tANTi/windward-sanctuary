@@ -34,9 +34,13 @@ try{
     return Buffer.from(encoded,'base64');
   }
   if(preview){
+    let eyeFrame;
     for(const t of [0,1.45,2.8,3.65,4.35,5.2,5.80,6.57,7.65,8.7,9.98]){
-      await writeFile(path.join(output,'still-'+t.toFixed(2)+'.jpg'),await picture(t));
+      const frame=await picture(t);
+      if(t===5.8)eyeFrame=frame;
+      await writeFile(path.join(output,'still-'+t.toFixed(2)+'.jpg'),frame);
     }
+    if(!eyeFrame.equals(await picture(5.8)))throw Error('Eye exposure changed after seeking back from the wide shot.');
     const playback=await context.newPage();
     await playback.goto(pathToFileURL(pagePath).href);
     await playback.locator('#play').click({force:true});

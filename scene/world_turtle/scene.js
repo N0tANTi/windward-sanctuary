@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {continent} from './land.js';
+import {continent,riverX,waterY} from './land.js';
+import {optics} from './optics.js';
 import {turtle} from './turtle.js';
 import {water,cosmos,caldera} from './atmosphere.js';
 import {flock,mist,frameCamera} from './flight.js';
@@ -7,20 +8,41 @@ import {flock,mist,frameCamera} from './flight.js';
 const canvas=document.querySelector('canvas');
 const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false});
 renderer.outputColorSpace=T.SRGBColorSpace;
-renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
+renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
 renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,16/9,.07,1200);
 scene.fog=new T.FogExp2(0x849e94,.023);
 const world=new T.Group();scene.add(world);
-scene.add(new T.HemisphereLight(0xd9e9fa,0x90745a,1.62));
-const key=new T.DirectionalLight(0xffe2aa,2.44);key.position.set(42,59,-47);
-key.castShadow=true;key.shadow.mapSize.set(2048,2048);
-Object.assign(key.shadow.camera,{left:-54,right:54,top:58,bottom:-58,near:1,far:184});
-key.shadow.bias=-.00045;key.shadow.normalBias=.16;scene.add(key);
-const fill=new T.DirectionalLight(0x9bd3e4,1.03);fill.position.set(-40,25,18);scene.add(fill);
-const swim=turtle(world);continent(world);caldera(world);
-const current=water(world),fly=flock(world),cloud=mist(world),sky=cosmos(scene);
+// A dim sky and two broad light sources give worn keratin a directional reflection.
+const lighting=new Float32Array(192*96*4);
+const warm=new T.Vector3(-.52,.57,-.63).normalize(),cool=new T.Vector3(.75,.43,.51).normalize(),dir=new T.Vector3();
+for(let y=0;y<96;y++)for(let x=0;x<192;x++){
+  const lat=(y/95-.5)*Math.PI,lon=(x/192-.5)*2*Math.PI;
+  dir.set(Math.cos(lon)*Math.cos(lat),Math.sin(lat),Math.sin(lon)*Math.cos(lat));
+  const sunlight=7*Math.pow(Math.max(0,dir.dot(warm)),32),bounce=2.2*Math.pow(Math.max(0,dir.dot(cool)),14);
+  const sky=.07+.14*Math.max(0,dir.y),i=(y*192+x)*4;
+  lighting.set([sky*.80+sunlight+bounce*.53,sky*.88+sunlight*.70+bounce*.75,sky+sunlight*.44+bounce,1],i);
+}
+const hdri=new T.DataTexture(lighting,192,96,T.RGBAFormat,T.FloatType);hdri.mapping=T.EquirectangularReflectionMapping;hdri.needsUpdate=true;
+const envFilter=new T.PMREMGenerator(renderer),reflection=envFilter.fromEquirectangular(hdri);
+scene.environment=reflection.texture;scene.environmentIntensity=.42;envFilter.dispose();hdri.dispose();
+scene.add(new T.HemisphereLight(0xc0d6f6,0x63534c,1.04));
+const key=new T.DirectionalLight(0xffdfac,3.1);key.position.set(-36,47,-45);
+key.castShadow=true;key.shadow.mapSize.set(3072,3072);
+Object.assign(key.shadow.camera,{left:-57,right:57,top:66,bottom:-64,near:1,far:180});
+key.shadow.bias=-.00028;key.shadow.normalBias=.080;scene.add(key);
+const fill=new T.DirectionalLight(0xa5c7fa,1.08);fill.position.set(38,19,17);scene.add(fill);
+const swim=turtle(world);continent(world);const eruption=caldera(world);
+const sky=cosmos(scene);
+const probes=[7,-29].map(z=>{
+  const map=new T.WebGLCubeRenderTarget(192,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
+  const probe=new T.CubeCamera(.12,1100,map);
+  probe.position.set(riverX(z),waterY(z)+.42,z);
+  sky(0,camera);probe.update(renderer,scene);return map.texture;
+});
+const current=water(world,...probes),fly=flock(world),cloud=mist(world);
+const expose=optics(renderer,scene,camera);
 const duration=10,manual=new URLSearchParams(location.search).has('capture');
 let width=0,height=0;
 function render(t) {
@@ -28,9 +50,9 @@ function render(t) {
   if(width!==w||height!==h){
     width=w;height=h;renderer.setSize(w,h,false);camera.aspect=w/h;
   }
-  scene.fog.density=.0007+.020*(1-T.MathUtils.smoothstep(t,2.8,4.0));
-  frameCamera(camera,t);swim(t);current(t);fly(t);cloud(t);sky(t,camera);
-  renderer.render(scene,camera);
+  scene.fog.color.set(0x758995);scene.fog.density=.00085+.014*(1-T.MathUtils.smoothstep(t,2.8,4.0));
+  frameCamera(camera,t);swim(t);current(t);fly(t);cloud(t);eruption(t,h);sky(t,camera);
+  expose(w,h,t,frameCamera);
 }
 const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
 window.worldTurtle={duration,render,gpu:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'WebGL2'};

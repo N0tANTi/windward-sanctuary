@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {TAU,random,smooth,vec,mesh,mat,ellipsoid,geometry,canvasTexture,clamp} from './core.js';
+import {TAU,random,smooth,fb,vec,mesh,mat,ellipsoid,geometry,canvasTexture,clamp} from './core.js';
 import {riverX,waterY,height,craterCenter} from './land.js';
 
 function plume(parent,root,end,width,color) {
@@ -43,15 +43,15 @@ function macaw() {
 }
 export function flock(parent) {
   const rng=random(338),birds=[];
-  for(let i=0;i<6;i++){
+  for(let i=0;i<20;i++){
     const [bird,wings]=macaw();parent.add(bird);
-    const s=i===0?1.22:.72+rng()*.30;bird.scale.setScalar(s);
-    birds.push({bird,wings,lane:i===0?-.58:(i%2?1:-1)*(.74+rng()*1.55),lead:i===0?0:2+i*1.46,phase:rng()*TAU,lift:i===0?0:.15+rng()*1.4});
+    const s=i===0?1.02:.65+rng()*.37;bird.scale.setScalar(s);
+    birds.push({bird,wings,lane:i===0?-1.25:(i%2?1:-1)*(.70+rng()*3.25),lead:i===0?1.8:rng()*20-2.9,phase:rng()*TAU,lift:i===0?1.4:rng()*2.75});
   }
   return t=>{
     for(const {bird,wings,lane,lead,phase,lift} of birds){
-      const z=13.35-t*16.8-lead,peel=smooth(-37,-55,z),x=riverX(Math.max(z,-45))+lane+Math.sin(t*2.3+phase)*.19+peel*(lane*2.4+4);
-      const y=waterY(Math.max(z,-45))+1.29+lift+Math.sin(t*2.8+phase)*.18+peel*(4.5+lift);
+      const z=16.45-t*17.2-lead,peel=smooth(-37,-55,z),x=riverX(Math.max(z,-45))+lane+Math.sin(t*2.3+phase)*.46+peel*(lane*2.4+4);
+      const y=waterY(Math.max(z,-45))+2.14+lift+Math.sin(t*2.8+phase)*.24+peel*(4.5+lift);
       bird.position.set(x,y,z);bird.visible=z>-100;
       bird.rotation.y=-Math.atan2((riverX(Math.max(z-.35,-45))-riverX(Math.max(z+.35,-45)))/.70,1);
       bird.rotation.z=.18*Math.sin(t*2.9+phase)+peel*.24;
@@ -59,34 +59,52 @@ export function flock(parent) {
     }
   };
 }
-export function mist(parent) {
-  const rng=random(631),c=document.createElement('canvas');c.width=c.height=128;
-  const ctx=c.getContext('2d');
-  for(let i=0;i<68;i++){
-    const a=rng()*TAU,r=Math.pow(rng(),.8)*40,x=64+Math.cos(a)*r,y=64+Math.sin(a)*r,w=10+rng()*19;
-    const g=ctx.createRadialGradient(x,y,0,x,y,w);g.addColorStop(0,'rgba(230,236,226,.27)');g.addColorStop(.42,'rgba(223,230,224,.16)');g.addColorStop(1,'rgba(213,223,225,0)');
-    ctx.fillStyle=g;ctx.fillRect(x-w,y-w,2*w,2*w);
+function vapor(seed) {
+  const rng=random(seed),c=document.createElement('canvas');c.width=c.height=160;
+  const ctx=c.getContext('2d'),pixels=ctx.createImageData(160,160),lobes=[];
+  for(let j=0;j<20;j++){
+    const a=rng()*TAU,r=Math.sqrt(rng())*.52;
+    lobes.push([Math.cos(a)*r,Math.sin(a)*r*.73,.14+rng()*.29,.80+rng()*.45]);
   }
-  const map=canvasTexture(c),mists=[];
+  for(let y=0;y<160;y++)for(let x=0;x<160;x++){
+    const u=x/80-1,v=y/80-1,q=fb(u*7+seed,v*7),f=fb(u*20+q*4,v*20-q*3);
+    let depth=0,light=0;
+    for(const [a,b,r,k] of lobes){
+      const dx=(u-a)/r,dy=(v-b)*k/r,inside=1-dx*dx-dy*dy+(q-.5)*.86+(f-.5)*.39;
+      if(inside<=0)continue;
+      const z=Math.sqrt(inside)*r;
+      if(z>depth){depth=z;light=clamp(.54-.31*dx-.41*dy+.27*Math.sqrt(inside));}
+    }
+    const i=(y*160+x)*4,l=light*(.78+f*.24);
+    pixels.data[i]=112+l*133;pixels.data[i+1]=126+l*116;pixels.data[i+2]=149+l*87;
+    pixels.data[i+3]=255*(1-Math.exp(-depth*3.65))*(.65+.35*f);
+  }
+  ctx.putImageData(pixels,0,0);return canvasTexture(c);
+}
+export function mist(parent) {
+  const rng=random(631),maps=[vapor(17),vapor(31),vapor(59)],mists=[];
   function add(x,y,z,size,alpha,color,mode){
-    const m=new T.SpriteMaterial({map,color,opacity:alpha,transparent:true,depthWrite:false,rotation:rng()*.4-.2});
-    const obj=new T.Sprite(m);parent.add(obj);obj.scale.set(size,size*(mode===2?1:.48),1);
+    const m=new T.SpriteMaterial({map:maps[mists.length%3],color,opacity:alpha,transparent:true,depthWrite:false,rotation:rng()*.5-.25});
+    const obj=new T.Sprite(m);parent.add(obj);obj.scale.set(size,size*(mode===2?1:mode===0?.53:.76),1);
     mists.push({obj,x,y,z,phase:rng(),mode,size,alpha});
   }
   for(let i=0;i<32;i++){
     const z=rng()*75-40,x=riverX(z)+(rng()>.5?1:-1)*(4.6+rng()*5.5);
-    add(x,waterY(z)+1+rng()*1.8,z,3.5+rng()*5,.10+rng()*.10,0xcadbd0,0);
+    add(x,waterY(z)+2.2+rng()*2.8,z,6+rng()*7,.065+rng()*.07,0xc1d4df,0);
   }
-  for(let i=0;i<40;i++){
-    const x=(rng()-.5)*27-4,z=(rng()-.5)*49;
-    add(x,height(x,z)+2+rng()*2,z,4+rng()*7,.22+rng()*.24,0xe6e6df,0);
+  for(let i=0;i<82;i++){
+    const cluster=i%6,a=rng()*TAU,r=Math.sqrt(rng())*6.2;
+    const x=[-12,-16,18,25,-8,5][cluster]+r*Math.cos(a),z=[-9,21,23,-8,-27,29][cluster]+r*Math.sin(a);
+    const top=Math.max(height(x,z),height(x+1.4,z),height(x-1.4,z+.8));
+    add(x,top+2.0+rng()*1.8,z,4.0+rng()*6.3,.43+rng()*.32,0xf4f0e7,0);
   }
   for(let i=0;i<20;i++)add(riverX(-45)+(rng()-.5)*7,-rng()*12,-47-rng()*2,2+rng()*3,.16+rng()*.18,0xcae4df,1);
-  for(let i=0;i<34;i++)add(craterCenter[0],height(...craterCenter)+2.1,craterCenter[1],1.6+rng()*1.8,.49,0xab9790,2);
+  for(let i=0;i<45;i++)add(craterCenter[0],height(...craterCenter)+2.1,craterCenter[1],1.8+rng()*2.1,.61,0xab9790,2);
   return t=>{for(const {obj,x,y,z,phase,mode,size,alpha} of mists){
     if(mode===2){
-      const u=(t*.17+phase)%1;obj.position.set(x+u*u*3,y+u*6.5,z+u*1.5);
-      obj.scale.setScalar(size*(.65+u));obj.material.opacity=alpha*Math.sin(u*Math.PI);
+      const u=(t*.20+phase)%1;obj.position.set(x+u*u*3.8+Math.cos(phase*50)*u*.49,y+u*7.8,z+u*1.5);
+      obj.scale.setScalar(size*(.65+1.45*u));obj.material.opacity=alpha*Math.sin(u*Math.PI);
+      obj.material.color.setRGB(1.75,.43,.10).lerp(new T.Color(.39,.32,.36),smooth(.04,.55,u));
     }else obj.position.set(x+Math.sin(t*.27+phase*TAU)*.45,y+Math.sin(t*(mode?.8:.23)+phase*TAU)*.21,z);
   }};
 }
@@ -102,22 +120,23 @@ function route(keys,t,col) {
   });
 }
 const keys=[];
-for(const [t,z] of [[0,18.7],[.66,7.65],[1.32,-3.5],[2,-14.9],[2.65,-25.8],[3.16,-34.2]]) {
-  keys.push([t,[riverX(z)+.12,waterY(z)+2.02,z],[riverX(z-7),waterY(z-7)+1.06,z-7],[69,.023*Math.sin(z*.12)]]);
+for(const [t,z,lift,bank] of [[0,24,8.0,-.065],[.66,12.4,6.3,.085],[1.32,.8,5.5,.055],[2,-11.4,5.1,-.072],[2.65,-23.1,5.6,-.052],[3.16,-32.6,5.0,.035]]) {
+  keys.push([t,[riverX(z)+.8*Math.cos(z*.15),waterY(z)+lift,z],[riverX(z-10),waterY(z-10)+2.9,z-10],[73,bank]]);
 }
 keys.push(
-  [3.56,[13.9,waterY(-40)+2.8,-40.5],[11.5,2,-48.5],[70,-.06]],
+  [3.56,[13.9,waterY(-40)+3.7,-40.5],[11.5,2,-48.5],[70,-.06]],
   [4.02,[17.4,4.4,-47.1],[6.8,2.3,-51.6],[71,-.10]],
   [4.44,[18.1,3.8,-52.1],[7.5,2.4,-51.1],[68,-.06]],
-  [4.85,[14.1,6.8,-55.2],[3.5,8.4,-58.8],[62,.05]],
-  [5.32,[9.2,12.1,-60],[3.3,14.8,-63.9],[56,.065]],
-  [5.78,[7.12,15.6,-64.2],[3.65,15.27,-64.05],[54,.015]],
-  [6.15,[8.9,16.4,-68.2],[3.0,14.9,-63.8],[54,-.01]],
-  [6.74,[16.9,19.8,-74.3],[1.7,13.1,-59.8],[54,-.025]],
-  [7.44,[37.5,34.4,-81],[.6,9,-40.5],[54,-.03]],
-  [8.36,[69.5,52.2,-74],[.0,5.2,-17.5],[54,-.015]],
-  [9.25,[88,60.4,-60],[.0,4.3,-8.3],[52,0]],
-  [10,[96,63,-49],[0,4.0,-7],[51,0]]
+  [4.85,[14.1,10.6,-55.2],[3.5,17,-58.8],[62,.05]],
+  [5.32,[9.8,20.1,-60],[3.3,22.9,-63.9],[54,.05]],
+  [5.78,[8.7,23.95,-64.2],[3.65,23.58,-64.05],[43,.017]],
+  [6.15,[9.6,24.3,-68.2],[3.0,23.0,-63.8],[48,-.01]],
+  [6.74,[15.9,25.8,-73.3],[1.7,20.0,-59.8],[53,-.025]],
+  [7.44,[32,34.4,-74],[.6,12,-40.5],[55,-.03]],
+  [8.36,[72,51,-46],[.0,7.7,-19.5],[54,-.015]],
+  [9.25,[87,58.5,-2],[.0,7.0,-10],[53,.012]],
+  [9.76,[88,60,14],[.0,7.1,-8],[52,.006]],
+  [10,[88,61,19],[0,7.2,-8],[52,0]]
 );
 export function frameCamera(camera,t) {
   camera.position.fromArray(route(keys,t,1));camera.up.set(0,1,0);

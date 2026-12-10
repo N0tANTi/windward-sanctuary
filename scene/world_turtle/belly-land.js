@@ -1,11 +1,14 @@
 import * as T from 'three';
 import {TAU, clamp, smooth, fb, noise, random, geometry, mesh, mat, canvasTexture} from './core.js';
 import {bellyHeight} from './nursery.js';
+import {SCALE,ORIGIN,vent,trackX} from './voyage-camera.js';
 
 // Map in belly coordinates. The shoreline, relief, tributaries and colour atlas
 // sample the same fields; the narrow rivers therefore follow cuts in the mesh.
-const range=(x,z)=>z-(2+x*.38+2.6*Math.sin(x*.28)+1.2*Math.sin(x*.65));
-const river=z=>7.6+2.15*Math.sin(z*.145)+1.05*Math.cos(z*.285)+.62*Math.sin(z*.52);
+const range=(x,z)=>z-((__VOYAGE__?-4:2)+x*.38+2.6*Math.sin(x*.28)+1.2*Math.sin(x*.65));
+const river=z=>__VOYAGE__?ORIGIN.x+SCALE*trackX((ORIGIN.z-z)/SCALE):
+  7.6+2.15*Math.sin(z*.145)+1.05*Math.cos(z*.285)+.62*Math.sin(z*.52);
+const coneX=__VOYAGE__?ORIGIN.x+SCALE*vent.x:19,coneZ=__VOYAGE__?ORIGIN.z-SCALE*vent.s:-10;
 function geography(x,z){
   const broad=fb(x*.127+15,z*.13),grain=fb(x*.71,z*.73),basin=fb(x*.21-92,z*.19);
   const rim=Math.hypot(x/33.5,(z+.4)/34.7)+.065*Math.sin(x*.24+z*.16)+.034*Math.cos(x*.52-z*.31)
@@ -16,7 +19,7 @@ function geography(x,z){
   const sideRidge=Math.abs(range(x,z)-4.0-2.5*Math.sin(x*.35));
   const fault=(4.2*Math.exp(-crest*crest/21)+1.4*Math.exp(-sideRidge*sideRidge/8))
     *(1+.62*spur)*(.39+.94*basin)*(.87+.13*Math.sin(x*.71));
-  const cone=Math.hypot(x-19,(z+10)*1.03),volcano=4.5*Math.exp(-cone*cone/15)-1.16*Math.exp(-cone*cone/1.4);
+  const cone=Math.hypot(x-coneX,(z-coneZ)*1.03),volcano=4.5*Math.exp(-cone*cone/15)-1.16*Math.exp(-cone*cone/1.4);
   const d=river(z)-x;
   const west=Math.abs(z-(-16+.41*d+1.1*Math.sin(d*.40)+.47*Math.sin(d*1.08)));
   const east=Math.abs(z-(11+.63*d+1.4*Math.sin(d*.53)+.43*Math.sin(d*1.37)));
@@ -45,7 +48,7 @@ function atlasTexture(){
     const snow=smooth(3.35,4.8,ridge+(grain-.52)*6+(woods-.50)*2.2)*smooth(.04,.19,shore);
     col=mix(col,[218,229,226],snow);
     col=mix(col,mix([59,53,54],[117,97,85],grain),smooth(7.2,3.7,cone)*.94);
-    const fissure=Math.abs(Math.sin(Math.atan2(z+10,x-19)*4+grain*.9));
+    const fissure=Math.abs(Math.sin(Math.atan2(z-coneZ,x-coneX)*4+grain*.9));
     col=mix(col,[240,118,39],(1-smooth(.055,.14,fissure))*smooth(4.8,2.1,cone));
     const banks=smooth(2.1,.9,channel);
     col=mix(col,[116,146,114],banks*.78);

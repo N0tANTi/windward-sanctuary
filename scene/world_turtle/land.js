@@ -128,7 +128,7 @@ export function leafSpray() {
   };
   return [g,m];
 }
-function palmLeaves() {
+export function palmLeaves() {
   const p=[],colors=[],rng=random(808);
   const tri=(a,b,c,col)=>{p.push(...a,...b,...c);for(let j=0;j<3;j++)new T.Color(col).toArray(colors,colors.length);};
   for(let leaf=0;leaf<13;leaf++){

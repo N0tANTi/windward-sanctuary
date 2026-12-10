@@ -54,7 +54,7 @@ def compose(destination, duration):
                             (27.8,[43,55,62],5.7),(31.5,[38,50,57,66],4.45)]:
         for i, n in enumerate(chord):
             note(at+i*.085, n, span-i*.10, 'bow', .079 if i==0 else .046, (i-1)*.24)
-    # Independent envelopes carry water, wind and the crater through the visual cuts.
+    # Let water and gale overlap on the ascent and bring back surf below the far rim.
     def window(start, end, fade):
         return np.clip((clock-start)/fade,0,1)*np.clip((end-clock)/fade,0,1)
     for side in [-.72,.70]:
@@ -63,18 +63,19 @@ def compose(destination, duration):
             return np.convolve(white,np.ones(k)/k,'same')
         breeze=band(28)
         wind=band(108)
-        wash=(.16*window(-.1,5.9,.8)+.24*window(9.6,15.8,1.3)+.28*window(23.9,27.7,.9))
-        ice=.30*window(14.7,21.1,1.2)*(.83+.17*np.sin(clock*2.2+side))
+        wash=(.16*window(-.1,9.1,1.4)+.22*window(6.8,17.6,2.4)+.28*window(21.4,28.1,2.1))
+        ice=.30*window(12.9,21.7,2.4)*(.83+.17*np.sin(clock*2.2+side))
         place(0,(breeze+wind*.76)*wash+(wind*1.24+breeze*.32)*ice+wind*.12*window(4.5,11,1.1),side,1)
     for at in [.32,.83,1.04,2.19,3.33,4.51,25.27,26.08]:
         t=np.arange(int(.24*sr))/sr
         phase=2*np.pi*(rng.uniform(1450,2080)*t+880*t*t)+2.3*np.sin(t*48)
         place(at,np.sin(phase)*np.sin(np.pi*t/.24)**2*np.exp(-6*t),rng.uniform(-.75,.75),.049)
-    for at in np.arange(20.1,24.28,.36):
+    for at in np.arange(16.6,22.9,.36):
         t=np.arange(int(.76*sr))/sr
         env=(1-np.exp(-t*42))*np.exp(-t*5.3)
         rumble=np.sin(2*np.pi*(49*t+2.1*(1-np.exp(-9*t))))+.37*np.sin(2*np.pi*78*t)
-        place(at+rng.uniform(0,.12),rumble*env,rng.uniform(-.36,.36),rng.uniform(.045,.095))
+        distance=np.clip((at-16.6)/2.8,0,1)*np.clip((22.9-at)/2.1,0,1)
+        place(at+rng.uniform(0,.12),rumble*env,rng.uniform(-.36,.36),rng.uniform(.045,.095)*distance)
     mix *= (np.minimum(1,clock/.25)*np.clip((duration-clock)/1.55,0,1))[:,None]
     mix /= max(.001,np.max(abs(mix)))
     with wave.open(str(destination/'score.wav'),'wb') as out:

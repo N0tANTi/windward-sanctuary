@@ -30,8 +30,10 @@ export function cosmos(scene) {
       vec3 d=normalize(dir);float air=exp(-pow((d.y-.045)/.25,2.))*valleyAir*.85;
       vec3 starDust=texture2D(skyMap,v).rgb;starDust=mix(starDust,vec3(dot(starDust,vec3(.25,.55,.20))),${__NURSERY__?'.46':'.22'})*${__NURSERY__?'.46':'.85'};
       vec3 sky=mix(starDust,vec3(.13,.17,.20),air);
-      vec3 local=mix(horizonTint,vec3(.075,.14,.23),smoothstep(.0,.82,d.y));
-      gl_FragColor=vec4(mix(sky,local,groundAir),1.);}`,
+      vec3 local=mix(horizonTint,vec3(.040,.075,.138),smoothstep(-.025,.52,d.y));
+      vec3 airColor=mix(sky,local,groundAir);
+      ${__VOYAGE__?'airColor=mix(airColor,horizonTint,smoothstep(0.,.58,groundAir)*(1.-smoothstep(.09,.44,d.y)));':''}
+      gl_FragColor=vec4(airColor,1.);}`,
     side:T.BackSide,fog:false,depthWrite:false}));
   dome.renderOrder=-5;
   const time={value:0},pixels={value:1},sp=[],sizes=[],lum=[];
@@ -44,9 +46,10 @@ export function cosmos(scene) {
     lum.push(color.r,color.g,color.b);
   }
   const sg=new T.BufferGeometry();sg.setAttribute('position',new T.Float32BufferAttribute(sp,3));sg.setAttribute('sz',new T.Float32BufferAttribute(sizes,1));sg.setAttribute('color',new T.Float32BufferAttribute(lum,3));
-  const stars=new T.Points(sg,new T.ShaderMaterial({uniforms:{pixels},vertexColors:true,transparent:true,depthWrite:false,
+  const starAlpha={value:1};
+  const stars=new T.Points(sg,new T.ShaderMaterial({uniforms:{pixels,starAlpha},vertexColors:true,transparent:true,depthWrite:false,
     vertexShader:'attribute float sz;uniform float pixels;varying vec3 col;void main(){col=color;gl_PointSize=max(1.,sz*pixels);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'varying vec3 col;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(col,exp(-2.1*d*d)*smoothstep(1.,.55,d));}'}));
+    fragmentShader:'varying vec3 col;uniform float starAlpha;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(col,starAlpha*exp(-2.1*d*d)*smoothstep(1.,.55,d));}'}));
   stars.frustumCulled=false;scene.add(stars);stars.renderOrder=-4;
   const lens=mesh(scene,new T.PlaneGeometry(1,1),new T.ShaderMaterial({
     uniforms:{time},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -75,7 +78,7 @@ export function cosmos(scene) {
   }));
   lens.visible=!__VOYAGE__;lens.scale.setScalar(__NURSERY__?95:78);
   if(__NURSERY__)lens.position.set(-208,-151,75);else lens.position.set(-140,21,-80);lens.renderOrder=-1;
-  return (t,cam,air=1-smooth(2.4,4.1,t),local=false)=>{groundAir.value=local?1:0;horizonTint.value.copy(scene.fog.color);stars.visible=!local;dome.position.copy(cam.position);stars.position.copy(cam.position);pixels.value=document.querySelector('canvas').height/700;lens.quaternion.copy(cam.quaternion);time.value=t;valleyAir.value=air;};
+  return (t,cam,air=1-smooth(2.4,4.1,t),local=false)=>{groundAir.value=Number(local);starAlpha.value=1-groundAir.value;horizonTint.value.copy(scene.fog.color);stars.visible=starAlpha.value>0;dome.position.copy(cam.position);stars.position.copy(cam.position);pixels.value=document.querySelector('canvas').height/700;lens.quaternion.copy(cam.quaternion);time.value=t;valleyAir.value=air;};
 }
 const vertex=`varying vec2 v;varying vec3 w;void main(){v=uv;vec4 world=modelMatrix*vec4(position,1.);w=world.xyz;gl_Position=projectionMatrix*viewMatrix*world;}`;
 const hash=`float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}

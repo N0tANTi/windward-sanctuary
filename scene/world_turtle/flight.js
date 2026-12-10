@@ -16,7 +16,7 @@ function plume(parent,root,end,width,color) {
   }
   return mesh(parent,geometry(p,indices),mat(color,{side:T.DoubleSide}));
 }
-function macaw() {
+export function macaw() {
   const bird=new T.Group(),wings=[];
   const crimson=mat(0xcb3b24),dark=mat(0x362d2a),bone=mat(0xf0dfaf),gold=mat(0xeaab39);
   const body=ellipsoid(bird,crimson,0,.02,0,.13,.13,.37);body.rotation.x=.08;
@@ -59,7 +59,7 @@ export function flock(parent) {
     }
   };
 }
-function vapor(seed) {
+export function vapor(seed) {
   const rng=random(seed),c=document.createElement('canvas');c.width=c.height=160;
   const ctx=c.getContext('2d'),pixels=ctx.createImageData(160,160),lobes=[];
   for(let j=0;j<20;j++){

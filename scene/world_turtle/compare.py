@@ -15,17 +15,24 @@ def grab(movie, seconds):
     return Image.open(io.BytesIO(subprocess.check_output(command))).convert('RGB')
 
 
-def compare(reference, first, current, destination, font_path):
+def compare(reference, first, current, destination, font_path, voyage=False):
     destination.mkdir(parents=True, exist_ok=True)
     title = ImageFont.truetype(font_path, 26)
     caption = ImageFont.truetype(font_path, 20)
-    sheet = Image.new('RGB', (1920, 45 + 3 * 396), '#111920')
-    draw = ImageDraw.Draw(sheet)
-    for column, heading in enumerate(['参考片', '第一版', '精修版']):
-        draw.text((column * 640 + 14, 4), heading, font=title, fill='#f5f4eb')
-    for row, (name, ref_time, sample_time) in enumerate([
+    rows = [
         ('飞越河谷', 3.10, 1.25), ('龟眼近景', 29.90, 5.80), ('龟背全景', 34.10, 9.80)
-    ]):
+    ]
+    titles = ['第一版', '精修版']
+    if voyage:
+        titles = ['上一版', '连续航线版']
+        rows = [('河谷进砂岩', 7.30, 5.27), ('林线进雪口', 15.50, 15.60),
+                ('雪口望向火山', 17.50, 16.75), ('掠过火山', 20.50, 20.20),
+                ('火山到河口', 24.50, 24.27), ('全景揭示', 34.10, 35.50)]
+    sheet = Image.new('RGB', (1920, 45 + len(rows) * 396), '#111920')
+    draw = ImageDraw.Draw(sheet)
+    for column, heading in enumerate(['参考片', *titles]):
+        draw.text((column * 640 + 14, 4), heading, font=title, fill='#f5f4eb')
+    for row, (name, ref_time, sample_time) in enumerate(rows):
         y = 45 + row * 396
         for col, (movie, time) in enumerate([(reference, ref_time), (first, sample_time), (current, sample_time)]):
             sheet.paste(grab(movie, time), (col * 640, y))
@@ -34,7 +41,7 @@ def compare(reference, first, current, destination, font_path):
     with tempfile.TemporaryDirectory() as temporary:
         strip = Image.new('RGB', (1920, 48), '#111920')
         labels = ImageDraw.Draw(strip)
-        for i, text in enumerate(['第一版', '精修版']):
+        for i, text in enumerate(titles):
             labels.text((i * 960 + 15, 3), text, font=title, fill='#f5f4eb')
         strip_path = Path(temporary) / 'labels.png'
         strip.save(strip_path)
@@ -45,8 +52,8 @@ def compare(reference, first, current, destination, font_path):
                         '-loop', '1', '-framerate', '60', '-i', str(strip_path),
                         '-filter_complex', filters, '-map', '[out]', '-map', '1:a:0',
                         '-c:v', 'libx264', '-crf', '18', '-preset', 'fast', '-pix_fmt', 'yuv420p',
-                        '-c:a', 'copy', '-movflags', '+faststart', '-t', '10',
-                        str(destination / 'first-vs-refined.mp4')], check=True)
+                        '-c:a', 'copy', '-movflags', '+faststart', '-t', '36' if voyage else '10',
+                        str(destination / ('voyage-comparison.mp4' if voyage else 'first-vs-refined.mp4'))], check=True)
 
 
 if __name__ == '__main__':
@@ -56,5 +63,6 @@ if __name__ == '__main__':
     parser.add_argument('current', type=Path)
     parser.add_argument('destination', type=Path)
     parser.add_argument('--font', default='msyh.ttc')
+    parser.add_argument('--voyage', action='store_true')
     args = parser.parse_args()
-    compare(args.reference, args.first, args.current, args.destination, args.font)
+    compare(args.reference, args.first, args.current, args.destination, args.font, args.voyage)

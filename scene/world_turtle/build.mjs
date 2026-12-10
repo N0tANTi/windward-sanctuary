@@ -12,7 +12,7 @@ export const voyage=process.argv.includes('--voyage');
 if(voyage&&!nurseryCut)throw Error('Choose one film cut.');
 export const duration=voyage?DURATION:10;
 export const stem=voyage?'belly-voyage':nurseryCut?'belly-world':'world-turtle';
-export const output=path.resolve(source,'../../output/world_turtle',voyage?'nursery/voyage':nurseryCut?'nursery':'');
+export const output=path.resolve(source,'../../output/world_turtle',voyage?'nursery/voyage/passage':nurseryCut?'nursery':'');
 // Share the project's pinned Three.js, Playwright and esbuild toolchain.
 export const require3d=createRequire(path.resolve(source,'../moonmere_three/package.json'));
 export const pagePath=path.join(output,stem+'.html');

@@ -2,7 +2,7 @@
 
 - 《放学以后》使用 `scene/after_school/` 从用户提供的客厅动画重建可换人物的二维分层工程。按 `docs/runbooks/after-school.md` 生成和检查 Blender 剪辑时间线。原片像素、声音、透明人物、底板、工程与导出仅存本机。
 
-- 《风刻峡》使用 `scene/vane_pass/` 的 Three.js 和 GLSL，按 `docs/runbooks/vane-pass.md` 重建。40 秒《雨过矿湾》天气版试玩和成片在本机 `output/vane_pass/rainbreak/`。高速穿越版和参考片运镜对照在 `traverse/`，更早的改版在 `ironreach/`、`wingrun/` 和 `overdrive/`。
+- 《风刻峡》使用 `scene/vane_pass/` 的 Three.js 和 GLSL，按 `docs/runbooks/vane-pass.md` 重建。40 秒《云隙》雷光版试玩和成片在本机 `output/vane_pass/cloudrift/`。此前天气版《雨过矿湾》在 `rainbreak/`，高速穿越版和参考片运镜对照在 `traverse/`，更早的改版在 `ironreach/`、`wingrun/` 和 `overdrive/`。
 
 - 《负星海》36 秒连续航线版使用 `--voyage` 并输出到 `output/world_turtle/nursery/voyage/passage/`，上一版成片在上一级目录。10 秒奶娃样片默认输出到 `output/world_turtle/nursery/`，世界龟版使用 `--turtle`。各版使用 `scene/world_turtle/` 的 Three.js 和程序化材质。按 `docs/runbooks/world-turtle.md` 生成离线播放器、原创配乐和成片，媒体只存本机 `output/world_turtle/`。
 

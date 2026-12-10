@@ -42,7 +42,8 @@ try{
   console.log('Wingtip vertical travel',phases.at(-1).y-phases[0].y);assert(phases.at(-1).y-phases[0].y>3);
   for(const [label,t] of [['wing-up',phases.at(-1).t],['wing-down',phases[0].t],['pulse',(shots[1].t+shots[1].arrival)/2],
     ['hit',breaks[0].arrival+.19],['flyby',7.2],['arch',5.05],['crest',10.3],['wheel',22.7],
-    ['conveyor',26.3],['sweep',30.1],['finish',39.7],['daylight',.8],['front',13.7],['shower',19.85],['sunbreak',35.8]]){
+    ['conveyor',26.3],['sweep',30.1],['finish',39.7],['daylight',.8],['front',13.7],['shower',19.85],['sunbreak',35.8],
+    ['before-bolt',20.74],['lightning',20.96],['before-rift',29.67],['sun-wing',30.0],['sun-lake',30.28]]){
     await writeFile(dest(label+'.jpg'),await frame(t));
   }
   const opening=await frame(1.1),reveal=await frame(38.6);
@@ -79,7 +80,7 @@ try{
       await new Promise((resolve,reject)=>encoder.stdin.write(jpeg,e=>e?reject(e):resolve()));
       if((i+1)%300===0)console.log((i+1)+'/'+frames);
     }
-    encoder.stdin.end();const [code]=await finished;assert.equal(code,0);await rename(partial,dest('rainbreak.mp4'));
+    encoder.stdin.end();const [code]=await finished;assert.equal(code,0);await rename(partial,dest('cloudrift.mp4'));
   }
   if(!process.argv.includes('--stills')){
     await page.goto(url);await page.waitForFunction(()=>window.vane?.state.t>.1);

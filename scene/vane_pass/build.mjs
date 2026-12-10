@@ -4,7 +4,7 @@ import path from 'node:path';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 
 export const dir=path.dirname(fileURLToPath(import.meta.url));
-export const out=path.resolve(dir,'../../output/vane_pass/rainbreak');
+export const out=path.resolve(dir,'../../output/vane_pass/cloudrift');
 // Use the project's pinned Three.js, bundler and browser driver.
 export const dependencies=createRequire(path.resolve(dir,'../cloud_pass/package.json'));
 const {build}=dependencies('esbuild');

@@ -89,7 +89,8 @@ export function kite(){
     const x=side;
     // Twin salvaged impellers under the spars. Their cream cowls silhouette
     // against the dark open exhausts in the chase camera.
-    const foil=new Plate(),hubx=side*1.36;wing(foil,side);
+    const foil=new Plate(),hubx=side*1.36;
+    foil.kind=-1;wing(foil,side);foil.kind=0;
     foil.beam(V(hubx,.34,-.69),V(hubx,.24,1.08),.25,side<0?'#be5636':'#ad8252',10,true);
     foil.beam(V(hubx,.25,.69),V(hubx,.23,1.12),.263,brass,10,true);
     foil.beam(V(hubx,.23,1.12),V(hubx,.22,1.16),.202,dark,10,true);

@@ -1,7 +1,7 @@
 import {seeded,ease} from './ink.js';
 import {duration,wingPhase} from './course.js';
 import {volleys,launched} from './encounters.js';
-import {rainAt} from './weather.js';
+import {rainAt,strikeTime} from './weather.js';
 
 export const rate=48000;
 let master;
@@ -71,6 +71,20 @@ export function soundtrack(){
   for(const [t,secs,pitch] of [[15.4,1.4,65],[17.2,.76,67],[18.4,1.8,72],[20.7,.92,69],[22.0,1.6,67],
     [24.3,1.05,65],[25.7,.63,69],[26.8,1.8,72],[29.0,1.15,74],[30.6,.74,72],[31.7,1.5,69],
     [33.5,.84,67],[34.55,.65,65],[35.6,1.37,64],[37.4,2.16,62]])note(t,secs,pitch,.117,-.10,'reed');
+  // The distant channel is left of the wheel. Let the low roll reach the
+  // listener after the visible stroke, with a softer echo off the canyon.
+  const thunderRng=seeded(42517),thunderStart=Math.round(rate*(strikeTime+1.36));
+  let thunderLow=0,thunderBody=0;
+  for(let i=0;i<rate*2.65;i++){
+    const age=i/rate,noise=thunderRng()*2-1;
+    thunderLow+=.011*(noise-thunderLow);thunderBody+=.007*(thunderLow-thunderBody);
+    const roll=.64+.36*Math.sin(10.7*age+.8*Math.sin(age*5.3));
+    const amp=ease(0,.09,age)*Math.exp(-1.45*age)*ease(0,.45,2.65-age);
+    const v=amp*roll*(2.30*thunderBody+.105*Math.sin(2*Math.PI*(49*age+3.5*(1-Math.exp(-3*age)))));
+    const j=thunderStart+i;
+    left[j]+=.91*v;right[j+750]+=.66*v;
+    right[j+10440]+=.30*v;left[j+15700]+=.16*v;
+  }
   let lo=0,mid=0,loR=0,midR=0,tickL=0,tickR=0;
   for(let i=0;i<n;i++){
     const t=i/rate,swish=Math.max(0,-Math.cos(wingPhase(t)))**4;

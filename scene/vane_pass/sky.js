@@ -73,11 +73,47 @@ function cloudBanks(){
   }
   const tex=new T.CanvasTexture(canvas);tex.wrapS=T.RepeatWrapping;return tex;
 }
+function lightningMap(){
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=1024;
+  const ctx=canvas.getContext('2d'),rand=seeded(89016),strokes=[];
+  // Fixed forks share their first vertex with the channel that feeds them.
+  function channel(x,y,anchors,width){
+    const points=[[x,y]];
+    for(const [endX,endY] of anchors){
+      const startX=x,startY=y,steps=Math.max(2,Math.round(Math.hypot(endX-x,endY-y)/16));
+      for(let i=1;i<=steps;i++){
+        const f=i/steps;
+        x=startX+(endX-startX)*f+(rand()-.5)*16*Math.sin(Math.PI*f);
+        y=startY+(endY-startY)*f+(rand()-.5)*6*Math.sin(Math.PI*f);
+        points.push([x,y]);
+      }
+    }
+    strokes.push({points,width});return points;
+  }
+  const spine=channel(332,24,[[305,139],[225,286],[253,337],[181,478],[201,528],
+    [155,618],[200,674],[171,794],[202,838],[156,1013]],6.8);
+  function fork(f,anchors,width){const p=spine[Math.round(f*(spine.length-1))];return channel(...p,anchors,width);}
+  const east=fork(.20,[[325,321],[341,374],[383,401],[410,487]],3.7);
+  fork(.43,[[154,514],[97,531],[65,598],[35,621]],3.);
+  fork(.61,[[255,718],[287,791],[330,834]],2.3);
+  channel(...east[Math.floor(east.length*.5)],[[405,389],[449,427]],1.9);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  for(const [thickness,colour] of [[6.5,'rgba(134,164,255,.14)'],[2.8,'rgba(183,207,255,.55)'],[1,'#f3faff']]){
+    ctx.strokeStyle=colour;
+    for(const {points,width} of strokes){
+      for(let i=1;i<points.length;i++){
+        ctx.lineWidth=width*thickness*(1-.54*i/points.length);
+        ctx.beginPath();ctx.moveTo(...points[i-1]);ctx.lineTo(...points[i]);ctx.stroke();
+      }
+    }
+  }
+  return new T.CanvasTexture(canvas);
+}
 export function sky(){
   const mat=new T.ShaderMaterial({depthWrite:false,depthTest:false,side:T.BackSide,
-    uniforms:{...weather,clouds:{value:cloudMap()},banks:{value:cloudBanks()}},
+    uniforms:{...weather,clouds:{value:cloudMap()},banks:{value:cloudBanks()},bolt:{value:lightningMap()}},
     vertexShader:`varying vec3 dir;void main(){dir=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
-    fragmentShader:`varying vec3 dir;uniform sampler2D clouds,banks;
+    fragmentShader:`varying vec3 dir;uniform sampler2D clouds,banks,bolt;
     ${cloudProjection}
     float hash(vec2 p){return fract(sin(dot(p,vec2(45.7,121.2)))*4375.54);}
     float noise(vec2 a){vec2 p=floor(a),f=fract(a);f=f*f*(3.-2.*f);
@@ -141,15 +177,49 @@ export function sky(){
       vec2 deckPoint=cameraPosition.xz+d.xz*height/max(.085,d.y),deckUV=cloudUV(deckPoint);
       float mass=texture2D(cloudField,deckUV).r,edge=cloudEdge();
       float lod=max(.003,fwidth(mass)),sheet=smoothstep(edge-lod,edge+.016+lod,mass);
-      sheet*=1.-clearing*sunSlits(deckPoint);
+      vec3 onDeck=vec3(deckPoint.x,220.,deckPoint.y);
+      float opening=0.,lining=0.;
+      if(rift>.001){
+        float across=seamOffset(onDeck);
+        float edges=texture2D(cloudField,deckUV*4.7).g;
+        float slit=abs(deckPoint.x-562.+across*.62+18.*(edges-.5));
+        float ends=1.-smoothstep(15.,53.,abs(across));
+        opening=ends*(1.-smoothstep(4.,16.,slit));
+        lining=ends*(1.-smoothstep(2.,23.,abs(slit-15.)))*(.28+.72*edges);
+      }
+      sheet*=1.-max(clearing*sunSlits(deckPoint),rift*opening);
       vec4 cloudSample=texture2D(cloudField,deckUV+vec2(-.022,.014));
       float sunward=cloudSample.r;
       float relief=.17+.26*smoothstep(-.023,.115,mass-sunward)+.25*(1.-smoothstep(.03,.23,mass-edge));
       relief+=.12*cloudSample.b+.10*smoothstep(.0,.06,mass-sunward)*(1.-smoothstep(.016,.075,mass-edge));
       vec3 mantle=mix(bottom*.85,silver,relief);
       c=mix(c,mantle,sheet*smoothstep(.05,.28,d.y)*(.52+.47*cover));
+      c=mix(c,vec3(1.,.86,.64),rift*lining*.71);
+      c=mix(c,vec3(1.,.96,.81),rift*opening*.92);
+      if(strikeAge>-.05 && strikeAge<.70){
+        vec2 normal=vec2(.64,-.7684),across=vec2(.7684,.64);
+        float toward=dot(d.xz,normal);
+        if(toward>.45){
+          vec2 base=vec2(460.,-1116.);
+          float reach=dot(base-cameraPosition.xz,normal)/toward;
+          vec3 p=cameraPosition+reach*d;
+          vec2 uvBolt=vec2(.5+dot(p.xz-base,across)/276.,(p.y+40.)/450.);
+          vec2 nearCloud=(uvBolt-vec2(.58,.84))*vec2(1.25,2.5);
+          c=mix(c,vec3(.81,.86,1.),cloudFlash()*(.07+(.36+.30*sheet)*exp(-dot(nearCloud,nearCloud)*2.3)));
+          if(all(greaterThan(uvBolt,vec2(0.)))&&all(lessThan(uvBolt,vec2(1.)))){
+            vec4 arc=texture2D(bolt,uvBolt);
+            float tip=smoothstep(1.-uvBolt.y,1.-uvBolt.y+.045,strikeAge/.055);
+            float fade=1.-smoothstep(.14,.63,strikeAge);
+            c=mix(c,arc.rgb,arc.a*tip*fade*(1.-smoothstep(.933,.989,uvBolt.y)));
+          }
+        }
+      }
       if(clearing>.001)c=mix(c,vec3(1.,.83,.56),.37*sunlitMist(cameraPosition,d,
         min(350.,height/max(.06,d.y))));
+      if(rift>.001){
+        float underCloud=smoothstep(474.,558.,deckPoint.x+.62*seamOffset(onDeck));
+        c=mix(c,vec3(1.,.89,.64),underCloud*.77*ribbonMist(cameraPosition,d,350.));
+      }
       float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))-.5;
       gl_FragColor=vec4(c+.004*grain,1.);
     }`});

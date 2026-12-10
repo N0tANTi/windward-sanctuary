@@ -1,22 +1,54 @@
 import * as T from 'three';
 
 const ramp=(t,a,b)=>T.MathUtils.smoothstep(t,a,b);
-export const rainAt=t=>ramp(t,15,19.8)*(1-ramp(t,23.3,29.3));
-export const coverAt=t=>.12+.86*ramp(t,4.6,17.8)-.63*ramp(t,24,35.2);
-export const clearingAt=t=>ramp(t,24.6,37.2);
+export const strikeTime=20.82,breakTime=29.83;
+export const rainAt=t=>ramp(t,15,19.8)*(1-.37*ramp(t,23.3,28.4))*(1-ramp(t,breakTime-.15,breakTime+.19));
+export const coverAt=t=>.12+.86*ramp(t,4.6,17.8)-.41*ramp(t,breakTime,breakTime+.85)-.22*ramp(t,30.7,35.2);
+export const clearingAt=t=>.68*ramp(t,breakTime,breakTime+.45)+.32*ramp(t,30.1,37.2);
 export const weather={
-  weatherTime:{value:0},cover:{value:0},rain:{value:0},clearing:{value:0},cloudField:{value:null}
+  weatherTime:{value:0},cover:{value:0},rain:{value:0},clearing:{value:0},cloudField:{value:null},
+  strikeAge:{value:-1},rift:{value:0}
 };
 export function setWeather(t){
   weather.weatherTime.value=t;weather.cover.value=coverAt(t);
   weather.rain.value=rainAt(t);weather.clearing.value=clearingAt(t);
+  weather.strikeAge.value=t-strikeTime;
+  weather.rift.value=ramp(t,breakTime-.06,breakTime+.18)*(1-.70*ramp(t,breakTime+.76,32.8))*(1-ramp(t,34.2,38.));
 }
 
 // The sky and the terrain sample the same drifting field at cloud-deck height.
 export const cloudProjection=`
   uniform sampler2D cloudField;
-  uniform float weatherTime,cover,rain,clearing;
+  uniform float weatherTime,cover,rain,clearing,strikeAge,rift;
   const vec3 lightVector=vec3(-.550,.758,.350);
+  float cloudFlash(){
+    return smoothstep(-.045,.018,strikeAge)*(1.-smoothstep(.07,.49,strikeAge));
+  }
+  // A long opening in the cloud deck casts a ribbon along the lake. All
+  // heights sample the same slanted column, including the moving wing cloth.
+  const vec2 seamNormal=vec2(.038,.9993);
+  const vec3 riftLight=vec3(.55,.756,-.355);
+  float seamOffset(vec3 p){
+    vec2 atWing=p.xz+(37.-p.y)*riftLight.xz/riftLight.y;
+    return dot(atWing-vec2(132.,-425.),seamNormal)-1.6*(weatherTime-30.);
+  }
+  float sunRibbon(vec3 p){
+    float s=seamOffset(p);
+    return max(1.-smoothstep(4.,10.,abs(s)),.47*(1.-smoothstep(1.8,4.8,abs(s-16.))));
+  }
+  // Integral of a trapezoid. Dividing its change by the ray's slope gives
+  // actual distance spent inside the shaft, even when geometry clips it.
+  float ribbonIntegral(float s){
+    float q=abs(s),edge=clamp(q-4.,0.,6.);
+    return sign(s)*(min(q,4.)+edge*(1.-edge/12.));
+  }
+  float ribbonMist(vec3 eye,vec3 d,float reach){
+    float farT=min(reach,320.);
+    if(d.y>.001)farT=min(farT,(220.-eye.y)/d.y);
+    float a=seamOffset(eye),b=seamOffset(eye+d*farT);
+    float density=abs(b-a)>.01?(ribbonIntegral(b)-ribbonIntegral(a))/(b-a):1.-smoothstep(4.,10.,abs(a));
+    return rift*(1.-exp(-.004*max(0.,density)*farT));
+  }
   vec2 cloudUV(vec2 p){return (p-vec2(7.0,2.5)*weatherTime)*vec2(.00092,.00112)+vec2(.31,.26);}
   float cloudEdge(){return .71-.29*cover;}
   vec2 toDeck(vec3 p){return p.xz+lightVector.xz*(220.-p.y)/lightVector.y;}

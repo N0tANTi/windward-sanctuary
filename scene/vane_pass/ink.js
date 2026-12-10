@@ -69,6 +69,17 @@ const print = new T.ShaderMaterial({
       c=mix(c,c*vec3(.52,.665,.82)+vec3(.027,.041,.069),shadeAmount);
       float opening=1.-cloud;
       c+=clearing*(.18+.82*opening)*sun*shadow*(c*.18+vec3(.071,.028,-.065));
+      c+=cloudFlash()*vec3(.09,.128,.20)*(.2+.8*max(0.,dot(n,vec3(.62,.63,-.46))));
+      float beam=rift>.001?rift*sunRibbon(world):0.;
+      if(beam>.001 && kind<2.5){
+        float facing=max(0.,dot(n,riftLight));
+        float contact=beam*(.18+.82*shadow)*(.22+.78*facing);
+        c+=contact*(vec3(.12,.075,.008)+pigment*vec3(.42,.32,.092));
+        if(kind<-.5){
+          float linen=dot(pigment,vec3(.30,.52,.18));
+          c=mix(c,vec3(1.,.94,.69),beam*(.27+.58*linen)*(.55+.45*abs(n.y)));
+        }
+      }
       if(kind>2.5){
         vec3 ray=reflect(normalize(world-cameraPosition),vec3(0,1,0));
         vec2 reflected=cloudUV(world.xz+ray.xz*(220.-world.y)/max(.09,ray.y));
@@ -86,6 +97,16 @@ const print = new T.ShaderMaterial({
         float aa=max(.018,fwidth(radius));
         float ring=(1.-smoothstep(aa,2.*aa,abs(radius-(.05+.35*phase))))*(1.-phase);
         c+=rain*ring*.22*(1.-smoothstep(45.,160.,depth))*vec3(.58,.73,.76);
+        if(beam>.001){
+          // Ripple crests break up the reflection inside the sunlit water.
+          vec2 stretch=vec2(dot(world.xz,vec2(.86,-.51)),dot(world.xz,vec2(.51,.86)));
+          float glint=field(stretch*vec2(1.57,.18)+vec2(weatherTime*1.06,-weatherTime*.28));
+          float aaGlint=max(.025,fwidth(glint));
+          float whitecap=smoothstep(.62-aaGlint,.62+aaGlint,glint);
+          float swell=field(world.xz*.092+vec2(.11*weatherTime,0.));
+          c=mix(c,vec3(.85,.75,.45),beam*(.12+.47*swell));
+          c=mix(c,vec3(1.,.94,.72),beam*whitecap*.94);
+        }
       }
       vec3 air=atmosphere(c,depth);
       if(clearing>.001){
@@ -93,6 +114,10 @@ const print = new T.ShaderMaterial({
         float shaft=(1.-cloudCoverAt(beamPoint))*smoothstep(32.,240.,depth)*clearing;
         vec3 sight=world-cameraPosition;
         air=mix(air,vec3(1.,.79,.53),shaft*.095+.32*sunlitMist(cameraPosition,normalize(sight),length(sight)));
+      }
+      if(rift>.001){
+        vec3 ray=world-cameraPosition;
+        air=mix(air,vec3(1.,.89,.64),.77*ribbonMist(cameraPosition,normalize(ray),length(ray)));
       }
       float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))-.5;
       gl_FragColor=vec4(air+grain*.004,1.);

@@ -1,29 +1,40 @@
 import * as T from 'three';
 
-// A one-pixel ink key on the near side of a depth break keeps wings and rock
-// silhouettes legible. Second differences leave a slowly receding floor alone.
+// Use a heavy nib for silhouettes and a narrower nib for changes of pigment.
 export function contourPass(renderer,cam){
   const target=new T.WebGLRenderTarget(1,1,{samples:4,depthBuffer:true});
   target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
   const material=new T.ShaderMaterial({depthTest:false,depthWrite:false,
     uniforms:{colour:{value:target.texture},depthMap:{value:target.depthTexture},pixel:{value:new T.Vector2()},
-      nearZ:{value:cam.near},farZ:{value:cam.far}},
+      nearZ:{value:cam.near},farZ:{value:cam.far},gust:{value:0}},
     vertexShader:`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader:`varying vec2 st;uniform sampler2D colour,depthMap;uniform vec2 pixel;uniform float nearZ,farZ;
+    fragmentShader:`varying vec2 st;uniform sampler2D colour,depthMap;uniform vec2 pixel;uniform float nearZ,farZ,gust;
     float dist(vec2 p){return nearZ*farZ/(farZ-texture2D(depthMap,p).r*(farZ-nearZ));}
     float split(float c,float l,float r){return max(l+r-2.*c,0.)/max(c,1.);}
     void main(){vec3 c=texture2D(colour,st).rgb;float d=dist(st);
-      float edge=max(split(d,dist(st+vec2(pixel.x,0.)),dist(st-vec2(pixel.x,0.))),
-                     split(d,dist(st+vec2(0.,pixel.y)),dist(st-vec2(0.,pixel.y))));
-      float mark=smoothstep(.024,.13,edge)*(1.-.9*smoothstep(30.,290.,d));
-      gl_FragColor=vec4(mix(c,c*vec3(.48,.39,.45)+vec3(.045,.018,.032),mark*.86),1.);
+      vec2 nib=pixel*mix(1.48,.64,smoothstep(16.,210.,d));
+      float edge=max(split(d,dist(st+vec2(nib.x,0.)),dist(st-vec2(nib.x,0.))),
+                     split(d,dist(st+vec2(0.,nib.y)),dist(st-vec2(0.,nib.y))));
+      float mark=smoothstep(.014,.085,edge)*(1.-.54*smoothstep(80.,420.,d));
+      vec3 neighbor=texture2D(colour,st+pixel*.72).rgb;
+      float key=smoothstep(.12,.30,dot(c-neighbor,vec3(.30,.54,.16)))*(1.-smoothstep(100.,300.,d));
+      vec3 pen=mix(vec3(.095,.090,.122),c*.55,smoothstep(25.,400.,d)*.68);
+      vec3 result=mix(c,pen,max(mark*.95,key*.72));
+      vec2 v=st-vec2(.50,.56);
+      float angle=(atan(v.y,v.x)+3.14159)*11.9,cell=floor(angle);
+      float dice=fract(sin(cell*29.13)*4375.54);
+      float rim=max(abs(v.x)*2.,abs(v.y)*1.68);
+      float tip=smoothstep(.64+dice*.17,.98,rim);
+      float dash=(1.-smoothstep(.016,.06,abs(fract(angle)-.47)))*tip*step(.60,dice);
+      gl_FragColor=vec4(mix(result,vec3(.16,.13,.16),dash*gust*.64),1.);
     }`});
   const stage=new T.Scene(),eye=new T.Camera();
   const mesh=new T.Mesh(new T.PlaneGeometry(2,2),material);mesh.frustumCulled=false;stage.add(mesh);
   return {resize(){
     const size=renderer.getDrawingBufferSize(new T.Vector2());target.setSize(size.x,size.y);
-    const width=Math.max(.9,Math.min(1.55,size.y/770));material.uniforms.pixel.value.set(width/size.x,width/size.y);
-  },draw(scene){
+    const width=Math.max(1.12,Math.min(2.5,size.y/505));material.uniforms.pixel.value.set(width/size.x,width/size.y);
+  },draw(scene,gust){
+    material.uniforms.gust.value=gust;
     renderer.setRenderTarget(target);renderer.render(scene,cam);renderer.setRenderTarget(null);renderer.render(stage,eye);
   }};
 }

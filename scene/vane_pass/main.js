@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {V,clamp,mix} from './ink.js';
+import {V,clamp,mix,ease} from './ink.js';
 import {duration,pose} from './course.js';
 import {landscape} from './canyon.js';
 import {kite,wake} from './kite.js';
@@ -42,17 +42,21 @@ function start(){
     const a=pose(time,lateral,lift,steer);
     craft.position.set(a.x,a.y,a.z);craft.rotation.set(a.pitch,a.yaw,a.roll,'YXZ');
     craft.userData.animate(time);
-    const lag=pose(time-.28,lateral*.69,lift*.75);
-    const back=V(0,0,9.85).applyAxisAngle(V(0,1,0),lag.yaw);
-    cam.position.set(lag.x+back.x,lag.y+4.55+back.y,lag.z+back.z);
-    const lead=pose(time+.27,lateral*.47,lift*.68);
-    cam.up.set(-Math.sin(a.roll*.075),1,0);
-    cam.lookAt(lead.x,lead.y+1.80,lead.z);
+    const reveal=ease(9.65,13.65,time);
+    const lag=pose(time-.19,lateral*.69,lift*.75);
+    const back=V(0,0,7.75+4.3*reveal).applyAxisAngle(V(0,1,0),lag.yaw);
+    cam.position.set(lag.x+back.x,lag.y+3.78+1.95*reveal,lag.z+back.z);
+    const lead=pose(time+.24,lateral*.47,lift*.68);
+    cam.up.set(-Math.sin(a.roll*.15),1,0);
+    cam.fov=(cam.aspect<1?76:55)+7*reveal;cam.updateProjectionMatrix();
+    cam.lookAt(lead.x+reveal*1.4,lead.y+1.83+2.7*reveal,lead.z);
     const focus=V(a.x,a.y-1,a.z-36);
     sun.target.position.copy(focus);sun.position.copy(focus).add(V(-.66,.91,.42).multiplyScalar(155));
     stream.forEach((w,i)=>w.update(time,i?1:-1,past));
     land.userData.animate(time);
-    contour.draw(scene);
+    const gateGust=ease(5.8,6.5,time)*(1-ease(6.9,7.55,time));
+    const rimGust=ease(9.8,10.65,time)*(1-ease(10.95,11.7,time));
+    contour.draw(scene,Math.max(gateGust,rimGust*.75));
     document.body.classList.toggle('cruise',time>2.6&&time<duration);
     document.body.classList.toggle('quiet',running&&performance.now()>uiUntil);
   }

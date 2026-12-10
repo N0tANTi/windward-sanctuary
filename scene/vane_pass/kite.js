@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {Plate,V,mix} from './ink.js';
 
-const dark='#483e40',teal='#2f797b',cloth='#ffe2a4',brass='#dda353',leather='#a55f42';
+const dark='#36323a',teal='#256366',cloth='#ffe2a4',brass='#e6a347',leather='#a95638';
 const tau=Math.PI*2;
 function ellipsoid(p,centre,radius,tint,n=12,m=7) {
   const rings=[];
@@ -31,8 +31,8 @@ function wing(p,side) {
     const stops=[0,.075,.16,.50,.84,1];
     for(let j=0;j<stops.length-1;j++)for(const [f,g] of [[0,.5],[.5,1]]){
       const b=stops[j],d=stops[j+1];
-      const col=j===0?(i>=5?brass:teal):i===4?(j===1?brass:teal):i>=5?(j>2?'#407f80':'#559591'):
-        (j===4?'#e9be82':(i+j)%4===0?'#ffebba':cloth);
+      const col=j===0?dark:i===4?(j===1?brass:dark):i>=5?(j>2?'#ba5332':'#f3813c'):
+        (j===4?'#ca9766':side<0&&i<2?'#cd643d':(i+j)%4===0?'#f6d39a':cloth);
       p.quad(point(i,f,b),point(i,g,b),point(i,g,d),point(i,f,d),col);
     }
     const edge=point(i,0,0),tip=point(i,1,0);
@@ -58,6 +58,16 @@ function wing(p,side) {
     const pos=point(j,0,.65);
     p.beam(V(side*.20,.86,.1),pos,.012,'#665147',4);
   }
+  // Hand-sewn overlaps, replacement strips and worn edge paint on the upper skin.
+  for(const i of [0,1,3,5]){
+    const col=i%2?'#ad7959':'#fff0c2';
+    for(let j=0;j<7;j++){
+      const b=.2+j*.092;
+      p.line(mark(i,.072,b),mark(i,.14,b+.024),col);
+    }
+  }
+  const patch=[mark(1,.28,.55),mark(1,.72,.52),mark(1,.76,.77),mark(1,.29,.81)];
+  p.cap(patch,side<0?'#e8b77a':'#83948a');p.stroke(patch,dark,true);
 }
 export function kite(){
   const p=new Plate();
@@ -77,6 +87,13 @@ export function kite(){
   }
   for(const side of [-1,1]){
     const x=side;
+    // Twin salvaged impellers under the spars. Their cream cowls silhouette
+    // against the dark open exhausts in the chase camera.
+    const hubx=side*1.36;
+    p.beam(V(hubx,.34,-.69),V(hubx,.24,1.08),.25,side<0?'#be5636':'#ad8252',10,true);
+    p.beam(V(hubx,.25,.69),V(hubx,.23,1.12),.263,brass,10,true);
+    p.beam(V(hubx,.23,1.12),V(hubx,.22,1.16),.202,dark,10,true);
+    for(const dz of [-.38,.02,.45])p.beam(V(hubx,.33,dz),V(hubx,.32,dz+.066),.255,dark,10);
     p.beam(V(x*.41,-.14,.39),V(x*.71,.04,2.25),.06,'#75634d',6);
     const fin=[V(x*.51,.10,1.37),V(x*1.54,.16,1.98),V(x*1.99,.05,2.64),V(x*.64,.05,2.31)];
     p.cap(fin,'#e5b574');p.stroke(fin,dark,true);

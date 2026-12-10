@@ -1,14 +1,16 @@
 import * as T from 'three';
 import {Plate,V,mix,ease,seeded} from './ink.js';
 import {centre,floorY,archAt} from './course.js';
+import {ironworks} from './ironworks.js';
 
 const tau=Math.PI*2;
-const stone=['#e99b70','#e7a577','#edb283','#df8e68','#edab79','#e5a178','#f4bd88'];
-const ink='#885750', seam='#ac725f', cream='#f7d19b', rust='#ac604b', brass='#f8c265', turquoise='#4f9b99';
+const stone=['#d98b59','#eea764','#cf7350','#de8754','#e79b60','#bd7256','#edb97c'];
+const ink='#66443f', seam='#99624d', cream='#ffd89e', rust='#b85a3d', brass='#f7b44b', turquoise='#358780';
 function choice(r,colors){return colors[Math.floor(r()*colors.length)];}
 
 // Every buttress has its own bedding planes, erosion profile and fracture pattern.
 function mesa(p,r,x,s,base,rx,rz,h,far=false) {
+  p.kind=1;
   const count=9+Math.floor(r()*4), angle=r()*.6, tilt=(r()-.5)*.16;
   const outline=Array.from({length:count},(_,j)=>{
     const a=angle+tau*(j+(r()-.5)*.35)/count, ax=Math.cos(a),az=Math.sin(a),sc=.89+r()*.16;
@@ -34,7 +36,7 @@ function mesa(p,r,x,s,base,rx,rz,h,far=false) {
     rings.push(ring);
     if(level){
       const prev=rings[level-1], ledge=width>levels[level-1][1];
-      const tone=ledge?'#bd7c61':choice(r,stone);
+      const tone=ledge?'#aa644b':choice(r,stone);
       for(let i=0;i<count;i++){
         const j=(i+1)%count;
         p.quad(prev[i],prev[j],ring[j],ring[i],r()<.14&&!ledge?choice(r,stone):tone);
@@ -61,12 +63,14 @@ function mesa(p,r,x,s,base,rx,rz,h,far=false) {
   }
   const top=rings.at(-1);
   for(let i=0;i<count;i++)p.tri(top[i],top[(i+1)%count],V(x+(tilt+bendX)*rx,base+h*1.015,-s+bendZ*rz),cream);
+  p.kind=0;
 }
 
 function ground(p,r) {
+  p.kind=2;
   const surface=(x,s,dy=0)=>V(x,floorY(x,s)+dy,-s);
   for(let s=-70;s<340;s+=5)for(let x=-145;x<145;x+=8){
-    const tint=r()<.035?'#efba86':'#f3bf8b';
+    const tint=r()<.035?'#e8ac6a':'#f1b972';
     p.quad(surface(x,s),surface(x+8,s),surface(x+8,s+5),surface(x,s+5),tint);
   }
   // Wind-polished streaks and pockets of shale across the flight corridor.
@@ -83,6 +87,7 @@ function ground(p,r) {
     for(let k=0;k<5;k++)p.tri(v[k],v[(k+1)%5],peak,k<2?'#d79a71':'#ecc398');
     p.line(v[2],peak,seam);
   }
+  p.kind=0;
 }
 
 function arch(p){
@@ -173,31 +178,6 @@ function windmill(p,x,s,y,scale,rotors){
   const wheel=rotor.build();wheel.position.copy(hub);rotors.push(wheel);
   p.beam(pt(0,8.3,.5),pt(0,8.3,1.0),.28*scale,brass);
 }
-function observatory(p,r){
-  const x=27,s=403;
-  mesa(p,r,x,s,-27,29,26,35);
-  const local=(a,b,c)=>V(x+a,8+b,-s+c);
-  const ring=(rad,h)=>Array.from({length:18},(_,i)=>local(Math.cos(i*tau/18)*rad,h,Math.sin(i*tau/18)*rad));
-  for(const [r0,r1,h0,h1,col] of [[22,22,0,4,'#b8765f'],[24,24,4,5.4,cream],[19,16,5.4,8.3,'#c68e70']]){
-    const a=ring(r0,h0),b=ring(r1,h1);p.connect(a,b,col);p.cap(b,col);p.stroke(b,ink,true);
-  }
-  const point=(a,tilt,rad)=>local(rad*Math.cos(a),32+rad*Math.sin(a)*Math.cos(tilt),rad*Math.sin(a)*Math.sin(tilt));
-  for(const [tilt,rad,col] of [[.21,22,brass],[-.92,18,turquoise],[1.08,20,'#bd7953']]){
-    for(let j=0;j<64;j++){
-      const a=tau*j/64;
-      p.beam(point(a,tilt,rad),point(tau*(j+1)/64,tilt,rad),.48,col,5);
-      if(j%2===0)p.beam(point(a,tilt,rad-.95),point(a,tilt,rad+.25),.115,'#a46549',4);
-    }
-  }
-  for(const a of [-1,1]){
-    p.beam(local(a*16,7,0),local(a*20,34,0),.67,rust);
-    p.beam(local(a*16,7,0),local(a*10,27,0),.28,brass);
-  }
-  for(const [rad,h] of [[5,32],[3.4,35]]){
-    const a=ring(rad,h);p.connect(a,ring(rad*.16,h-7),turquoise);p.connect(a,ring(rad*.22,h+5),brass);
-  }
-}
-
 // The pass was a wind-powered salt works. Kilns, drying racks and canvas awnings
 // give the rock faces a human scale, including from across the basin.
 function works(p,x,s,y,k,az=0){
@@ -233,30 +213,44 @@ function works(p,x,s,y,k,az=0){
   for(let j=0;j<10;j++)p.line(L(-4.05,j*.31,.92-j*.03),L(-3.55,j*.31,.92-j*.03),ink);
 }
 
-function basinBridge(p){
-  const L=(u,h,v)=>V(57+u,h,-399+u*.19+v);
-  for(let j=0;j<10;j++){
-    const x=j*11;
-    for(const end of [x+.62,x+10.38]){
-      const ring=h=>[L(end-.63,h,-1.2),L(end+.63,h,-1.2),L(end+.63,h,1.2),L(end-.63,h,1.2)];
-      p.connect(ring(-22),ring(1.32),'#bc836e');
+function faultSpur(p,r,x,s,base,w,d,h,lean){
+  p.kind=1;
+  // A sheared spine exposes alternating hard and soft beds on its tall face.
+  const profile=[[-1,-.6],[-.63,-1],[.44,-.91],[1,-.36],[.82,.76],[.28,1],[-.52,.78],[-.94,.21]];
+  const tips=profile.map(()=>r());let prev;
+  for(const [j,[f,width]] of [[0,1.24],[.18,1],[.23,1.04],[.63,.77],[.67,.83],[.93,.49],[1,.33]].entries()){
+    const pts=profile.map(([u,v],i)=>V(x+w*(u*width+lean*f),base+h*(f+tips[i]*.09*f)+u*f*h*.12,-s+d*(v*width+.2*f)));
+    if(prev)for(let i=0;i<pts.length;i++){
+      const k=(i+1)%pts.length;
+      p.quad(prev[i],prev[k],pts[k],pts[i],['#ce804e','#a65e44','#e2a464','#b36448','#edaf71','#d48956'][j-1]);
+      if(j>3||i%2===0)p.line(pts[i],prev[i],ink);
+      if(j===3||j===6)p.line(pts[i],pts[k],seam);
     }
-    for(const z of [-1.2,1.2]){
-      const inner=[L(x,-23,z),L(x,1.3,z)];
-      for(let i=0;i<=12;i++){
-        const a=Math.PI-i*Math.PI/12;
-        inner.push(L(x+5.5+4.3*Math.cos(a),1.3+5.3*Math.sin(a),z));
-      }
-      inner.push(L(x+11,1.3,z),L(x+11,-23,z));
-      for(let i=1;i<inner.length;i++){
-        const a=inner[i-1],b=inner[i],u=a.clone(),v=b.clone();u.y=v.y=8.25;
-        p.quad(a,b,v,u,'#d59a78');p.line(a,b,ink);
-      }
-    }
-    p.quad(L(x,8.25,-1.4),L(x+11,8.25,-1.4),L(x+11,8.25,1.4),L(x,8.25,1.4),cream);
-    p.beam(L(x,8.25,1.3),L(x,9.5,1.3),.12,ink,5);
-    p.beam(L(x,9.5,1.3),L(x+11,9.5,1.3),.11,rust,5);
+    prev=pts;
   }
+  p.cap(prev,cream);p.kind=0;
+}
+function mineBenches(p){
+  p.kind=1;
+  const N=112,tints=['#d79960','#f1bd7a','#af624d','#de945d','#9f6353'];
+  function rim(a,k,y){
+    const wobble=3*Math.sin(a*7+.6)+1.8*Math.sin(a*14)+4*Math.sin(a*3);
+    return V(28+(110+15*k+wobble)*Math.cos(a),y,-475+(64+12*k+wobble)*Math.sin(a));
+  }
+  for(let k=0;k<5;k++){
+    let b=-22+k*3.9;
+    for(let i=0;i<N;i++){
+      const a=i*tau/N,g=(i+1)*tau/N;
+      if(a>.50&&a<2.22)continue;
+      const u=rim(a,k,b),v=rim(g,k,b),q=rim(a,k+.18,b+3.9),w=rim(g,k+.18,b+3.9);
+      p.quad(u,v,w,q,tints[k]);p.quad(q,w,rim(g,k+1,b+3.9),rim(a,k+1,b+3.9),k%2?'#efc686':'#d4a471');
+      p.line(q,w,ink);
+    }
+  }
+  // Exposed salt shelf under the crawler treads.
+  const ring=(rx,rz,y)=>Array.from({length:36},(_,i)=>V(60+rx*Math.cos(i*tau/36),y,-488+rz*Math.sin(i*tau/36)));
+  const a=ring(88,47,-23),b=ring(82,42,-18.0);p.connect(a,b,'#a4634f');p.cap(b,'#d4ad80');p.stroke(b,ink,true);
+  p.kind=0;
 }
 
 export function landscape(){
@@ -265,7 +259,7 @@ export function landscape(){
   for(const side of [-1,1]){
     for(let s=-34;s<213;s+=16+r()*9){
       const rx=11+r()*13,rz=11+r()*15;
-      const width=18+4*Math.sin(s*.06+side)+r()*5+ease(174,211,s)*10;
+      const width=18+4*Math.sin(s*.06+side)+r()*5+ease(174,211,s)*10+24*(1-ease(25,89,s));
       const x=centre(s)+side*(width+rx);
       const h=(12+r()*17)*(1-.35*ease(155,205,s));
       mesa(p,r,x,s,-2,rx,rz,h);
@@ -295,10 +289,18 @@ export function landscape(){
   }
   for(let i=0;i<98;i++){
     const s=250+r()*465,x=(r()-.5)*870;
-    if((Math.abs(x-20)<48&&s<461)||(x>40&&x<178&&s>358&&s<438))continue;
+    if((Math.abs(x-20)<52&&s<365)||(x>-152&&x<230&&s>335&&s<560))continue;
     const rx=5+r()**1.4*33,rz=5+r()*25,h=7+r()**1.35*57;
     mesa(p,r,x,s,-26,rx,rz,h,s>480);
     if(r()<.32)mesa(p,r,x,s,h-27,rx*.59,rz*.57,7+r()*16,s>480);
+  }
+  const strata=seeded(4531);
+  for(const [x,s,w,d,h,lean] of [[-35,29,9,13,55,.45],[63,75,10,18,69,-.52],[-62,124,12,15,71,-.63],
+    [35,146,7,13,51,.45],[-43,182,7,11,62,-.52],[-90,266,15,15,94,.60],[107,298,15,19,86,-.45],
+    [-205,484,23,33,135,.9],[263,520,29,25,158,-.94],[-129,620,22,31,101,.76]]){
+    const b=s<225?-1:-25;
+    faultSpur(p,strata,x,s,b,w,d,h,lean);
+    faultSpur(p,strata,x+w*1.25,s+5,b,w*.7,d*.68,h*.58,lean*.7);
   }
   for(const [x,s,rx,rz,h] of [[-48,312,23,17,33],[65,336,16,22,27],[-81,379,22,15,45],[165,399,18,19,31]]){
     mesa(p,r,x,s,-25,rx,rz,h);works(p,x,s,h-25,1.28,.14);
@@ -311,12 +313,12 @@ export function landscape(){
       if(last)p.quad(V(last.x,-27,z),V(x,-27,z),point,last,layer?'#aea3ac':'#b799a0');last=point;
     }
   }
-  basinBridge(p);
-  observatory(p,r);
-  works(p,27,392,14.15,1.63);works(p,14,395,13.3,1.12,-.6);
-  const group=new T.Group();group.add(p.build(),water.build({cast:false}),banner,...rotors);
+  mineBenches(p);
+  mesa(p,strata,-32,445,-23,25,17,22);
+  const industry=ironworks();
+  const group=new T.Group();group.add(p.build(),water.build({cast:false}),industry,banner,...rotors);
   group.userData.animate=t=>{
-    banner.userData.animate(t);rotors.forEach((w,i)=>w.rotation.z=t*(.62+i*.09));
+    banner.userData.animate(t);industry.userData.animate(t);rotors.forEach((w,i)=>w.rotation.z=t*(.62+i*.09));
   };
   return group;
 }

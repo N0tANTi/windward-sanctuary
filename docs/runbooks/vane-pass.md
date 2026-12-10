@@ -4,7 +4,9 @@
 
 ## 本机重建
 
-使用 Node.js、桌面 Edge、FFmpeg 和 FFprobe。依赖版本沿用 `scene/cloud_pass/package-lock.json`。若该目录还没有安装依赖，先在项目根目录运行 `npm ci --prefix scene/cloud_pass`。以下命令仅重建本场景；重新导出前可另存手工改过的同名产物。
+想了解镜头怎么分配、斗轮和振翼怎么搭、闪电与云隙光怎么画，可从[中文制作手记与技术栈](../../scene/vane_pass/README.md)开始。
+
+使用 Node.js、桌面 Edge、Python 3、FFmpeg 和 FFprobe。依赖版本沿用 `scene/cloud_pass/package-lock.json`。若该目录还没有安装依赖，先在项目根目录运行 `npm ci --prefix scene/cloud_pass`。重新导出前可另存手工改过的同名产物。
 
 ```powershell
 node scene/vane_pass/build.mjs

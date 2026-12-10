@@ -13,14 +13,21 @@ try{
     await page.goto(pathToFileURL(resolve(file)).href);
     if(file.toLowerCase().endsWith('.mp4')){
       const quality=await page.evaluate(async()=>{
-        const video=document.querySelector('video');video.pause();video.muted=true;video.currentTime=0;
+        // A browser media document may autoplay before Playwright gets control.
+        // Start a fresh element so even the first decoded frames are counted.
+        const original=document.querySelector('video'),url=original.currentSrc||location.href;
+        original.pause();original.autoplay=false;original.replaceChildren();
+        original.removeAttribute('src');original.load();
+        const video=document.createElement('video');video.muted=true;video.playsInline=true;
+        video.style.cssText='display:block;width:100vw;height:100vh;object-fit:contain';
+        original.replaceWith(video);
         const start=video.getVideoPlaybackQuality();
         const end=new Promise((done,fail)=>{
           const timeout=setTimeout(()=>fail(new Error('Video playback timed out')),65000);
           video.onended=()=>{clearTimeout(timeout);done();};
           video.onerror=()=>{clearTimeout(timeout);fail(new Error('Video decoder reported an error'));};
         });
-        await video.play();await end;
+        video.src=url;await video.play();await end;
         const q=video.getVideoPlaybackQuality();
         return {seconds:video.currentTime,frames:q.totalVideoFrames-start.totalVideoFrames,
           dropped:q.droppedVideoFrames-start.droppedVideoFrames};

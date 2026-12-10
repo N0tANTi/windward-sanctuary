@@ -48,17 +48,26 @@ def source_frames(movie, w, h, indices=None):
                 reader.kill()
 
 
-def build(standing, warm, rain, base, dest, still):
+def build(standing, warm, rain, base, dest, still, side_sheet=None):
     cfg = json.loads((base / "layers.json").read_text(encoding="utf8"))
     dusk = base / "dusk"
     x, y, w, h = cfg["actor"]["rect"]
     standing = Image.open(standing).convert("RGBA")
     if standing.size != (244, 408):
         raise ValueError("Use the supplied 244 x 408 transparent illustration.")
-    figure = Figure(standing, Image.open(warm).convert("RGB"), Image.open(rain).convert("RGB"))
-    room = cv2.imdecode(np.fromfile(dusk / cfg["room"], np.uint8), 1)
-    shoes(standing, room)
     poses = motion(base)
+    rain_image = Image.open(rain).convert("RGB")
+    if side_sheet:
+        from watching import Watching, clear_profile_silhouette
+
+        side = Watching(Image.open(side_sheet).convert("RGB"), rain_image, poses)
+    else:
+        side = None
+    figure = Figure(standing, Image.open(warm).convert("RGB"), rain_image, watching=side)
+    room = cv2.imdecode(np.fromfile(dusk / cfg["room"], np.uint8), 1)
+    if side_sheet:
+        clear_profile_silhouette(room)
+    shoes(standing, room)
     ref = base / cfg["actor"]["file"]
     if still:
         cat = cv2.imdecode(np.fromfile(dusk / cfg["foreground"], np.uint8), -1)
@@ -111,7 +120,7 @@ def build(standing, warm, rain, base, dest, still):
         proc.stdin.close()
         if proc.wait() or count != 401:
             raise RuntimeError("Incomplete character layer")
-    compose(dest, dest / "portrait.mp4")
+    compose(dest, dest / ("watching.mp4" if side_sheet else "portrait.mp4"))
 
 
 if __name__ == "__main__":
@@ -120,15 +129,25 @@ if __name__ == "__main__":
     p.add_argument("warm", type=Path)
     p.add_argument("rain", type=Path)
     p.add_argument("--base", type=Path, default=BASE)
-    p.add_argument("--out", type=Path, default=BASE / "portrait")
+    p.add_argument("--out", type=Path)
+    p.add_argument(
+        "--side-sheet", type=Path, help="Render the watching-TV variant using the supplied model sheet."
+    )
     p.add_argument("--still", action="store_true")
     args = p.parse_args()
-    if args.out.resolve() in (args.base.resolve(), (args.base / "dusk").resolve()):
+    name = "watching" if args.side_sheet else "portrait"
+    args.out = args.out or args.base / name
+    other = "portrait" if args.side_sheet else "watching"
+    if args.out.resolve() in (
+        args.base.resolve(),
+        (args.base / "dusk").resolve(),
+        (args.base / other).resolve(),
+    ):
         p.error("Use a separate output folder.")
     cv2.setNumThreads(3)
     args.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.out, prefix="render-") as tmp:
         staging = Path(tmp)
-        build(args.standing, args.warm, args.rain, args.base, staging, args.still)
+        build(args.standing, args.warm, args.rain, args.base, staging, args.still, args.side_sheet)
         for f in staging.iterdir():
             f.replace(args.out / f.name)

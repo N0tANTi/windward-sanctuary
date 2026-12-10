@@ -74,3 +74,20 @@ python scene/after_school/portrait/review.py $cut $sourceFilm
 ```
 
 检查脚本从编码成片的第 118 帧导出 `closeup.jpg`，并与上一版的同一帧拼成 `comparison.jpg`。它检查眨眼前后可见的虹膜，比较游戏画面闪光时两只手腕接缝两侧的颜色，还核对全部显示时刻、原声和工程人物轨的替换效果。
+
+## 侧身看电视版
+
+本机 `output/after_school/watching/watching.mp4` 使用 2720×1530 三视图中间的左侧脸。按行采样纸色，保留眼形、头发边缘与颈圈。人物按原片的握柄位移依次带动肩、头与发梢，衣领和上臂共用肩部形变，腰和肘逐渐固定。蓝色游戏盒移到地毯前方，使鼻尖与盒沿之间留出空隙。侧视图的本机副本为 `.local/after-school-dusk-reference/side-sheet.png`。
+
+```powershell
+$art = '.local/after-school-dusk-reference'
+$cut = 'output/after_school/watching'
+$blenderExe = 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$sourceFilm = 'D:/download/XDown.app_bEnwNJyluXTnhE-U_1440p.mp4'
+python scene/after_school/portrait/render.py "$art/portrait.png" "$art/warm.png" "$art/rain.png" --side-sheet "$art/side-sheet.png"
+& $blenderExe -b --factory-startup --python-exit-code 1 --python scene/after_school/timeline.py -- $cut
+& $blenderExe -b --factory-startup --python-exit-code 1 --python scene/after_school/timeline.py -- $cut --check
+python scene/after_school/portrait/watch_review.py $cut $sourceFilm
+```
+
+检查脚本跟踪成片中的手柄、肩线、耳朵和后颈发梢，并验证眨眼、时间戳、原声与换角。输出的 `motion.mp4` 是末段五秒的原速近景，`closeup.jpg` 为同一版成片的第 118 帧。

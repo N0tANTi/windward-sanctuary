@@ -221,8 +221,9 @@ def arms(join):
 
 
 class Figure:
-    def __init__(self, standing, warm, rain):
-        self.face = hd_portrait(warm, rain)
+    def __init__(self, standing, warm, rain, watching=None):
+        self.watching = watching
+        self.face = None if watching else hd_portrait(warm, rain)
         cloth = (Path(__file__).parent / "tailoring.svg").read_text(encoding="utf8")
         self.garments = vector(cloth, (516, 333, 806, 519))
         self.arm = upper_arm(standing)
@@ -257,16 +258,19 @@ class Figure:
             f = (t - at) / 0.21
             if 0 < f < 1:
                 blink = min(blink, 1 - sin(pi * f))
-        # A neck pivot keeps the collar with the shirt as she follows the CRT.
-        target = (np.array([552 + dx * 0.12, 355 + phase * 0.8 + dy * 0.055]) - ORIGIN) * S
-        pic = self.face[int(np.clip(round(blink * 8), 0, 8))]
-        # She glances towards the viewer and then follows play on the tube.
-        look = 1.0 - np.exp(-(((t - 4.3) / 1.75) ** 4)) * 0.93
-        pic = glance(pic, look * blink)
-        head = affine_plate(
-            pic, np.array(ANCHOR) * K, target, 0.234 * S / K, 4.2 + phase * 1.65 - dx * 0.06
-        )
-        paste(out, *head)
+        if self.watching:
+            self.watching.finish(out, i, blink)
+        else:
+            # A neck pivot keeps the collar with the shirt as she follows the CRT.
+            target = (np.array([552 + dx * 0.12, 355 + phase * 0.8 + dy * 0.055]) - ORIGIN) * S
+            pic = self.face[int(np.clip(round(blink * 8), 0, 8))]
+            # She glances towards the viewer and then follows play on the tube.
+            look = 1.0 - np.exp(-(((t - 4.3) / 1.75) ** 4)) * 0.93
+            pic = glance(pic, look * blink)
+            head = affine_plate(
+                pic, np.array(ANCHOR) * K, target, 0.234 * S / K, 4.2 + phase * 1.65 - dx * 0.06
+            )
+            paste(out, *head)
         alpha = out[:, :, 3:4]
         straight = np.zeros_like(out[:, :, :3])
         np.divide(out[:, :, :3], alpha, out=straight, where=alpha > 0.001)

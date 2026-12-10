@@ -2,6 +2,7 @@ import * as T from 'three';
 import {Batch,prism,tapered} from './shapes.js';
 import {surface,rgb,noiseGL} from './material.js';
 import {ride,sea,smooth,seed} from './course.js';
+import {splashBursts} from './breakers.js';
 const {sin,cos,PI}=Math;
 function segment(b,a,c,r,s,color){b.put(tapered(a,c,r,s),0,0,0,1,1,1,color);}
 function groupAt(g,x,y,z){const n=new T.Group();g.add(n);n.position.set(x,y,z);return n;}
@@ -34,7 +35,7 @@ function fins(points,thickness,col,b){
 function dolphinMesh(){
   const b=new Batch();
   const body=loft([[-1.92,.06,.035,.035],[-1.59,.038,.105,.125],[-1.21,.06,.14,.16],[-.85,.09,.225,.245],[-.42,.115,.326,.314],[.03,.12,.397,.35],[.43,.11,.404,.337],[.79,.11,.325,.265],[1.025,.089,.203,.201],[1.12,.012,.116,.157],[1.44,-.018,.081,.117],[1.61,-.013,.046,.061],[1.67,.002,.008,.007]],48,
-    (x,y)=>y>-.10+.13*sin(x*2.2)?(y>.74?0x217da0:0x20648f):y>-.29+.13*sin(x*2.2)?0x599aaa:0xf1dfb8);
+    (x,y)=>y>-.10+.13*sin(x*2.2)?(y>.74?0x254e88:0x24568b):y>-.29+.13*sin(x*2.2)?0x71a1b1:0xf7e8c3);
   b.parts.push(body.toNonIndexed());
   fins([[-.70,.36,0],[-.45,.54,0],[-.45,.98,0],[-.28,.88,0],[.01,.55,0],[.18,.46,0]],.068,0x205b89,b);
   for(const s of [-1,1]){
@@ -46,7 +47,7 @@ function dolphinMesh(){
     segment(b,[1.37,-.045,s*.115],[1.59,-.035,s*.064],.008,.006,0x244b66);
   }
   b.ball(.62,.463,0,.048,.008,.027,0x305975);
-  return b.mesh(surface('plain',`float tail=smoothstep(.2,1.95,-p.x);float phase=3.9*uTime+modelMatrix[3].z*.7;
+  return b.mesh(surface('skin',`float tail=smoothstep(.2,1.95,-p.x);float phase=3.9*uTime+modelMatrix[3].z*.7;
   p.y+=tail*.32*sin(phase+p.x*1.25);n.x+=tail*.27*cos(phase+p.x*1.25);`));
 }
 const pods=[
@@ -90,7 +91,8 @@ function breachFoam(scene){
       previous=clear;
     }
   }
-  return t=>{for(const {time,x,z,ring,base} of marks){
+  const bursts=splashBursts(scene,marks);
+  return (t,pixels)=>{bursts(t,pixels);for(const {time,x,z,ring,base} of marks){
     const age=(t-time)/.91;ring.visible=age>=0&&age<1;if(!ring.visible)continue;
     const pos=ring.geometry.attributes.position;ring.material.uniforms.age.value=age;
     for(let i=0;i<pos.count;i++){
@@ -100,41 +102,48 @@ function breachFoam(scene){
     pos.needsUpdate=true;
   }};
 }
-export function companions(scene){
-  const breach=breachFoam(scene),template=dolphinMesh();const pod=pods.map((v,i)=>{
+export function companions(scene,effects){
+  const breach=breachFoam(effects),template=dolphinMesh();const pod=pods.map((v,i)=>{
     const g=template.clone();g.scale.setScalar(v[7]);scene.add(g);return g;});
   const birds=[];const rng=seed(968);
   const feather=new Batch();fins([[0,0,0],[-.39,.02,.26],[-.17,.12,.62],[-.64,.08,1.13],[-.22,.01,1.0],[.08,-.04,.38]],.014,0xece7cc,feather);
   const wing=feather.mesh(surface('plain'));
-  for(let i=0;i<34;i++){
-    const g=new T.Group(),left=wing.clone(),right=wing.clone();right.scale.z=-1;g.add(left,right);scene.add(g);
-    const cluster=i<16?0:1;birds.push({g,left,right,k:rng()*6,x:(cluster?106:47)+rng()*30,y:13+rng()*9,z:-18-rng()*27});
-    g.scale.setScalar(.32+rng()*.28);
+  const torso=new Batch();torso.ball(-.12,0,0,.38,.074,.09,0x676d65);
+  const birdBody=torso.mesh(surface('plain'));
+  for(let i=0;i<75;i++){
+    const g=new T.Group(),left=wing.clone(),right=wing.clone();right.scale.z=-1;g.add(left,right,birdBody.clone());scene.add(g);
+    const cluster=i%3,phase=rng()*Math.PI*2,spread=2.+7.*rng();
+    birds.push({g,left,right,k:phase,x:[39,66,98][cluster]+spread*Math.cos(phase),y:[15,17,20][cluster]+2.8*Math.sin(phase)+1.7*rng(),z:-24-rng()*12+spread*Math.sin(phase)});
+    g.scale.setScalar(.39+rng()*.32);
   }
-  return t=>{
-    breach(t);
+  return (t,pixels)=>{
+    breach(t,pixels);
     pod.forEach((fish,i)=>{const v=pods[i];fish.visible=t>=v[0]&&t<=v[1];if(!fish.visible)return;
       const a=podPose(t,v),before=podPose(t-.025,v),after=podPose(t+.025,v);
       fish.position.set(a.x,a.y,a.z);fish.rotation.set(.15*sin(t*2+i),-Math.atan2(after.z-before.z,after.x-before.x),Math.atan2(after.y-before.y,after.x-before.x)*.88,'YZX');
     });
-    birds.forEach(({g,left,right,k,x,y,z})=>{g.position.set(x+2.5*t,y+.65*sin(k+t*.8),z+2*sin(t*.31+k));
-      right.rotation.x=.30*sin(t*5.4+k);left.rotation.x=-right.rotation.x;});
+    birds.forEach(({g,left,right,k,x,y,z})=>{g.position.set(x+1.2*t+2.4*cos(k+t*.48),y+1.1*sin(k+t*.67),z+3*sin(t*.46+k));
+      g.rotation.y=-Math.atan2(1.38*cos(t*.46+k),1.2-1.15*sin(k+t*.48));
+      g.rotation.z=.19*cos(k+t*.67);right.rotation.x=.53*sin(t*6.4+k);left.rotation.x=-right.rotation.x;});
   };
 }
 export function courier(scene){
-  const root=new T.Group();scene.add(root);const mat=surface('plain'),board=new Batch();
+  const root=new T.Group();scene.add(root);const mat=surface('rider'),board=new Batch();
   const hull=loft([[-1.19,.074,.01,.035],[-1.04,.042,.053,.18],[-.66,.009,.065,.25],[.15,0,.066,.28],[.86,.054,.060,.20],[1.19,.156,.048,.084],[1.34,.205,.009,.012]],24,(x,y,z)=>y>.31?(Math.abs(z)<.60?0x305f69:0xf0cd7d):0x163f53);
   const deck=new T.Mesh(hull,mat);root.add(deck);
   board.box(-.96,.09,0,.32,.073,.23,0x78f9ea);
   board.box(.42,.062,.01,.73,.023,.075,0xe4a34c);
   const blue=0x203d4e,navy=0x253f51,cloth=0x477c82,ochre=0xe3a655,shoe=0x223c4a;
-  for(const [s,ankle,knee,hip] of [[1,[.47,.18,.14],[.48,.58,.16],[-.05,.77,.10]],[-1,[-.48,.17,-.1],[-.40,.5,-.16],[-.08,.76,-.12]]]){
-    segment(board,ankle,knee,.098,.147,blue);segment(board,knee,hip,.153,.175,navy);
-    board.ball(...knee,.146,.136,.138,0x47737b);
+  const legs=[];
+  for(const [s,ankle] of [[1,[.47,.18,.14]],[-1,[-.48,.17,-.1]]]){
+    const shank=new Batch(),thigh=new Batch(),joint=new Batch();
+    segment(shank,[0,0,0],[0,1,0],.098,.145,blue);
+    segment(shank,[0,.29,0],[0,.46,0],.123,.132,0xc79961);
+    segment(thigh,[0,0,0],[0,1,0],.148,.17,navy);
+    joint.ball(0,0,0,.144,.137,.132,0x365867);
+    legs.push({s,foot:new T.Vector3(...ankle),shank:batchAt(root,shank,mat),thigh:batchAt(root,thigh,mat),joint:batchAt(root,joint,mat)});
     board.ball(ankle[0]+.06,.16,ankle[2],.221,.121,.127,shoe);
     board.box(ankle[0]+.065,.102,ankle[2],.36,.04,.21,ochre);
-    const cuff=ankle.map((v,i)=>v*.67+knee[i]*.33);
-    segment(board,cuff,cuff.map((v,i)=>v+(knee[i]-ankle[i])*.16),.113,.121,0xc79961);
   }
   batchAt(root,board,mat);
   const upper=groupAt(root,-.065,.70,0),body=new Batch();
@@ -158,6 +167,8 @@ export function courier(scene){
   body.box(-.15,.35,0,.245,.38,.34,0x284854,0,0,-.28);
   body.box(-.277,.35,0,.058,.27,.22,0x9ba88d,0,0,-.28);
   for(const s of [-1,1])body.box(-.302,.35,.065*s,.037,.24,.023,0xc59c60,0,0,-.28);
+  segment(body,[-.14,.45,-.24],[-.14,.45,.24],.080,.080,0x70543e);
+  for(const s of [-1,1])segment(body,[-.14,.45,s*.11],[-.14,.45,s*.145],.085,.085,0xd5b482);
   for(const s of [-1,1]){
     const a=[.115,.421,s*.16],b=[s>0?-.17:.37,.262,s*.28],c=[s>0?-.34:.53,s>0?.35:.37,s*.37];
     segment(body,a,b,.106,.098,cloth);segment(body,b,c,.088,.065,blue);
@@ -166,7 +177,25 @@ export function courier(scene){
   batchAt(upper,body,mat);
   const scarf=new Batch();scarf.put(prism([[.03,.05],[-.2,.13],[-.49,.06],[-.79,.18],[-1.02,.09],[-.85,.04],[-.95,-.06],[-.55,-.015],[-.31,-.09],[-.08,-.035]],.049),0,0,0,1,1,1,0xdf874e);
   const streamer=batchAt(upper,scarf,surface('plain',`p.z+=smoothstep(.05,.98,-p.x)*.13*sin(uTime*9.+p.x*6.);p.y+=smoothstep(0.,1.,-p.x)*.073*cos(uTime*8.+p.x*4.);`));streamer.position.set(.01,.49,-.04);
-  return t=>{const r=ride(t);root.position.set(r.x,r.y,r.z);root.rotation.set(.10*sin(t*2.6)+.15*sin(r.u*PI),r.yaw,r.pitch,'YZX');
-    upper.rotation.z=-.13+.12*sin(t*2.4)+.30*sin(r.u*PI);upper.position.y=.68+.047*cos(t*3.1);
-    root.scale.setScalar(1.08);};
+  const up=new T.Vector3(0,1,0),axis=new T.Vector3(),hip=new T.Vector3(),knee=new T.Vector3();
+  function poseBone(mesh,a,b){
+    axis.copy(b).sub(a);mesh.position.copy(a);mesh.scale.y=axis.length();
+    mesh.quaternion.setFromUnitVectors(up,axis.normalize());
+  }
+  return t=>{const r=ride(t);root.position.set(r.x,r.y,r.z);root.rotation.set(.10*sin(t*2.6)+.25*sin(r.u*PI),r.yaw,r.pitch,'YZX');
+    const impact=Math.exp(-(((t-2.70)/.22)**2))+Math.exp(-(((t-6.24)/.25)**2));
+    const preload=Math.exp(-(((t-1.42)/.18)**2))+Math.exp(-(((t-4.73)/.21)**2));
+    const tuck=sin(r.u*PI),height=.63+.035*cos(t*3.1)-.15*impact-.11*preload-.06*tuck;
+    upper.rotation.z=-.46+.10*sin(t*2.4)-.25*impact+.69*tuck;
+    upper.position.set(-.07-.10*preload+.12*tuck,height,.025*sin(t*2.6));
+    for(const leg of legs){
+      const foot=leg.foot;hip.copy(upper.position);hip.z+=leg.s*.11;
+      const dx=hip.x-foot.x,dy=hip.y-foot.y,length=Math.hypot(dx,dy);
+      const shin=.405,thigh=leg.s>0?.48:.40;
+      const along=(shin*shin-thigh*thigh+length*length)/(2*length);
+      const bend=Math.sqrt(Math.max(.0,shin*shin-along*along));
+      knee.set(foot.x+(along*dx+bend*dy)/length,foot.y+(along*dy-bend*dx)/length,leg.s*.15);
+      leg.joint.position.copy(knee);poseBone(leg.shank,foot,knee);poseBone(leg.thigh,knee,hip);
+    }
+    root.scale.setScalar(.94);};
 }

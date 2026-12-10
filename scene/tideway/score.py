@@ -87,7 +87,7 @@ for event in [(1.52,.35,.25,-.22),(2.63,.73,.60,.25),(4.84,.42,.38,-.15),(6.16,.
     splash(*event)
 mix *= (np.clip(timeline/.028,0,1)*np.clip((LENGTH-timeline)/.30,0,1))[:,None]
 mix = .83*np.tanh(mix*1.29)
-out = Path(__file__).resolve().parents[2]/'output'/'tideway'
+out = Path(__file__).resolve().parents[2]/'output'/'tideway'/'lapis'
 out.mkdir(parents=True, exist_ok=True)
 with wave.open(str(out/'tideway.wav'), 'wb') as wav:
     wav.setparams((2,2,RATE,0,'NONE','not compressed'))

@@ -2,9 +2,9 @@ import * as T from 'three';
 import {Batch,prism,tapered} from './shapes.js';
 import {surface} from './material.js';
 import {seed} from './course.js';
+import {tiledRoof} from './roofs.js';
 const rand=seed(55318),tau=Math.PI*2;
 const sandstone=[0xdeaf72,0xe2b97d,0xe7c48d,0xd8a86e,0xe5bc80];
-const roofs=[0x597863,0x698a70,0x688a76,0x577d75];
 const pick=a=>a[Math.floor(rand()*a.length)];
 const cone=(n,top=0,bottom=1)=>new T.CylinderGeometry(top,bottom,1,n,1,false);
 function archShape(r,cap){
@@ -34,8 +34,12 @@ function windowRow(b,x,y,z,width,n){
   for(let i=0;i<n;i++){
     const xx=x-width/2+(i+.5)*step,ww=Math.min(step*.51,1.02);
     const niche=prism([[-.5,-.56],[.5,-.56],[.5,.1],[.39,.35],[0,.57],[-.39,.35],[-.5,.1]],1);
-    b.put(niche,xx,y,z,ww,1.5,.10,0x8e795e);
+    b.put(niche,xx,y,z,ww,1.5,.10,0x514e44);
     b.box(xx,y-.15,z+.07,.084,1, .12,0xc3a47a);
+    for(const s of [-1,1]){
+      b.box(xx+s*ww*.31,y-.18,z+.08,.082,1.02,.14,0xb29368);
+      for(let k=0;k<4;k++)b.box(xx+s*ww*.16,y-.53+k*.18,z+.082,ww*.21,.031,.041,0xb29e77,0,0,s*.58);
+    }
     b.box(xx,y-.79,z,ww+.19,.14,.32,0xe9c997);
     niche.dispose();
   }
@@ -46,12 +50,7 @@ function parapet(b,x,y,z,w,d){
   const n=Math.floor(w/1.12);for(let i=0;i<n;i++)b.box(x-w*.5+(i+.5)*w/n,y-.39,z+d*.5,.28,.58,.46,0xdcb680);
 }
 function crown(b,x,y,z,w,d){
-  const h=w*.26;
-  const pts=[[-w*.55,0],[w*.55,0],[w*.36,h*.52],[w*.22,h]];
-  pts.push([-w*.22,h],[-w*.36,h*.52]);
-  b.put(prism(pts,d+.7),x,y,z,1,1,1,pick(roofs));
-  for(let j=0;j<4;j++)b.box(x,y+h*j/4,z,w*(1.1-.65*j/4),.09,d+.83,0x90a172);
-  b.box(x,y+h+.1,z,w*.46,.20,d+.27,0x828b62);
+  tiledRoof(b,x,y,z,w,d);
 }
 function tower(b,x,z,w,d,h){
   const c=pick(sandstone);b.box(x,h/2-1.5,z,w,h+3,d,c);
@@ -125,7 +124,7 @@ export function city(scene){
   // Sunlit sandstone fins rise behind the far end of the flooded valley.
   const ridge=new Batch();
   for(let i=0;i<23;i++){
-    const xx=140+rand()*54,zz=-61+i*4.8,w=6+rand()*12,h=30+rand()*24+12*Math.sin(i*.73);
+    const xx=175+rand()*49,zz=-69+i*5.8,w=8+rand()*16,h=35+rand()*29+13*Math.sin(i*.73);
     const pts=[],sides=10,bend=rand()*8-3,phase=rand()*6;
     const mesa=.17+rand()*.30;
     const rings=[[0,1.4],[.24,1.2],[.46,.87],[.51,.82],[.63,.77],[.69,.61],[.84,.56],[.96,mesa],[1,mesa*.86],[1.015,.02]];
@@ -140,14 +139,16 @@ export function city(scene){
     const rock=new T.BufferGeometry();rock.setAttribute('position',new T.Float32BufferAttribute(pts,3));rock.computeVertexNormals();
     ridge.put(rock,xx,-3,zz,1,1,1,pick([0xab7758,0xcd9466,0xc98b5e,0xc6906d]));
   }
-  scene.add(ridge.mesh(surface()));
+  scene.add(ridge.mesh(surface('cliff')));
   const high=new Batch();
-  for(let j=0;j<10;j++){
-    const x=j*6.7,top=arch(high,x,0,-3,6.7,25,3.3,4.30);
-    arch(high,x,0,top,6.7,1.6,2.8,3.35);
-    high.box(x,top+5.14,0,6.72,.29,3.2,0xe5b97a);
+  for(let j=0;j<8;j++){
+    const x=j*7.8,top=arch(high,x,0,-3,7.8,24+j*.61,3.3,4.64);
+    if(j<6||j===7)arch(high,x,0,top,7.8,2.3,2.8,3.84);
+    if(j!==6)high.box(x,top+6.24,0,7.83,.39,3.2,0xeec78c);
+    else high.put(prism([[-3.9,0],[3.9,0],[3.9,1.2],[2.4,1.9],[.4,.72],[-1.2,.8],[-3.9,.3]],3.1),x,top,0,1,1,1,0xb68d5d);
   }
-  const highBridge=high.mesh(surface());highBridge.position.set(116,0,-38);highBridge.rotation.y=-1.14;scene.add(highBridge);
+  const highBridge=high.mesh(surface('landmark'));highBridge.position.set(125,0,-47);highBridge.rotation.y=-.88;
+  highBridge.scale.set(1.29,1.55,1.34);scene.add(highBridge);
   for(const [x,z,w,d,h] of [[22,-22,8,7,8],[37,-35,10,9,13],[67,-28,10,8,20],[74,-36,10,7,15],[88,-31,9,8,11],[102,-24,13,10,18],[123,-26,11,9,16],[44,-59,10,9,18],[111,-59,9,8,30],[142,-3,9,8,14],[150,16,8,8,22],[163,-11,13,9,26]])tower(masonry,x,z,w,d,h);
   const walking=arcade(masonry,57,-21,8,6.3,-2,6.4,4.4);
   arcade(masonry,111,-18,7,6.8,-2,9.1,5.2);
@@ -161,16 +162,10 @@ export function city(scene){
   const port=gate.mesh(surface());port.name='passage';port.position.set(95,0,6.6);port.rotation.y=Math.PI/2+.13;scene.add(port);
   // Flooded roof and broken customs stairs beside the rider's second leap.
   const roof=new Batch();crown(roof,0,0,0,6.8,4);
-  const sunken=roof.mesh(surface());sunken.position.set(41,-1.85,-5.9);sunken.rotation.set(-.13,.13,.09);scene.add(sunken);
+  roof.box(0,-2.25,0,6.43,4.5,3.85,0xac8865);
+  const sunken=roof.mesh(surface());sunken.position.set(38,-.45,-4.8);sunken.rotation.set(-.21,.13,.18);scene.add(sunken);
   for(let i=0;i<19;i++){const top=-1+i*.29;masonry.box(106+i*.5,(top-3)/2,-8.5,.55,top+3,3.1,i%3?0xd1ab78:0xe2c08d);}
   masonry.box(116,.66,-11.8,4.1,7.1,8,0xd0a575);parapet(masonry,116,4.32,-11.8,4.1,8);
-  // Handfuls of rock exposed through the shallow, red gravel bank.
-  const stone=new T.IcosahedronGeometry(1,1);
-  for(let i=0;i<190;i++){
-    const x=64+rand()*19,z=-4.8+rand()*10+.8*Math.sin(x);
-    const h=.18+rand()**2*.62,y=-1.27+.72*Math.exp(-((z+2.7)**2)/3.8);
-    masonry.put(stone,x,y,z,h*(.8+rand()),h*.58,h,pick([0xae523b,0xc76744,0xa76645,0xcf8451]),rand(),rand()*6,rand());
-  }
   const leaves=new T.IcosahedronGeometry(1,0);
   function vine(x,top,z,len){
     const phase=rand()*5,clr=pick([0x52863e,0x8cad41,0xb1c54e,0x4d7d46,0x8da548]);

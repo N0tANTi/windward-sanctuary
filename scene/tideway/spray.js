@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {ride,sea,seed,smooth} from './course.js';
 import {clock,noiseGL} from './material.js';
+import {railSheets} from './breakers.js';
 const {sin,cos,PI}=Math;
 function wakeStrip(scene,lane){
   const count=132,v=new Float32Array(count*6),uv=new Float32Array(count*4),alpha=new Float32Array(count*2),idx=[];
@@ -19,14 +20,14 @@ function wakeStrip(scene,lane){
     float foam=smoothstep(.35,.64,f+.27*edge-age*.22+.13*(lace-.6));
     float broken=smoothstep(.14,.69,lace+.29*edge-.18*age);
     float a=lane==0.?smoothstep(.0,.88,edge)*(.97-.63*age):foam*broken*smoothstep(0.,.32,edge)*(.98-.25*age);
-    vec3 c=lane==0.?mix(vec3(.025,.92,1.),vec3(.79,1.,1.),pow(edge,3.)):mix(vec3(.78,.99,.87),vec3(1.,.994,.90),f);
+    vec3 c=lane==0.?mix(vec3(.13,.86,1.),vec3(.96,1.,1.),pow(edge,1.65)):mix(vec3(.72,.90,.99),vec3(1.,.994,.95),f);
     gl_FragColor=vec4(c,a*A);}`});
   const m=new T.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=2;scene.add(m);
   return t=>{
     for(let i=0;i<count;i++){
       const f=i/(count-1),age=f*(lane===0?1.45:1.96),when=t-age,r=ride(when);
       const choppy=.83+.16*sin(when*9.4+lane*1.6)+.10*cos(when*14.2+lane);
-      const center=lane*(.15+age*(.49+.09*sin(when*4.4+lane))),width=lane===0?.095+age*.075:(.09+age*.57)*choppy;
+      const center=lane*(.12+age*(.43+.13*sin(when*4.4+lane))),width=lane===0?.083+age*.060:(.075+age*.80)*choppy;
       for(let j=0;j<2;j++){
         const x=r.x-1.07-age*.12,z=r.z+center+(j-.5)*2*width+.035*sin(age*6.+t);
         v.set([x,sea(x,z,t)+.052+(.013*(1-Math.abs(lane))),z],(i*2+j)*3);
@@ -51,7 +52,7 @@ function glow(scene){
     shadow.rotation.set(-PI/2+.12*cos(t),-.014,r.pitch,'ZYX');shadow.scale.set(1.27+.09*r.h,.54+.06*r.h,1);};
 }
 export function spray(scene){
-  const wakes=[-1,1,0].map(l=>wakeStrip(scene,l)),light=glow(scene);
+  const wakes=[-1,1,0].map(l=>wakeStrip(scene,l)),light=glow(scene),sheets=railSheets(scene);
   const rng=seed(88),count=540,pos=new Float32Array(count*3),size=new Float32Array(count),opacity=new Float32Array(count);
   const specks=Array.from({length:count},()=>({phase:rng(),life:.26+.98*rng(),lane:rng()<.5?-1:1,height:rng(),offset:rng(),radius:.015+rng()**2*.065}));
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('size',new T.BufferAttribute(size,1));g.setAttribute('opacity',new T.BufferAttribute(opacity,1));
@@ -60,7 +61,7 @@ export function spray(scene){
     fragmentShader:`varying float A;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(.92,1.,.938,A*(1.-smoothstep(.52,1.,r)));}`}));
   p.frustumCulled=false;p.renderOrder=3;scene.add(p);
   return(t,cam,pixels)=>{
-    wakes.forEach(update=>update(t));light(t,cam);p.material.uniforms.pixels.value=pixels;
+    wakes.forEach(update=>update(t));sheets(t);light(t,cam);p.material.uniforms.pixels.value=pixels;
     for(let i=0;i<count;i++){
       const s=specks[i],u=(t/s.life+s.phase)%1,age=u*s.life,emit=t-age,r=ride(emit);
       const hit=Math.max(Math.exp(-((emit-2.63)**2)/.012),Math.exp(-((emit-6.16)**2)/.018));

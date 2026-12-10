@@ -33,6 +33,9 @@ try{
     for(const t of [0,.85,1.98,3.72,5.41,6.62,7.92,8.65,9.8,10.5,11.86,13.05,14.7,15.22])await writeFile(dest('view-'+t.toFixed(2)+'.jpg'),await frame(t));
     const a=await frame(7.92);await frame(14.7);const b=await frame(7.92);
     assert(a.equals(b),'out-of-order render differed');
+    const reflected=await page.evaluate(()=>tideway.reflectionCoverage());
+    assert(reflected>12,'The camera did not capture the rider or dolphins in the reflection');
+    console.log('Rider and dolphin mask in reflection pass at 7.92 s:',reflected,'pixels');
     await page.goto(pageURL);await page.locator('#play').click({force:true});
     await page.waitForFunction(()=>document.querySelector('audio').currentTime>.12);
     await page.locator('#play').click({force:true});await page.locator('#time').fill('5.41');

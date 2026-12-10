@@ -5,12 +5,13 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 
-OUT = Path(__file__).resolve().parents[2] / "output" / "tideway"
+OUT = Path(__file__).resolve().parents[2] / "output" / "tideway" / "lapis"
 MOVIE = OUT / "tideway.mp4"
 
 
@@ -55,7 +56,7 @@ def verify():
     assert -25 < peak < -.1 and np.max(np.abs(audio[:,0]-audio[:,1])) > .005
     print(f"915 frames, 15.25 s, minimum adjacent-frame difference {delta.min():.3f}/255, decoded peak {peak:.2f} dBFS")
     # Sample the final encoded file, including the jump, surfacing pod and arch.
-    times = [.85,5.41,7.92,13.05]
+    times = [.85,7.92,10.50,13.05]
     strip = Image.new("RGB", (216*len(times)+3*(len(times)-1),384), "#153136")
     for i,t in enumerate(times):
         raw = run(ffmpeg,"-v","error","-ss",t,"-i",MOVIE,"-vf","scale=216:384","-frames:v","1","-f","rawvideo","-pix_fmt","rgb24","-")
@@ -63,15 +64,32 @@ def verify():
     strip.save(OUT/"preview.jpg", quality=93,subsampling=0)
 
 
-def comparison(reference):
-    if not reference.is_file():
-        raise FileNotFoundError(reference)
+def comparison(reference, previous):
+    paths = [reference, previous, MOVIE] if previous else [reference, MOVIE]
+    for source in paths:
+        if not source.is_file():
+            raise FileNotFoundError(source)
     dest = OUT/"comparison.mp4"
     tmp = dest.with_name(f"comparison.{os.getpid()}.partial.mp4")
     try:
-        run(binary("ffmpeg"),"-hide_banner","-v","error","-y","-i",reference,"-i",MOVIE,
-            "-filter_complex","[0:v]fps=60,scale=396:704,setsar=1,tpad=stop_mode=clone:stop_duration=0.10[l];[1:v]scale=396:704,setsar=1[r];[l][r]hstack=shortest=1[v]",
-            "-map","[v]","-map","1:a:0","-t","15.25","-c:v","libx264","-preset","fast","-crf","19","-pix_fmt","yuv420p","-c:a","copy","-movflags","+faststart",tmp)
+        with tempfile.TemporaryDirectory() as work:
+            width, height = (342, 608) if previous else (396, 704)
+            labels = ["Reference", "First version", "Lapis"] if previous else ["Reference", "Lapis"]
+            header = Image.new("RGB", (width*len(paths),34), "#16282f")
+            draw = ImageDraw.Draw(header)
+            font = ImageFont.load_default(size=18)
+            for i, label in enumerate(labels):
+                draw.text((width*i+12,6),label,font=font,fill="#f0f4ee")
+            header_path = Path(work)/"labels.png"
+            header.save(header_path)
+            inputs = [arg for source in paths for arg in ["-i", source]]
+            filters = [f"[{i}:v]fps=60,scale={width}:{height},setsar=1,tpad=stop_mode=clone:stop_duration=0.10[p{i}]" for i in range(len(paths))]
+            frames = "".join(f"[p{i}]" for i in range(len(paths)))
+            filters += [f"{frames}hstack=inputs={len(paths)}:shortest=1[strip]",
+                        f"[{len(paths)}:v][strip]vstack=inputs=2:shortest=1[v]"]
+            run(binary("ffmpeg"),"-hide_banner","-v","error","-y",*inputs,"-loop","1","-framerate","60","-i",header_path,
+                "-filter_complex",";".join(filters),"-map","[v]","-map",f"{len(paths)-1}:a:0","-t","15.25","-c:v","libx264",
+                "-preset","fast","-crf","19","-pix_fmt","yuv420p","-c:a","copy","-movflags","+faststart",tmp)
         run(binary("ffmpeg"),"-v","error","-xerror","-i",tmp,"-f","null","-")
         tmp.replace(dest)
     finally:
@@ -81,7 +99,8 @@ def comparison(reference):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--reference", type=Path)
+    parser.add_argument("--previous", type=Path)
     args = parser.parse_args()
     verify()
     if args.reference:
-        comparison(args.reference)
+        comparison(args.reference, args.previous)

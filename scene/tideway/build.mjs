@@ -2,7 +2,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
-export const dir=path.dirname(fileURLToPath(import.meta.url)),out=path.resolve(dir,'../../output/tideway');
+export const dir=path.dirname(fileURLToPath(import.meta.url)),out=path.resolve(dir,'../../output/tideway/lapis');
 export const deps=createRequire(path.resolve(dir,'../cloud_pass/package.json'));
 export async function build(){
   const modules=path.resolve(dir,'../cloud_pass/node_modules');

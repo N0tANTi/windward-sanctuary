@@ -4,7 +4,8 @@ const fullscreen=`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0
 
 // Evaluate the shutter from camera poses, so a seek renders exactly the same exposure.
 export function optics(renderer,scene,camera) {
-  const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:2});
+  // Keep a single depth sample for the nursery cut's coastline and cloud layers.
+  const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:__NURSERY__?0:2});
   target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
   const glow=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
   const passScene=new T.Scene(),passCamera=new T.Camera();

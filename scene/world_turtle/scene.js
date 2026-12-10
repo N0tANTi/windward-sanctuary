@@ -1,12 +1,15 @@
 import * as T from 'three';
 import {continent,riverX,waterY} from './land.js';
 import {optics} from './optics.js';
+import {nursery} from './nursery.js';
+import {bellyContinent} from './belly-land.js';
+import {bellyCamera,valleyScale,valleyLift} from './belly-camera.js';
 import {turtle} from './turtle.js';
 import {water,cosmos,caldera} from './atmosphere.js';
 import {flock,mist,frameCamera} from './flight.js';
 
 const canvas=document.querySelector('canvas');
-const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false});
+const renderer=new T.WebGLRenderer({canvas,antialias:!__NURSERY__,powerPreference:'high-performance',preserveDrawingBuffer:false});
 renderer.outputColorSpace=T.SRGBColorSpace;
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
@@ -31,28 +34,45 @@ scene.add(new T.HemisphereLight(0xc0d6f6,0x63534c,1.04));
 const key=new T.DirectionalLight(0xffdfac,3.1);key.position.set(-36,47,-45);
 key.castShadow=true;key.shadow.mapSize.set(3072,3072);
 Object.assign(key.shadow.camera,{left:-57,right:57,top:66,bottom:-64,near:1,far:180});
+if(__NURSERY__)Object.assign(key.shadow.camera,{left:-102,right:102,top:110,bottom:-110,far:265});
 key.shadow.bias=-.00028;key.shadow.normalBias=.080;scene.add(key);
 const fill=new T.DirectionalLight(0xa5c7fa,1.08);fill.position.set(38,19,17);scene.add(fill);
-const swim=turtle(world);continent(world);const eruption=caldera(world);
+const valley=new T.Group(),aerial=new T.Group();world.add(valley,aerial);
+const pose=__NURSERY__?bellyCamera:frameCamera;
+const swim=__NURSERY__?nursery(world):turtle(world);
+if(__NURSERY__){
+  valley.scale.copy(valleyScale);valley.position.y=valleyLift;
+  bellyContinent(aerial);aerial.visible=false;
+}
+continent(valley);const eruption=caldera(valley);
 const sky=cosmos(scene);
 const probes=[7,-29].map(z=>{
   const map=new T.WebGLCubeRenderTarget(192,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
   const probe=new T.CubeCamera(.12,1100,map);
   probe.position.set(riverX(z),waterY(z)+.42,z);
-  sky(0,camera);probe.update(renderer,scene);return map.texture;
+  valley.localToWorld(probe.position);sky(0,camera);probe.update(renderer,scene);return map.texture;
 });
-const current=water(world,...probes),fly=flock(world),cloud=mist(world);
+const birdSpace=new T.Group();world.add(birdSpace);birdSpace.scale.copy(valley.scale);birdSpace.position.copy(valley.position);
+const current=water(valley,...probes),fly=flock(birdSpace),cloud=mist(valley);
 const expose=optics(renderer,scene,camera);
 const duration=10,manual=new URLSearchParams(location.search).has('capture');
-let width=0,height=0;
+let width=0,height=0,shadowPhase=-1;
 function render(t) {
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(width!==w||height!==h){
     width=w;height=h;renderer.setSize(w,h,false);camera.aspect=w/h;
   }
   scene.fog.color.set(0x758995);scene.fog.density=.00085+.014*(1-T.MathUtils.smoothstep(t,2.8,4.0));
-  frameCamera(camera,t);swim(t);current(t);fly(t);cloud(t);eruption(t,h);sky(t,camera);
-  expose(w,h,t,frameCamera);
+  pose(camera,t);swim(t);
+  const wide=__NURSERY__&&t>=5.3;
+  valley.visible=!wide;aerial.visible=wide;
+  fly(t);if(!wide){current(t);cloud(t);eruption(t,h);}
+  sky(t,camera);
+  if(__NURSERY__&&wide!==shadowPhase){
+    // Initialize the switched terrain and depth pass before sampling the shutter.
+    renderer.shadowMap.needsUpdate=true;expose(w,h,t,pose);shadowPhase=wide;
+  }
+  expose(w,h,t,pose);
 }
 const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
 window.worldTurtle={duration,render,gpu:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'WebGL2'};

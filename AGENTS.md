@@ -2,7 +2,7 @@
 
 - 《风刻峡》使用 `scene/vane_pass/` 的 Three.js 和 GLSL，按 `docs/runbooks/vane-pass.md` 重建。首版成品保存在本机 `output/vane_pass/`，15 秒《赤锈矿海》与参考对照在 `ironreach/` 子目录，40 秒振翼射击版试玩及两档成片在 `wingrun/` 子目录。
 
-- 《负星海》世界龟样片使用 `scene/world_turtle/` 的 Three.js 和程序化材质。按 `docs/runbooks/world-turtle.md` 生成离线播放器、原创配乐和成片，媒体只存本机 `output/world_turtle/`。
+- 《负星海》奶娃版默认输出到 `output/world_turtle/nursery/`，世界龟版使用 `--turtle`。两版使用 `scene/world_turtle/` 的 Three.js 和程序化材质。按 `docs/runbooks/world-turtle.md` 生成离线播放器、原创配乐和成片，媒体只存本机 `output/world_turtle/`。
 
 - 《巡日桥》使用 `scene/sunspan/` 的 Canvas 2D 与 Web Audio，按 `docs/runbooks/sunspan.md` 重建。当前本机试玩和成片沿用 Antigravity 的声音包，构建与导出传 `--reference-audio`。该包从 1080p 关卡片制作，留在 `.local/sunspan-audio/`。试玩、成片及参考片并排对照只存本机 `output/sunspan/`。
 

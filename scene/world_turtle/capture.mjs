@@ -4,7 +4,7 @@ import {writeFile,rename,rm} from 'node:fs/promises';
 import {existsSync,statSync} from 'node:fs';
 import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
-import {output,pagePath,require3d} from './build.mjs';
+import {output,pagePath,require3d,stem} from './build.mjs';
 
 const {chromium}=require3d('playwright-core');
 const preview=process.argv.includes('--stills'),width=preview?960:1920,height=width*9/16;
@@ -15,7 +15,7 @@ const browser=await chromium.launch({
 });
 const errors=[],external=[];
 let encoder,closed;
-const partial=path.join(output,'world-turtle.'+process.pid+'.partial.mp4');
+const partial=path.join(output,stem+'.'+process.pid+'.partial.mp4');
 try{
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,offline:true});
   const page=await context.newPage();
@@ -40,7 +40,7 @@ try{
       if(t===5.8)eyeFrame=frame;
       await writeFile(path.join(output,'still-'+t.toFixed(2)+'.jpg'),frame);
     }
-    if(!eyeFrame.equals(await picture(5.8)))throw Error('Eye exposure changed after seeking back from the wide shot.');
+    if(!eyeFrame.equals(await picture(5.8)))throw Error('Portrait exposure changed after seeking back from the wide shot.');
     const playback=await context.newPage();
     await playback.goto(pathToFileURL(pagePath).href);
     await playback.locator('#play').click({force:true});
@@ -64,7 +64,7 @@ try{
     }
     encoder.stdin.end();const [code]=await closed;
     if(code!==0)throw Error('FFmpeg exited with '+code);
-    await rename(partial,path.join(output,'world-turtle.mp4'));
+    await rename(partial,path.join(output,stem+'.mp4'));
   }
 }finally{
   if(encoder&&encoder.exitCode===null)encoder.kill();

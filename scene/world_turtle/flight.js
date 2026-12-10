@@ -98,6 +98,11 @@ export function mist(parent) {
     const top=Math.max(height(x,z),height(x+1.4,z),height(x-1.4,z+.8));
     add(x,top+2.0+rng()*1.8,z,4.0+rng()*6.3,.43+rng()*.32,0xf4f0e7,0);
   }
+  // A bank at the estuary lets the flock lead the camera out of the valley air.
+  if(__NURSERY__)for(let i=0;i<25;i++){
+    const x=-18+i*2.3,z=-54+(rng()-.5)*10;
+    add(x,5.2+rng()*5,z,16+rng()*9,.67+rng()*.21,0xc2d4da,3);
+  }
   for(let i=0;i<20;i++)add(riverX(-45)+(rng()-.5)*7,-rng()*12,-47-rng()*2,2+rng()*3,.16+rng()*.18,0xcae4df,1);
   for(let i=0;i<45;i++)add(craterCenter[0],height(...craterCenter)+2.1,craterCenter[1],1.8+rng()*2.1,.61,0xab9790,2);
   return t=>{for(const {obj,x,y,z,phase,mode,size,alpha} of mists){
@@ -105,11 +110,14 @@ export function mist(parent) {
       const u=(t*.20+phase)%1;obj.position.set(x+u*u*3.8+Math.cos(phase*50)*u*.49,y+u*7.8,z+u*1.5);
       obj.scale.setScalar(size*(.65+1.45*u));obj.material.opacity=alpha*Math.sin(u*Math.PI);
       obj.material.color.setRGB(1.75,.43,.10).lerp(new T.Color(.39,.32,.36),smooth(.04,.55,u));
-    }else obj.position.set(x+Math.sin(t*.27+phase*TAU)*.45,y+Math.sin(t*(mode?.8:.23)+phase*TAU)*.21,z);
+    }else{
+      obj.position.set(x+Math.sin(t*.27+phase*TAU)*.45,y+Math.sin(t*(mode?.8:.23)+phase*TAU)*.21,z);
+      if(mode===3)obj.material.opacity=alpha*(1-smooth(3.52,4.55,t));
+    }
   }};
 }
 
-function route(keys,t,col) {
+export function route(keys,t,col) {
   const last=keys.length-1;
   let i=0;while(i<last-1&&keys[i+1][0]<t)i++;
   const a=keys[i],b=keys[i+1],prev=keys[Math.max(0,i-1)],next=keys[Math.min(last,i+2)];

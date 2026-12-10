@@ -28,7 +28,7 @@ export function cosmos(scene) {
     vertexShader:'varying vec2 v;varying vec3 dir;void main(){v=uv;dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`varying vec2 v;varying vec3 dir;uniform sampler2D skyMap;uniform float valleyAir;void main(){
       vec3 d=normalize(dir);float air=exp(-pow((d.y-.045)/.25,2.))*valleyAir*.85;
-      vec3 starDust=texture2D(skyMap,v).rgb;starDust=mix(starDust,vec3(dot(starDust,vec3(.25,.55,.20))),.22)*.85;
+      vec3 starDust=texture2D(skyMap,v).rgb;starDust=mix(starDust,vec3(dot(starDust,vec3(.25,.55,.20))),${__NURSERY__?'.46':'.22'})*${__NURSERY__?'.46':'.85'};
       gl_FragColor=vec4(mix(starDust,vec3(.13,.17,.20),air),1.);}`,
     side:T.BackSide,fog:false,depthWrite:false}));
   dome.renderOrder=-5;
@@ -38,6 +38,7 @@ export function cosmos(scene) {
     sp.push(530*Math.cos(a)*r,530*y,530*Math.sin(a)*r);
     sizes.push(.58+Math.pow(v,4)*2.24+(v>.998?1.85:0));
     const color=new T.Color(az<.18?'#f2c69f':az>.62?'#b2cce6':'#fbf6ed').multiplyScalar(.12+.43*v);
+    if(__NURSERY__)color.multiplyScalar(.48);
     lum.push(color.r,color.g,color.b);
   }
   const sg=new T.BufferGeometry();sg.setAttribute('position',new T.Float32BufferAttribute(sp,3));sg.setAttribute('sz',new T.Float32BufferAttribute(sizes,1));sg.setAttribute('color',new T.Float32BufferAttribute(lum,3));
@@ -70,7 +71,8 @@ export function cosmos(scene) {
         gl_FragColor=vec4(col,alpha);
       }`,transparent:true,depthWrite:false,side:T.DoubleSide
   }));
-  lens.scale.setScalar(78);lens.position.set(-140,21,-80);lens.renderOrder=-1;
+  lens.scale.setScalar(__NURSERY__?95:78);
+  if(__NURSERY__)lens.position.set(-208,-151,75);else lens.position.set(-140,21,-80);lens.renderOrder=-1;
   return (t,cam)=>{dome.position.copy(cam.position);stars.position.copy(cam.position);pixels.value=document.querySelector('canvas').height/700;lens.quaternion.copy(cam.quaternion);time.value=t;valleyAir.value=1-smooth(2.4,4.1,t);};
 }
 const vertex=`varying vec2 v;varying vec3 w;void main(){v=uv;vec4 world=modelMatrix*vec4(position,1.);w=world.xyz;gl_Position=projectionMatrix*viewMatrix*world;}`;

@@ -47,13 +47,13 @@ export function optics(renderer,scene,camera) {
       }`});
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),highlights);passScene.add(quad);
   const prevCamera=new T.PerspectiveCamera();
-  return (w,h,t,pose)=>{
+  return (w,h,t,pose,shotStart=0)=>{
     if(target.width!==w||target.height!==h){
       target.setSize(w,h);glow.setSize(Math.max(1,w>>3),Math.max(1,h>>3));
       highlights.uniforms.stepUV.value.set(2.75/w,2.75/h);
     }
     camera.updateMatrixWorld();prevCamera.aspect=camera.aspect;prevCamera.near=camera.near;prevCamera.far=camera.far;
-    pose(prevCamera,Math.max(0,t-.016));prevCamera.updateMatrixWorld();
+    pose(prevCamera,Math.max(shotStart,t-.016));prevCamera.updateMatrixWorld();
     uniforms.inverseVP.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
     uniforms.previousVP.value.multiplyMatrices(prevCamera.projectionMatrix,prevCamera.matrixWorldInverse);
     uniforms.aspect.value=w/h;uniforms.time.value=t;

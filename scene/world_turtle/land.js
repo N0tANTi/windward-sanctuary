@@ -104,7 +104,7 @@ function terrain(parent) {
   const ground=mesh(parent,geom,rock);
   ground.receiveShadow=true;ground.castShadow=true;
 }
-function leafSpray() {
+export function leafSpray() {
   const canvas=document.createElement('canvas');canvas.width=canvas.height=192;
   const ctx=canvas.getContext('2d'),rng=random(792);
   function twig(x,y,angle,len,depth) {
@@ -147,7 +147,7 @@ function palmLeaves() {
   return geometry(p,null,null,colors);
 }
 // Object-space relief and shadows break up each crown or boulder right down to leaf scale.
-function mottled(kind) {
+export function mottled(kind) {
   const m=new T.MeshStandardMaterial({roughness:.91});
   m.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 patchPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',

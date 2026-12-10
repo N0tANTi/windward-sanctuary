@@ -1,0 +1,1 @@
+export const ENTER=5.25, EXIT=24.25, DURATION=36;

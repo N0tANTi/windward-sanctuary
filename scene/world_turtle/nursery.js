@@ -171,8 +171,8 @@ export function nursery(parent){
     if(i<72){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2);}
   }
   mesh(figure,geometry(p,idx),lip);
-  return t=>{
-    const blink=Math.exp(-((t-5.95)**2)/.008);
+  return (t,expression=t)=>{
+    const blink=Math.exp(-((expression-5.95)**2)/.008);
     time.value=t;eyes.forEach(eye=>eye.morphTargetInfluences[0]=blink);
   };
 }

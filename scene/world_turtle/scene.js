@@ -4,6 +4,9 @@ import {optics} from './optics.js';
 import {nursery} from './nursery.js';
 import {bellyContinent} from './belly-land.js';
 import {bellyCamera,valleyScale,valleyLift} from './belly-camera.js';
+import {voyageCamera,onTransect,filmTime,station} from './voyage-camera.js';
+import {ENTER,EXIT,DURATION} from './voyage-timing.mjs';
+import {transect} from './transect.js';
 import {turtle} from './turtle.js';
 import {water,cosmos,caldera} from './atmosphere.js';
 import {flock,mist,frameCamera} from './flight.js';
@@ -38,13 +41,15 @@ if(__NURSERY__)Object.assign(key.shadow.camera,{left:-102,right:102,top:110,bott
 key.shadow.bias=-.00028;key.shadow.normalBias=.080;scene.add(key);
 const fill=new T.DirectionalLight(0xa5c7fa,1.08);fill.position.set(38,19,17);scene.add(fill);
 const valley=new T.Group(),aerial=new T.Group();world.add(valley,aerial);
-const pose=__NURSERY__?bellyCamera:frameCamera;
+const pose=__VOYAGE__?voyageCamera:__NURSERY__?bellyCamera:frameCamera;
 const swim=__NURSERY__?nursery(world):turtle(world);
 if(__NURSERY__){
   valley.scale.copy(valleyScale);valley.position.y=valleyLift;
   bellyContinent(aerial);aerial.visible=false;
 }
 continent(valley);const eruption=caldera(valley);
+const landscape=new T.Group();landscape.visible=false;scene.add(landscape);
+const weather=__VOYAGE__?transect(landscape):null;
 const sky=cosmos(scene);
 const probes=[7,-29].map(z=>{
   const map=new T.WebGLCubeRenderTarget(192,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
@@ -55,24 +60,45 @@ const probes=[7,-29].map(z=>{
 const birdSpace=new T.Group();world.add(birdSpace);birdSpace.scale.copy(valley.scale);birdSpace.position.copy(valley.position);
 const current=water(valley,...probes),fly=flock(birdSpace),cloud=mist(valley);
 const expose=optics(renderer,scene,camera);
-const duration=10,manual=new URLSearchParams(location.search).has('capture');
-let width=0,height=0,shadowPhase=-1;
+const duration=__VOYAGE__?DURATION:10,manual=new URLSearchParams(location.search).has('capture');
+let width=0,height=0,shadowPhase=-1,lastTime=0;
 function render(t) {
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(width!==w||height!==h){
     width=w;height=h;renderer.setSize(w,h,false);camera.aspect=w/h;
   }
-  scene.fog.color.set(0x758995);scene.fog.density=.00085+.014*(1-T.MathUtils.smoothstep(t,2.8,4.0));
-  pose(camera,t);swim(t);
-  const wide=__NURSERY__&&t>=5.3;
+  const local=__VOYAGE__?filmTime(t):t,travelling=__VOYAGE__&&onTransect(t);
+  const wide=__NURSERY__&&local>=5.3,phase=travelling?2:wide?1:0;
+  world.visible=!travelling;landscape.visible=travelling;
   valley.visible=!wide;aerial.visible=wide;
-  fly(t);if(!wide){current(t);cloud(t);eruption(t,h);}
-  sky(t,camera);
-  if(__NURSERY__&&wide!==shadowPhase){
-    // Initialize the switched terrain and depth pass before sampling the shutter.
-    renderer.shadowMap.needsUpdate=true;expose(w,h,t,pose);shadowPhase=wide;
+  pose(camera,t);swim(t,local);
+  let air=1-T.MathUtils.smoothstep(local,2.4,4.1);
+  if(travelling){
+    const s=station(t),ice=T.MathUtils.smoothstep(s,127,156),fire=T.MathUtils.smoothstep(s,190,218);
+    scene.fog.color.set(0xbba393).lerp(new T.Color(0x819caf),ice).lerp(new T.Color(0x918284),fire);
+    scene.fog.density=.0083-.0022*ice+.0012*fire;air=.85-.55*ice;
+    weather(t,h);
+  }else{
+    scene.fog.color.set(0x758995);scene.fog.density=.00085+.014*(1-T.MathUtils.smoothstep(local,2.8,4.0));
+    fly(local,t);if(!wide){current(t);cloud(local);eruption(t,h);}
   }
-  expose(w,h,t,pose);
+  sky(t,camera,air,travelling);
+  const shotStart=__VOYAGE__?(t>=EXIT?EXIT:t>=ENTER?ENTER:0):0;
+  const changed=__NURSERY__&&phase!==shadowPhase;
+  if(changed){
+    if(__VOYAGE__){
+      key.position.set(-36,47,-45);key.target.position.set(0,0,0);
+      if(travelling){key.position.set(-74,108,-183);key.target.position.set(0,0,-144);}
+      key.target.updateMatrixWorld();
+      const span=travelling?188:105;
+      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span,far:travelling?390:265});
+      key.shadow.camera.updateProjectionMatrix();
+    }
+    // Initialize the switched terrain and depth pass before sampling the shutter.
+    renderer.shadowMap.needsUpdate=true;shadowPhase=phase;
+  }
+  if(changed||(__VOYAGE__&&(t<lastTime||t-lastTime>1)))expose(w,h,t,pose,shotStart);
+  expose(w,h,t,pose,shotStart);lastTime=t;
 }
 const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
 window.worldTurtle={duration,render,gpu:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'WebGL2'};
@@ -85,7 +111,7 @@ if(!manual){
     if(playing&&enabled){audio.currentTime=t;audio.play().catch(()=>{});}else audio.pause();
   }
   toggle.onclick=()=>{if(t>=duration)t=0;play(!playing);};
-  seek.oninput=()=>{t=Number(seek.value);audio.currentTime=Math.min(t,9.999);render(t);};
+  seek.oninput=()=>{t=Number(seek.value);audio.currentTime=Math.min(t,duration-.001);render(t);};
   sound.onclick=()=>{enabled=!enabled;sound.textContent=enabled?'关闭声音':'开启声音';play(playing);};
   document.addEventListener('keydown',event=>{
     if(event.code==='Space'&&event.target.tagName!=='BUTTON'&&event.target.tagName!=='INPUT'){event.preventDefault();toggle.click();}

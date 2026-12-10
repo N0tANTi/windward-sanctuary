@@ -48,14 +48,14 @@ export function flock(parent) {
     const s=i===0?1.02:.65+rng()*.37;bird.scale.setScalar(s);
     birds.push({bird,wings,lane:i===0?-1.25:(i%2?1:-1)*(.70+rng()*3.25),lead:i===0?1.8:rng()*20-2.9,phase:rng()*TAU,lift:i===0?1.4:rng()*2.75});
   }
-  return t=>{
+  return (t,beat=t)=>{
     for(const {bird,wings,lane,lead,phase,lift} of birds){
       const z=16.45-t*17.2-lead,peel=smooth(-37,-55,z),x=riverX(Math.max(z,-45))+lane+Math.sin(t*2.3+phase)*.46+peel*(lane*2.4+4);
       const y=waterY(Math.max(z,-45))+2.14+lift+Math.sin(t*2.8+phase)*.24+peel*(4.5+lift);
       bird.position.set(x,y,z);bird.visible=z>-100;
       bird.rotation.y=-Math.atan2((riverX(Math.max(z-.35,-45))-riverX(Math.max(z+.35,-45)))/.70,1);
       bird.rotation.z=.18*Math.sin(t*2.9+phase)+peel*.24;
-      for(const [wing,s] of wings)wing.rotation.z=s*(.12+Math.sin(t*9.2+phase)*.53);
+      for(const [wing,s] of wings)wing.rotation.z=s*(.12+Math.sin(beat*9.2+phase)*.53);
     }
   };
 }

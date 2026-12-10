@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {Plate,V,mix,seeded} from './ink.js';
 import {exhaust} from './plume.js';
-import {centre,floorY} from './course.js';
+import {centre,floorY,pose} from './course.js';
 
 const TAU=Math.PI*2, steel='#414556',edge='#34313e',unlit='#282d3b',sun='#ffc365',
   bone='#edcf98',oxide='#cc6342',red='#ec6736',petrol='#497876',white='#f6e1b5';
@@ -176,7 +176,7 @@ function saltRig(){
     return [rand(),rand(),rand(),rand()];
   });
   const chip=new T.Object3D();
-  wheel.position.set(-65,49,1);body.add(wheel,...smoke,chips);
+  wheel.name='bucket-wheel';wheel.position.set(-65,49,1);body.add(wheel,...smoke,chips);
   body.position.set(49,-19,-484);body.rotation.y=.47;body.scale.setScalar(1.26);
   body.userData.animate=t=>{
     wheel.rotation.z=-.19*t;smoke.forEach(m=>m.userData.animate(t));
@@ -308,8 +308,38 @@ function oreDock(p){
   }
   slab(p,86,-4,-350,16,10,9,petrol,true);slab(p,86,6,-350,18,.9,10,bone,true);
 }
+// Suspended wind pennants and their service hoists sit on the quarry benches.
+// The narrow blades pass close to the camera and give the open pit a foreground.
+function surveyHoists(p){
+  for(const [i,t] of [12.15,16.2,21.1,27.95,32.3,36.55].entries()){
+    const k=pose(t),side=i%2?-1:1;
+    const at=(w,h,d)=>V(k.x+w*Math.cos(k.yaw)+d*Math.sin(k.yaw),k.y+h,k.z-w*Math.sin(k.yaw)+d*Math.cos(k.yaw));
+    const w=side*(16+i%3*1.5),bottom=-22-k.y,top=8+i%3*1.2;
+    for(const d of [-1.7,1.7]){
+      p.beam(at(w+side*3.1,bottom,d*1.7),at(w,top,d),.30,steel,6);
+      p.beam(at(w-side*.8,bottom,d*1.7),at(w,top,d),.31,oxide,6);
+    }
+    for(let h=bottom+4;h<top;h+=6.8){
+      const u=(top-h)/(top-bottom);
+      p.beam(at(w+side*u*2.7,h,-1.8),at(w+side*u*2.7,Math.min(h+6.8,top),1.8),.18,steel,5);
+    }
+    const tip=w-side*5.2;
+    p.beam(at(w+side*2,top,0),at(tip,top+.32,0),.36,oxide,6);
+    p.beam(at(w,top-4.1,0),at(tip,top+.32,0),.22,steel,6);
+    for(let j=0;j<3;j++){
+      const x=tip+side*j*1.48,a=at(x,top+.19,0),b=at(x+side*1.19,top+.19,0);
+      const c=at(x+side*.37,top-3.32+j*.53,1.26);
+      p.tri(a,b,c,j===1?bone:red);p.stroke([a,b,c],edge,true);
+    }
+    if(i===1||i===4){
+      const opposite=-w*1.6;
+      p.beam(at(opposite,bottom,0),at(opposite,top+9,0),.46,oxide,6);
+      cable(p,at(w,top+1.4,0),at(opposite,top+9,0),1.1,.12);
+    }
+  }
+}
 export function ironworks(){
-  const group=new T.Group(),plates=new Plate(),rig=saltRig();passIndustry(plates);fossilBed(plates);oreDock(plates);
+  const group=new T.Group(),plates=new Plate(),rig=saltRig();passIndustry(plates);fossilBed(plates);oreDock(plates);surveyHoists(plates);
   const cargo=[barge(),barge(),barge()];
   cargo.forEach((ship,i)=>ship.name='barge-'+i);
   const loc=[[-98,68,-397,1.32],[-135,59,-422,.88],[135,74,-475,1.16]];

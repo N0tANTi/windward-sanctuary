@@ -7,9 +7,9 @@ export function contourPass(renderer,cam,film){
   target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
   const material=new T.ShaderMaterial({depthTest:false,depthWrite:false,
     uniforms:{colour:{value:target.texture},depthMap:{value:target.depthTexture},pixel:{value:new T.Vector2()},
-      nearZ:{value:cam.near},farZ:{value:cam.far},gust:{value:0},early:{value:null},blend:{value:0}},
+      nearZ:{value:cam.near},farZ:{value:cam.far},gust:{value:0},clock:{value:0},early:{value:null},blend:{value:0}},
     vertexShader:`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader:`varying vec2 st;uniform sampler2D colour,depthMap,early;uniform vec2 pixel;uniform float nearZ,farZ,gust,blend;
+    fragmentShader:`varying vec2 st;uniform sampler2D colour,depthMap,early;uniform vec2 pixel;uniform float nearZ,farZ,gust,clock,blend;
     float dist(vec2 p){return nearZ*farZ/(farZ-texture2D(depthMap,p).r*(farZ-nearZ));}
     float split(float c,float l,float r){return max(l+r-2.*c,0.)/max(c,1.);}
     void main(){vec3 c=texture2D(colour,st).rgb;float d=dist(st);
@@ -27,8 +27,10 @@ export function contourPass(renderer,cam,film){
       float dice=fract(sin(cell*29.13)*4375.54);
       float rim=max(abs(v.x)*2.,abs(v.y)*1.68);
       float tip=smoothstep(.64+dice*.17,.98,rim);
-      float dash=(1.-smoothstep(.016,.06,abs(fract(angle)-.47)))*tip*step(.60,dice);
-      result=mix(result,vec3(.16,.13,.16),dash*gust*.64);
+      float dash=(1.-smoothstep(.016,.07,abs(fract(angle)-.47)))*tip*step(.42,dice);
+      float phase=fract(rim*1.85-clock*(1.6+1.3*dice)+dice*9.);
+      float sweep=smoothstep(.04,.23,phase)*(1.-smoothstep(.61,.99,phase));
+      result=mix(result,mix(vec3(.16,.13,.16),vec3(.99,.85,.67),step(.72,dice)),dash*sweep*gust*.77);
       if(blend>.0)result=mix(result,texture2D(early,st).rgb,blend);
       gl_FragColor=vec4(result,1.);
     }`});
@@ -38,8 +40,9 @@ export function contourPass(renderer,cam,film){
     const size=renderer.getDrawingBufferSize(new T.Vector2());target.setSize(size.x,size.y);
     shutter?.setSize(size.x,size.y);
     const width=Math.max(1.12,Math.min(2.5,size.y/505));material.uniforms.pixel.value.set(width/size.x,width/size.y);
-  },draw(scene,gust,tap){
+  },draw(scene,gust,time,tap){
     material.uniforms.gust.value=gust;
+    material.uniforms.clock.value=time;
     material.uniforms.early.value=tap===2?shutter.texture:null;material.uniforms.blend.value=tap===2?.5:0;
     renderer.setRenderTarget(target);renderer.render(scene,cam);renderer.setRenderTarget(tap===1?shutter:null);renderer.render(stage,eye);
   }};

@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {V,clamp,mix,ease} from './ink.js';
-import {duration,pose,chase} from './course.js';
+import {V,clamp,mix} from './ink.js';
+import {duration,pose,frameFlight,throttle} from './course.js';
 import {landscape} from './canyon.js';
 import {kite,wake} from './kite.js';
 import {sky} from './sky.js';
@@ -52,13 +52,8 @@ function start(){
     const a=pose(time,lateral,lift,steer);
     craft.position.set(a.x,a.y,a.z);craft.rotation.set(a.pitch,a.yaw,a.roll,'YXZ');
     craft.userData.animate(time,a.roll);
-    const reveal=ease(14.7,19.8,time);
-    const lag=chase(time,lateral,lift);
-    cam.position.set(lag.x,lag.y,lag.z);
-    const lead=pose(time+.37,lateral*.47,lift*.68);
-    cam.up.set(-Math.sin(lag.roll*.10),1,0);
-    cam.fov=(cam.aspect<1?76:55)+7*reveal;cam.updateProjectionMatrix();
-    cam.lookAt(lead.x+reveal*1.4,lead.y+1.83+2.7*reveal,lead.z);
+    const drive=throttle(time);
+    frameFlight(cam,time,a,lateral,lift);
     const focus=V(a.x,a.y-1,a.z-36);
     const texel=182/sun.shadow.mapSize.x;
     for(const axis of [lightX,lightY]){const d=focus.dot(axis);focus.addScaledVector(axis,Math.round(d/texel)*texel-d);}
@@ -67,9 +62,10 @@ function start(){
     stream.forEach((w,i)=>w.update(time,i?1:-1,trailPoses));
     land.userData.animate(time);
     pulses.draw(time,shots,cam,craft);
-    const gateGust=ease(8.2,8.85,time)*(1-ease(9.3,10.0,time));
-    const rimGust=ease(14.0,15.0,time)*(1-ease(15.5,16.5,time));
-    contour.draw(scene,Math.max(gateGust,rimGust*.75),tap);
+    contour.draw(scene,drive,time,tap);
+    if(tap!==1){
+      renderer.autoClear=false;renderer.render(pulses.titles,cam);renderer.autoClear=true;
+    }
     document.body.classList.toggle('cruise',time>2.6&&time<duration);
     document.body.classList.toggle('quiet',running&&performance.now()>uiUntil);
   }
@@ -146,6 +142,8 @@ function start(){
     breaks:shots.filter(s=>s.terminal&&s.arrival<=t).length,position:craft.position.toArray()};}};
   if(film){
     window.vane.shotTimes=demo.map(({t,arrival,target,terminal})=>({t,arrival,target,terminal}));
+    window.vane.visibleWords=()=>pulses.titles.children.filter(word=>word.visible&&word.material.opacity>.1)
+      .map(word=>word.position.clone().project(cam).toArray());
     window.vane.wingtip=time=>bendPoint(V(0,0,0),4.90,-.10,.54,joints(time,1,pose(time).roll)).toArray();
     const base64=bytes=>{
       let raw='';for(let i=0;i<bytes.length;i+=16384)raw+=String.fromCharCode(...bytes.subarray(i,i+16384));

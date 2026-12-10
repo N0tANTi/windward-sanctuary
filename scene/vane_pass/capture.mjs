@@ -27,13 +27,22 @@ try{
   };
   const shots=await page.evaluate(()=>window.vane.shotTimes);
   console.log('Shots',shots.length,'hits',shots.filter(s=>s.target>=0).length,'breaks',shots.filter(s=>s.terminal).length);
-  assert.equal(shots.filter(s=>s.terminal).length,5);
+  const breaks=shots.filter(s=>s.terminal);
+  assert.equal(breaks.length,10);
+  for(const hit of breaks){
+    for(const offset of [-.04,.19,.46,.92]){
+      const words=await page.evaluate(t=>{window.vane.frame(t);return window.vane.visibleWords();},hit.arrival+offset);
+      assert.equal(words.length,offset>0&&offset<.8?1:0);
+      assert(words.every(([x,y])=>Math.abs(x)<1&&Math.abs(y)<1));
+    }
+  }
   const phases=await page.evaluate(()=>Array.from({length:85},(_,i)=>{
     const t=1.3+i/60;return {t,y:window.vane.wingtip(t)[1]};
   }).sort((a,b)=>a.y-b.y));
   console.log('Wingtip vertical travel',phases.at(-1).y-phases[0].y);assert(phases.at(-1).y-phases[0].y>3);
-  for(const [label,t] of [['wing-up',phases.at(-1).t],['wing-down',phases[0].t],['pulse',shots[1].t+.16],
-    ['hit',shots.find(s=>s.terminal).arrival+.17],['arch',8.9],['crest',16.35],['quarry',22.7],['sweep',30.1],['finish',39.7]]){
+  for(const [label,t] of [['wing-up',phases.at(-1).t],['wing-down',phases[0].t],['pulse',(shots[1].t+shots[1].arrival)/2],
+    ['hit',breaks[0].arrival+.19],['bam',breaks[1].arrival+.25],['krak',breaks[2].arrival+.28],
+    ['last-boom',breaks.at(-1).arrival+.23],['arch',5.05],['crest',10.3],['quarry',22.7],['sweep',30.1],['finish',39.7]]){
     await writeFile(dest(label+'.jpg'),await frame(t));
   }
   const opening=await frame(1.1),reveal=await frame(38.6);
@@ -54,7 +63,7 @@ try{
       await new Promise((resolve,reject)=>encoder.stdin.write(jpeg,e=>e?reject(e):resolve()));
       if((i+1)%300===0)console.log((i+1)+'/'+frames);
     }
-    encoder.stdin.end();const [code]=await finished;assert.equal(code,0);await rename(partial,dest('wingrun.mp4'));
+    encoder.stdin.end();const [code]=await finished;assert.equal(code,0);await rename(partial,dest('overdrive.mp4'));
   }
   if(!process.argv.includes('--stills')){
     await page.goto(url);await page.waitForFunction(()=>window.vane?.state.t>.1);
@@ -67,7 +76,7 @@ try{
     await page.locator('#audio').click();await page.waitForFunction(()=>window.vane.state.sound);
     await page.locator('#pause').click();await page.waitForFunction(t=>window.vane.state.t>t+.12,stopped.t);
     await page.keyboard.press('KeyR');await page.waitForFunction(()=>window.vane.state.t<1&&window.vane.state.lateral===0&&window.vane.state.lift===0);
-    await page.waitForFunction(()=>window.vane.state.t>2.0);
+    await page.waitForFunction(()=>window.vane.state.t>.48);
     await page.keyboard.down('KeyJ');await page.waitForFunction(()=>window.vane.state.manual&&window.vane.state.breaks>=1);await page.keyboard.up('KeyJ');
     const completed=await page.evaluate(()=>window.vane.state.shots);
     await page.waitForFunction(()=>window.vane.state.t===40&&!window.vane.state.running,null,{timeout:65000});

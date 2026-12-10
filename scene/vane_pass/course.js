@@ -11,15 +11,24 @@ export function floorY(x,s) {
   const ripple=.48*Math.sin(x*.062+s*.026)+.28*Math.sin(s*.071-x*.048);
   return ripple+3*ease(145,204,s)-27*ease(212,247,s);
 }
-// Two-second control stations. The second half is a continuous sweep around
-// the western salt benches, bringing the cutter back across the pilot's nose.
+// Station time describes the surveyed curve. A separate continuous clock
+// drives the flight so acceleration never introduces a position or bank cut.
+export function routeTime(t){
+  return 1.82*t+.52*Math.sin(1.28*t)-.28*Math.sin(.49*t);
+}
+export function throttle(t){
+  return clamp((1.82+.6656*Math.cos(1.28*t)-.1372*Math.cos(.49*t)-1.01)/1.62,0,1);
+}
 const stations=[];
 for(let t=-4;t<=20;t+=2){
   const s=13.6*t;
   stations.push([centre(s),5.85+.46*Math.sin(s*.063)+42*ease(151,249,s),s]);
 }
 stations.push([-6,44,300],[-24,39,326],[-46,41,348],[-69,45,365],[-86,44,388],
-  [-97,41,414],[-98,40.5,440],[-88,47,458],[-68,57,472],[-45,68,480],[-19,73,483],[6,76,485]);
+  [-97,41,414],[-98,40.5,440],[-88,47,458],[-68,57,472],[-45,68,480],[-19,84,480],[6,94,464],
+  [27,87,441],[48,68,427],[74,50,419],[98,38,411],[123,34,420],[148,42,435],
+  [166,54,461],[174,64,500],[173,74,535],[153,79,561],[124,72,578],[90,63,581],
+  [53,58,565],[28,45,559],[10,36,544],[-8,34,524],[-22,40,503],[-38,48,477]);
 function station(t){
   const f=clamp(t*.5+2,1,stations.length-2.001),i=Math.floor(f),u=f-i,v=1-u;
   const b0=v*v*v/6,b1=(3*u**3-6*u*u+4)/6,b2=(-3*u**3+3*u*u+3*u+1)/6,b3=u**3/6;
@@ -39,11 +48,14 @@ function station(t){
 }
 function heading(k){return -Math.atan2(k.dx,k.ds);}
 export function pose(t,lateral=0,lift=0,lean=0) {
-  const k=station(t),yaw=heading(k),s=k.s;
-  const bend=heading(station(t+.50))-heading(station(t-.50));
-  const roll=.65*Math.tanh(bend*1.60)+.036*Math.sin(t*1.36)-lean*.22;
+  const q=routeTime(t),k=station(q),yaw=heading(k),s=k.s;
+  const angle=heading(station(q+.61))-heading(station(q-.61));
+  const bend=Math.atan2(Math.sin(angle),Math.cos(angle));
+  const slalom=ease(12,16,q)*(.86*Math.sin(.95*q+.3)+.57*Math.sin(.52*q));
+  const roll=(.64+.15*ease(150,190,s))*Math.tanh(bend*1.16)+.076*slalom+.035*Math.sin(t*1.65)-lean*.22;
   const narrow=1-.54*(1-ease(2,20,Math.abs(s-archAt)));
-  const x=k.x+Math.cos(yaw)*lateral*narrow,z=-s-Math.sin(yaw)*lateral*narrow;
+  const shift=lateral*narrow+slalom;
+  const x=k.x+Math.cos(yaw)*shift,z=-s-Math.sin(yaw)*shift;
   const gate=1-ease(3,17,Math.abs(s-archAt));
   const nominal=k.y-.50*gate+lift*.82*(lift>0?1-.37*gate:1);
   const floor=floorY(x,-z)+3.0+4.99*Math.abs(Math.sin(roll));
@@ -51,9 +63,23 @@ export function pose(t,lateral=0,lift=0,lean=0) {
   return {x,y,z,s,yaw,pitch:Math.atan2(k.dy,Math.hypot(k.dx,k.ds))*.92,roll};
 }
 export function wingPhase(t){
-  return Math.PI*2*(.76*t+.13*Math.sin(.87*t)+.10*Math.sin(.33*t));
+  return Math.PI*2*(1.05*t+.14*Math.sin(1.12*t)+.10*Math.sin(.41*t));
 }
 export function chase(t,lateral=0,lift=0){
-  const reveal=ease(14.7,19.8,t),lag=pose(t-.24,lateral*.69,lift*.75),back=7.75+4.3*reveal;
-  return {x:lag.x+Math.sin(lag.yaw)*back,y:lag.y+3.78+1.95*reveal,z:lag.z+Math.cos(lag.yaw)*back,roll:lag.roll};
+  const reveal=ease(8,11,t),lag=pose(t-.14,lateral*.69,lift*.75),back=7.2+1.4*reveal;
+  return {x:lag.x+Math.sin(lag.yaw)*back,y:lag.y+3.1+.84*reveal,z:lag.z+Math.cos(lag.yaw)*back,roll:lag.roll};
+}
+export function frameFlight(cam,t,a,lateral=0,lift=0){
+  const reveal=ease(8,11,t),lag=chase(t,lateral,lift),lead=pose(t+.24,lateral*.55,lift*.70);
+  cam.position.set(lag.x,lag.y,lag.z);
+  cam.fov=(cam.aspect<1?78:58)+3*reveal+6.2*throttle(t);cam.updateProjectionMatrix();
+  // Frame the pilot below the horizon on steep climbs as well as in the flats.
+  // Looking a little into the turn leaves room for a crossing drone.
+  const x=a.x-lag.x,z=a.z-lag.z;
+  const yaw=Math.atan2(x+.4*(lead.x-a.x),z+.4*(lead.z-a.z));
+  const tilt=Math.atan2(a.y-lag.y,Math.hypot(x,z))+cam.fov*Math.PI/180*(.141+.016*reveal);
+  const bank=Math.sin(lag.roll*.26);
+  cam.up.set(bank*Math.cos(yaw),1,-bank*Math.sin(yaw));
+  cam.lookAt(lag.x+Math.sin(yaw),lag.y+Math.tan(tilt),lag.z+Math.cos(yaw));
+  cam.updateMatrixWorld();
 }

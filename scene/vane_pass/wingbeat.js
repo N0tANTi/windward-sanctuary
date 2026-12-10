@@ -5,7 +5,7 @@ function glide(t,start,end){
   return ease(start,start+.8,t)*(1-ease(end-.8,end,t));
 }
 export function joints(t,side,bank=0){
-  const phase=wingPhase(t),rest=Math.max(glide(t,7.65,10.65),glide(t,20.8,23.8),glide(t,32.7,35.35));
+  const phase=wingPhase(t),rest=Math.max(glide(t,4.5,6.0),glide(t,11.4,13.3),glide(t,26.6,28.1));
   const drive=(1-.90*rest)*(.91+.20*Math.sin(.43*t-.6));
   const shoulder=.105+drive*(.48*Math.sin(phase)+.072*Math.sin(2*phase+.6))-.075*side*bank;
   const wrist=.10+drive*(.40*Math.sin(phase-.91)-.17*Math.sin(phase));

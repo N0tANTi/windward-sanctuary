@@ -45,9 +45,20 @@ const march=`
 precision highp sampler3D;
 in vec2 uvScreen;out vec4 result;
 uniform sampler3D field;uniform sampler2D sceneDepth;
+uniform highp sampler2DShadow canopyShadow;
+uniform mat4 sunMatrix;uniform vec3 corridorOrigin;
 uniform mat4 inverseLens;uniform mat3 orientation;uniform vec3 eye,source;
 uniform float time,scale,nearClip,farClip,pulse,wide,strength;
 float n(vec3 p){return texture(field,p).r;}
+float canopySun(vec3 p){
+  vec3 world=corridorOrigin+vec3(p.x,p.y,-p.z)*scale;
+  vec3 uv=(sunMatrix*vec4(world,1.)).xyz;
+  if(any(lessThan(uv,vec3(0.)))||any(greaterThan(uv,vec3(1.))))return 1.;
+  vec2 d=2.7/vec2(textureSize(canopyShadow,0));
+  float z=uv.z-.00034;
+  return .25*(texture(canopyShadow,vec3(uv.xy+d,z))+texture(canopyShadow,vec3(uv.xy-d,z))+
+    texture(canopyShadow,vec3(uv.xy+d*vec2(1,-1),z))+texture(canopyShadow,vec3(uv.xy+d*vec2(-1,1),z)));
+}
 float bank(vec3 p,vec3 center,vec3 radii){vec3 q=(p-center)/radii;return 1.-dot(q,q);}
 float ventSteam(vec3 p,vec3 foot){
   float h=p.y-foot.y;
@@ -60,12 +71,17 @@ float ventSteam(vec3 p,vec3 foot){
   return .14*max(0.,envelope+2.0*(n(flow)-.50)+.80*(n(flow*3.1)-.5))*(1.-smoothstep(6.,17.,h));
 }
 float sprayBank(vec3 p,vec3 foot,float side){
-  float h=p.y-foot.y;if(h<-.4||h>9.)return 0.;
-  vec3 q=p-foot+vec3(side*(h*.71+.44*sin(time*1.9)),0.,-h*.24);
-  float shape=1.-dot(q/vec3(4.+.42*h,7.4,4.7+.25*h),q/vec3(4.+.42*h,7.4,4.7+.25*h));
-  if(shape<-.48)return 0.;
-  vec3 uv=p*.087+vec3(.08*side,-.15,-.05)*time;
-  return .084*max(0.,shape+1.85*(n(uv)-.50)+.73*(n(uv*3.4)-.50));
+  vec3 q=p-foot;float run=-side*q.x;
+  if(run< -4.5||run>19.||q.y<-.4||q.y>7.8||abs(q.z)>13.)return 0.;
+  float bend=.48*sin(time*.76-run*.31);
+  float pool=bank(q,vec3(-side*2.,1.22,.35),vec3(5.1,2.18,4.7));
+  float drift=bank(q,vec3(-side*8.3,1.72+bend*.26,2.6+bend),vec3(8.2,1.45,4.4));
+  float lift=bank(q,vec3(-side*5.2,3.95+.33*bend,-1.8+bend),vec3(4.7,2.35,2.8));
+  float shape=max(pool,max(.77*drift,.68*lift));if(shape<-.45)return 0.;
+  vec3 flow=q*vec3(.093,.128,.098)+time*vec3(.093*side,-.045,-.038);
+  float billow=n(flow),lace=n(flow*3.13+vec3(0.,-.032*time,billow));
+  float erosion=1.82*(billow-.51)+.73*(lace-.5);
+  return .102*max(0.,shape+erosion-.17)*(1.-smoothstep(10.,19.,run));
 }
 vec3 densities(vec3 p){
   float s=p.z,t=time;
@@ -77,7 +93,8 @@ vec3 densities(vec3 p){
                      bank(q,vec3(-24.,26.,100.),vec3(25.,7.,13.))));
     float vapor=max(bank(q,vec3(-6.,7.,-38.),vec3(17.,3.1,15.)),
                max(bank(q,vec3(6.,6.,-5.),vec3(19.,2.6,14.)),bank(q,vec3(-9.,6.,93.),vec3(19.,2.5,16.))));
-    float shape=max(crowns,vapor*.57);
+    float nearFalls=1.-smoothstep(3.,25.,abs(s+27.));
+    float shape=max(crowns,vapor*(.57-.16*nearFalls));
     if(shape>-.40){
       vec3 st=p*.024-vec3(t*.015,0.,0.);
       snow=max(0.,shape+1.7*(n(st)-.51)+.5*(n(st*3.7)-.52)-.28)*mix(.014,.095,smoothstep(11.,23.,p.y));
@@ -158,7 +175,12 @@ void main(){
       if(rho>.0006){
         vec3 occluder=densities(p+sun*3.4)+.85*densities(p+sun*9.)+.55*densities(p+sun*17.);
         float direct=exp(-7.8*(occluder.x+occluder.y));
+        if(wide<.5&&p.y<26.&&(p.z<130.||(p.z>285.&&p.z<316.)))direct*=.32+.68*canopySun(p);
         vec3 whiteout=vec3(.12,.185,.31)+vec3(.91,.82,.66)*direct*(.80+.54*forward);
+        if(wide<.5&&((p.z>-43.&&p.z<-12.)||(p.z>285.&&p.z<314.))&&p.y<11.){
+          vec3 bounced=vec3(.095,.20,.255)+vec3(.70,.72,.65)*direct*(.62+.43*forward);
+          whiteout=mix(whiteout,bounced,1.-smoothstep(6.,11.,p.y));
+        }
         float reflectedFire=pulse*exp(-length((p-source-vec3(0.,7.,0.))*vec3(1.,.61,1.))*.095);
         whiteout+=vec3(.73,.24,.041)*reflectedFire;
         float reach=length((p-(source+vec3(0.,10.,0.)))*vec3(1.,.72,1.));
@@ -226,11 +248,12 @@ function spindrift(){
   return snow;
 }
 
-export function mountainAir(renderer,macroFloor){
+export function mountainAir(renderer,macroFloor,sunShadow){
   const options={type:T.HalfFloatType,depthBuffer:false};
   const clouds=new T.WebGLRenderTarget(1,1,{...options,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
   const composite=new T.WebGLRenderTarget(1,1,options);
   const u={field:{value:densityTexture()},source:{value:new T.Vector3(vent.x,ventFloor,vent.s)},
+    canopyShadow:{value:null},sunMatrix:{value:sunShadow.matrix},corridorOrigin:{value:ORIGIN},
     eye:{value:new T.Vector3()},orientation:{value:new T.Matrix3()},inverseLens:{value:null},
     sceneDepth:{value:null},time:{value:0},pulse:{value:1},scale:{value:SCALE},wide:{value:0},strength:{value:1},nearClip:{value:0},farClip:{value:0}};
   const blend={film:{value:null},air:{value:clouds.texture},sceneDepth:u.sceneDepth,
@@ -250,6 +273,7 @@ export function mountainAir(renderer,macroFloor){
     u.orientation.value.setFromMatrix4(camera.matrixWorld);u.inverseLens.value=camera.projectionMatrixInverse;
     u.time.value=t;u.scale.value=scale;u.pulse.value=firePulse(t);u.wide.value=Number(wide);
     u.strength.value=wide?1:1-smooth(27.9,29.05,t);
+    u.canopyShadow.value=sunShadow.map.depthTexture;
     u.sceneDepth.value=film.depthTexture;u.nearClip.value=camera.near;u.farClip.value=camera.far;
     quad.material=air;renderer.setRenderTarget(clouds);renderer.render(screen,ortho);
     blend.film.value=film.texture;blend.dims.value.set(cw,ch);

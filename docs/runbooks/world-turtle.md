@@ -11,7 +11,7 @@ node scene/world_turtle/capture.mjs --voyage --stills
 node scene/world_turtle/capture.mjs --voyage
 ```
 
-林隙与星河版输出到 `output/world_turtle/nursery/voyage/starlight/`。第一条命令用断网 Edge 检查播放、拖动和声音，并在 2.40、3.80、12.20、16.50、19.85、26.55、28.85、35.98 秒逐通道核对回看画面。第二条命令生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。相邻的 `estuary/` 保存河口揭示版，源码为 `ec2b6f1`。更早的风雪版和连续航线版分别保存在 `weather/`（`7525f15`）和 `passage/`（`c3aecd6`）。
+风过双瀑版输出到 `output/world_turtle/nursery/voyage/windfall/`。第一条命令用断网 Edge 检查播放、拖动和声音，并在 2.40、3.80、12.20、16.50、19.85、26.55、28.85、35.98 秒逐通道核对回看画面。第二条命令生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。相邻的 `starlight/` 保存林隙与星河版（`77642e4`），`estuary/` 保存河口揭示版（`ec2b6f1`）。更早的风雪版和连续航线版分别保存在 `weather/`（`7525f15`）和 `passage/`（`c3aecd6`）。
 
 | 片中时间 | 镜头和声音 |
 | --- | --- |
@@ -29,12 +29,14 @@ node scene/world_turtle/capture.mjs --voyage
 
 林隙与星河版用 `leaf-branches.js` 生成近岸阔叶树的木枝、侧枝和独立叶片。0 秒看河谷两侧的叶隙，12.20 秒看秋林透出的雪坡。`cascades.js` 从每股水的离岸位置求与岩石、河床或水面的首次交点，同一落点产生飞溅与沿岩面的分流。2.40～3.15 秒看右岸岩台，24.70 秒看左岸的第二处泉瀑。28.85 和 35.98 秒检查眼睛与腹部大陆边缘的可读性，银河、暗尘带和亮星固定在天球上。
 
+风过双瀑版在 0–3 秒的河岸和 12 秒的秋林使用同一阵风驱动木枝、叶柄与投影。看枝梢回摆时叶缘能否透出天光。2.40 秒右岸和 24.70 秒左岸可见主水股撞上岩台，`impact-spray.js` 在接触处绘制展开的水片、弹起的水珠和较慢的细雾。`mountain-air.js` 负责贴着潭面顺风飘散的体积雾。复核这两段时留意水片、飞沫与岩壁遮挡的先后，以及奶娃在远雾中的出现时间。
+
 下面第一条 Python 命令完整解码音视频，检查 2160 个均匀间隔的显示时间戳、连续缩图有无重复，以及山口和原剪接点的相邻帧变化。第二条用本机参考片生成三栏取帧和左右同步播放的新旧对照。两版成片按同一时刻取帧，参考片按地貌对应。
 
 ```powershell
 $voyage = 'output/world_turtle/nursery/voyage'
-python scene/world_turtle/verify_voyage.py "$voyage/starlight/belly-voyage.mp4" --previous "$voyage/estuary/belly-voyage.mp4"
-python scene/world_turtle/compare.py $referenceVideo "$voyage/estuary/belly-voyage.mp4" "$voyage/starlight/belly-voyage.mp4" "$voyage/starlight" --voyage
+python scene/world_turtle/verify_voyage.py "$voyage/windfall/belly-voyage.mp4" --previous "$voyage/starlight/belly-voyage.mp4"
+python scene/world_turtle/compare.py $referenceVideo "$voyage/starlight/belly-voyage.mp4" "$voyage/windfall/belly-voyage.mp4" "$voyage/windfall" --voyage
 ```
 
 ## 10 秒样片重建

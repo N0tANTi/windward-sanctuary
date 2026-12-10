@@ -94,7 +94,7 @@ function passageScene(){
   };
 }
 const advance=__VOYAGE__?passageScene():sampleScene();
-const expose=optics(renderer,scene,camera,__VOYAGE__?mountainAir(renderer,aerialCraterHeight()):null);
+const expose=optics(renderer,scene,camera,__VOYAGE__?mountainAir(renderer,aerialCraterHeight(),key.shadow):null);
 const duration=__VOYAGE__?DURATION:10,manual=new URLSearchParams(location.search).has('capture');
 let width=0,height=0,shadowPhase=-1,lastTime=0;
 function render(t) {
@@ -102,7 +102,7 @@ function render(t) {
   if(width!==w||height!==h){width=w;height=h;renderer.setSize(w,h,false);camera.aspect=w/h;}
   pose(camera,t);const phase=advance(t,h);
   const changed=__NURSERY__&&phase!==shadowPhase;
-  if(__VOYAGE__&&t!==lastTime&&Math.min(t,lastTime)<29.1&&Math.max(t,lastTime)>21.9)
+  if(__VOYAGE__&&t!==lastTime&&(phase===0||Math.min(t,lastTime)<29.1&&Math.max(t,lastTime)>21.9))
     renderer.shadowMap.needsUpdate=true;
   if(changed){
     if(__VOYAGE__){

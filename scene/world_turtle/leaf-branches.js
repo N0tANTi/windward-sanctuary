@@ -4,7 +4,7 @@ import {geometry,random,vec} from './core.js';
 // One unit bough grows along +X. The caller places it at a real fork in
 // the trunk. The buds, blades and woody shoot share their attachment points.
 export function leafBranch(seed,autumn){
-  const rng=random(seed),wood=[],woodIdx=[],p=[],idx=[],colour=[],veins=[],wind=[],variation=[];
+  const rng=random(seed),wood=[],woodIdx=[],p=[],idx=[],colour=[],veins=[],hinges=[],variation=[];
   const phase=rng()*6.28;
   function stem(points,r0,r1){
     const first=wood.length/3,sides=5;
@@ -34,7 +34,8 @@ export function leafBranch(seed,autumn){
       const r=width*outline*(1+.14*v*Math.sin(u*4.+tint*6.28));
       const tip=root.clone().addScaledVector(direction,length*u).addScaledVector(side,r*v+curve*length*u*u);
       tip.y+=length*(pitch*u+.19*Math.sin(Math.PI*u)-.29*u*u)-Math.abs(v)*r*.33+v*r*(roll+u*curl);
-      tip.toArray(p,p.length);veins.push(v,u);wind.push(u*length);variation.push(tint);
+      tip.toArray(p,p.length);veins.push(v,u);
+      hinges.push(root.x,root.y,root.z,yaw);variation.push(tint);
       const pigment=shade*(1+.12*v+.09*u);
       colour.push(pigment*(.80+.36*tint+.055*u),pigment,pigment*(1.10-.19*tint));
     }
@@ -60,24 +61,67 @@ export function leafBranch(seed,autumn){
     blade(shoot(.97),yaw,.16+.06*rng(),.23);
   }
   const leaves=geometry(p,idx,veins,colour);
-  leaves.setAttribute('flutter',new T.Float32BufferAttribute(wind,1));
+  leaves.setAttribute('hinge',new T.Float32BufferAttribute(hinges,4));
   leaves.setAttribute('pigment',new T.Float32BufferAttribute(variation,1));
   return {leaves,wood:geometry(wood,woodIdx)};
 }
 
-export function thinLeafMaterial(time){
-  const m=new T.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:T.DoubleSide});
+const windField=`
+uniform float windTime;
+mat3 turnY(float a){float s=sin(a),c=cos(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}
+mat3 turnZ(float a){float s=sin(a),c=cos(a);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
+mat3 turnX(float a){float s=sin(a),c=cos(a);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);}
+// A gust advances across the bank. Branches on the same tree share the
+// arriving pressure but differ in orientation, stiffness and response time.
+vec2 windAt(vec2 foot,float reach){
+  float along=dot(foot,vec2(.91,-.42)),across=dot(foot,vec2(.42,.91));
+  float t=windTime-.14*reach;
+  float front=1.79*t-.165*along+.71*sin(.067*across-.43*t);
+  float swell=smoothstep(-.59,.89,sin(front)+.36*sin(.52*front+.38*t));
+  float recoil=sin(front-.89)+.37*sin(front*1.82-.1*across);
+  return vec2(.23+.83*swell+.17*recoil,swell);
+}
+`;
+function windyShader(s,time,kind){
+  const leaf=kind==='leaf',palm=kind==='palm';
+  s.uniforms.windTime=time;
+  s.vertexShader=windField+(leaf?'attribute vec4 hinge;attribute float pigment;\n':'')+s.vertexShader;
+  const motion=`
+    vec3 anchor=${leaf?'hinge.xyz':'position'};
+    float reach=${palm?'length(anchor.xz)*.72':'length(anchor.xz)'};
+    vec2 foot=instanceMatrix[3].xz,pressure=windAt(foot,reach);
+    vec3 wx=normalize(instanceMatrix[0].xyz),wz=normalize(instanceMatrix[2].xyz);
+    vec3 breeze=vec3(.91,0.,-.42);
+    float flex=smoothstep(.0,1.44,reach);
+    float sideForce=dot(breeze,wz),alongForce=dot(breeze,wx);
+    float response=pressure.x*flex;
+    mat3 limb=turnY(-.29*sideForce*response)*turnZ((.13+.14*alongForce)*response);
+    ${palm?`limb=turnY(.07*response)*turnX(-.18*dot(wz,breeze)*response)*turnZ(.18*dot(wx,breeze)*response);`:''}
+    mat3 tipTurn=mat3(1.);
+    ${leaf?`float wave=sin(6.1*windTime+anchor.x*1.8+anchor.z*3.1-.17*dot(foot,vec2(.91,-.42))+2.1*pigment);
+    float tremor=sin(10.9*windTime+12.*pigment+2.3*anchor.z);
+    float flap=(.13+.29*pressure.y)*wave+.071*pressure.y*tremor;
+    float twist=(.09+.22*pressure.y)*sin(4.8*windTime+9.2*pigment+anchor.x);
+    mat3 bearing=turnY(-hinge.w);
+    tipTurn=bearing*turnX(twist)*turnZ(flap)*turnY(hinge.w);`:''}
+    vec3 windPosition=limb*(anchor+tipTurn*(position-anchor));
+  `;
+  s.vertexShader=s.vertexShader.replace('void main() {','void main() {\n'+motion)
+    .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=limb*tipTurn*objectNormal;')
+    .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=windPosition;');
+}
+export function windMaterial(time,kind){
+  const m=new T.MeshLambertMaterial(kind==='wood'?{color:'#655040'}:{vertexColors:true,side:T.DoubleSide});
   m.onBeforeCompile=s=>{
-    s.uniforms.leafTime=time;
-    s.vertexShader='uniform float leafTime;attribute float flutter,pigment;varying vec2 bladeUV;varying float leafHue;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      bladeUV=uv;leafHue=pigment;
-      float wind=sin(1.8*leafTime+instanceMatrix[3].x*.39+instanceMatrix[3].z*.27);
-      transformed.y+=flutter*(.051*wind+.028*sin(3.6*leafTime+position.z*13.));`);
-    s.fragmentShader='varying vec2 bladeUV;varying float leafHue;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    windyShader(s,time,kind);
+    if(kind!=='leaf')return;
+    s.vertexShader='varying vec2 bladeUV;varying float leafHue,bladeLight;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      bladeUV=uv;leafHue=pigment;bladeLight=smoothstep(.20,1.14,length(hinge.xz));`);
+    s.fragmentShader='varying vec2 bladeUV;varying float leafHue,bladeLight;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       float lateral=abs(bladeUV.x),tip=bladeUV.y;
       float teeth=sin(80.*tip+leafHue*8.)*.027;
-      if(lateral>.976+teeth)discard;
       float aa=max(fwidth(tip)*8.,.016);
+      if(lateral>.976+teeth)discard;
       float f=abs(fract(7.3*tip-.77*lateral-.15*lateral*lateral+.1*leafHue)-.5);
       float veins=(1.-smoothstep(.022,.025+aa,f))*(1.-smoothstep(.08,.18,aa));
       diffuseColor.rgb*=.90+.13*tip+.11*veins;
@@ -88,9 +132,20 @@ export function thinLeafMaterial(time){
       float thickness=smoothstep(.025,.14,abs(bladeUV.x));
       float edge=smoothstep(.68,1.,abs(bladeUV.x));
       float incidence=abs(dot(normal,sun));
+      outgoingLight*=mix(vec3(.59,.69,.78),vec3(1.07,1.02,.95),bladeLight);
       outgoingLight+=diffuseColor.rgb*vec3(1.29,1.06,.49)*(.045+.58*through)*(.16+.84*incidence)*(.34+.53*thickness+.40*edge);
+      vec3 halfLight=normalize(sun+normalize(vViewPosition));
+      float wax=pow(max(0.,dot(normal,halfLight)),17.);
+      outgoingLight+=vec3(.095,.093,.060)*wax*(.23+.77*bladeLight)*(.66+.34*leafHue);
       outgoingLight+=vec3(.026,.026,.009)*(1.-thickness)*sin(3.14159*bladeUV.y);
       #include <opaque_fragment>`);
   };
+  m.customProgramCacheKey=()=>'river-wind-'+kind;
+  return m;
+}
+export function windDepth(time,kind){
+  const m=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
+  m.onBeforeCompile=s=>windyShader(s,time,kind);
+  m.customProgramCacheKey=()=>'river-depth-'+kind;
   return m;
 }

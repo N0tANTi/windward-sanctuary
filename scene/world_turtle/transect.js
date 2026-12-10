@@ -5,7 +5,7 @@ import {riverLife} from './river-life.js';
 import {shoreDetail} from './shore-detail.js';
 import {firePulse,ventFloor} from './mountain-air.js';
 import {leafSpray,mottled,palmLeaves} from './land.js';
-import {leafBranch,thinLeafMaterial} from './leaf-branches.js';
+import {leafBranch,windMaterial,windDepth} from './leaf-branches.js';
 import {trackX,vent,station,riverWidth,riverAxis,riverLevel,shore,mouth,waterLevel,SCALE} from './voyage-camera.js';
 import {surfaceHeight as relief,inCascade} from './voyage-surface.js';
 
@@ -137,7 +137,7 @@ function redRocks(parent){
 }
 // Crown and loose leaf instances along the entire continent would otherwise be
 // submitted even when most are behind the viewer, including in the reflection.
-function forestBatches(parent,shape,material,entries,shadows=false){
+function forestBatches(parent,shape,material,entries,shadows=false,depth=null){
   const tiles=new Map();
   for(const e of entries){
     const id=Math.floor(e[0]/30)+','+Math.floor(e[2]/32);
@@ -147,6 +147,7 @@ function forestBatches(parent,shape,material,entries,shadows=false){
   for(const group of tiles.values()){
     const trees=batch(parent,shape,material,group);
     trees.castShadow=shadows;trees.receiveShadow=true;
+    if(depth)trees.customDepthMaterial=depth;
   }
 }
 function firCrown(seed,frost){
@@ -247,13 +248,14 @@ function grove(parent,time){
     const k=.83+.36*noise(v.getX(i)*9+v.getZ(i)*7,v.getY(i)*12);v.setXYZ(i,v.getX(i)*k,v.getY(i)*k,v.getZ(i)*k);
   }rough.computeVertexNormals();
   const bark=mat(0xffffff);
-  const translucent=thinLeafMaterial(time),twigs=new T.MeshLambertMaterial({color:'#655040'});
+  const translucent=windMaterial(time,'leaf'),twigs=windMaterial(time,'wood');
+  const leafShade=windDepth(time,'leaf'),branchShade=windDepth(time,'wood');
   branches.forEach((entries,i)=>{
     const bough=leafBranch(170+i*27,i>=3);
-    forestBatches(parent,bough.leaves,translucent,entries,true);
-    forestBatches(parent,bough.wood,twigs,entries.map(e=>[...e.slice(0,7),null,...e.slice(8)]));
+    forestBatches(parent,bough.leaves,translucent,entries,true,leafShade);
+    forestBatches(parent,bough.wood,twigs,entries.map(e=>[...e.slice(0,7),null,...e.slice(8)]),true,branchShade);
   });
-  forestBatches(parent,palmLeaves(),new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),palms);
+  forestBatches(parent,palmLeaves(),windMaterial(time,'palm'),palms,true,windDepth(time,'palm'));
   forestBatches(parent,rough,mottled('leaf'),crowns,true);
   const [spray,foliage]=leafSpray();forestBatches(parent,spray,foliage,leaves);
   for(let i=0;i<3200;i++){
@@ -313,6 +315,9 @@ function stream(parent,time){
       bed=mix(bed,shallows,shoal*(.71+.25*delta));
       bed+=vec3(.058,.084,.055)*(1.-smoothstep(.012,.064,network))*(.07+.93*shoal);
       vec3 water=mix(bed,reflected*vec3(.83,.89,.87),(.19+.58*fresnel)*(1.-.40*delta));
+      float forest=(1.-smoothstep(-20.,13.,p.y))+smoothstep(55.,76.,p.y)*(1.-smoothstep(125.,149.,p.y));
+      float deep=forest*(1.-shoal)*smoothstep(.22,1.12,column);
+      water*=mix(vec3(1.),vec3(.67,.76,.83),deep);
       float riffle=nn(vec2(p.x*2.+chop,p.y*4.8+time*1.6));
       water=mix(water,vec3(.27,.49,.54),melt*(.19+.35*bank));
       water+=vec3(.22,.28,.26)*melt*smoothstep(.67,.87,riffle+.12*bank);

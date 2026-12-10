@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {engraving} from './engraving.js';
+import {weather,cloudProjection} from './weather.js';
 
 T.ColorManagement.enabled = false;
 export const V = (x,y,z) => new T.Vector3(x,y,z);
@@ -20,25 +21,27 @@ function rgb(hex) {
 
 const fogGLSL=`
 vec3 atmosphere(vec3 c,float depth) {
-  float haze=1.-exp(-max(depth-20.,0.)*.00162);
+  float haze=1.-exp(-max(depth-20.,0.)*(.00162+.00220*rain));
   vec3 dust=mix(vec3(.79,.59,.50),vec3(.89,.69,.61),smoothstep(160.,650.,depth));
+  dust=mix(dust,vec3(.47,.57,.66),cover*.89);
+  dust=mix(dust,vec3(.96,.71,.52),clearing*.76);
   return mix(c,dust,haze);
 }`;
 const print = new T.ShaderMaterial({
   side:T.DoubleSide, lights:true, vertexColors:true,
-  uniforms:T.UniformsUtils.merge([T.UniformsLib.lights]),
+  uniforms:{...T.UniformsUtils.merge([T.UniformsLib.lights]),...weather},
   vertexShader:`
     #include <common>
     #include <shadowmap_pars_vertex>
     attribute float substrate;
-    varying vec3 pigment,local,face;
+    varying vec3 pigment,local,face,world;
     varying float depth,kind;
     void main(){
       vec4 worldPosition=modelMatrix*vec4(position,1.);
       vec4 mvPosition=viewMatrix*worldPosition;
       vec3 transformedNormal=normalMatrix*normal;
       #include <shadowmap_vertex>
-      local=position;kind=substrate;face=mat3(modelMatrix)*normal; pigment=color;
+      local=position;world=worldPosition.xyz;kind=substrate;face=mat3(modelMatrix)*normal; pigment=color;
       depth=-mvPosition.z; gl_Position=projectionMatrix*mvPosition;
     }`,
   fragmentShader:`
@@ -47,8 +50,9 @@ const print = new T.ShaderMaterial({
     #include <shadowmap_pars_fragment>
     uniform bool receiveShadow;
     #include <shadowmask_pars_fragment>
-    varying vec3 pigment,local,face;
+    varying vec3 pigment,local,face,world;
     varying float depth,kind;
+    ${cloudProjection}
     ${fogGLSL}
     ${engraving}
     void main(){
@@ -60,18 +64,48 @@ const print = new T.ShaderMaterial({
       vec3 c=mix(shade,pigment*vec3(1.04,1.0,.94),sun);
       float shadow=getShadowMask();
       c=mix(c*vec3(.51,.52,.65)+vec3(.038,.030,.067),c,shadow);
-      c=etch(c,local,n,kind,sun*shadow);
+      float cloud=cloudCoverAt(world),shadeAmount=cover*(.17+.83*cloud);
+      if(kind<2.5)c=etch(c,local,n,kind,sun*shadow);
+      c=mix(c,c*vec3(.52,.665,.82)+vec3(.027,.041,.069),shadeAmount);
+      float opening=1.-cloud;
+      c+=clearing*(.18+.82*opening)*sun*shadow*(c*.18+vec3(.071,.028,-.065));
+      if(kind>2.5){
+        vec3 ray=reflect(normalize(world-cameraPosition),vec3(0,1,0));
+        vec2 reflected=cloudUV(world.xz+ray.xz*(220.-world.y)/max(.09,ray.y));
+        float cloudLight=1.-smoothstep(cloudEdge()-.04,cloudEdge()+.06,texture2D(cloudField,reflected).r);
+        float ripple=field(world.xz*vec2(.13,.87)+vec2(-.37,.26)*weatherTime);
+        float lines=smoothstep(.68,.79,ripple)*(1.-smoothstep(230.,650.,depth));
+        vec3 waterSky=mix(vec3(.215,.39,.46),vec3(.44,.65,.68),cloudLight);
+        c=mix(c,waterSky,(.12+.62*shadeAmount)*.89);
+        float path=smoothstep(.22,.92,dot(normalize(ray.xz+vec2(.0001)),normalize(lightVector.xz)));
+        c+=lines*(.10+.17*rain+.43*clearing*path)*(.45+.55*cloudLight)
+          *mix(vec3(.32,.43,.45),vec3(.90,.61,.32),clearing);
+        vec2 cell=world.xz*.49;
+        float seed=hash2(floor(cell)),phase=fract(weatherTime*(1.35+.45*seed)+seed*9.);
+        float radius=length(fract(cell)-.5);
+        float aa=max(.018,fwidth(radius));
+        float ring=(1.-smoothstep(aa,2.*aa,abs(radius-(.05+.35*phase))))*(1.-phase);
+        c+=rain*ring*.22*(1.-smoothstep(45.,160.,depth))*vec3(.58,.73,.76);
+      }
+      vec3 air=atmosphere(c,depth);
+      if(clearing>.001){
+        vec3 beamPoint=mix(cameraPosition,world,.63);
+        float shaft=(1.-cloudCoverAt(beamPoint))*smoothstep(32.,240.,depth)*clearing;
+        vec3 sight=world-cameraPosition;
+        air=mix(air,vec3(1.,.79,.53),shaft*.095+.32*sunlitMist(cameraPosition,normalize(sight),length(sight)));
+      }
       float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))-.5;
-      gl_FragColor=vec4(atmosphere(c,depth)+grain*.004,1.);
+      gl_FragColor=vec4(air+grain*.004,1.);
     }`
 });
 print.shadowSide=T.DoubleSide;
 const pen=new T.ShaderMaterial({
   vertexColors:true, transparent:true, depthWrite:false,
+  uniforms:weather,
   vertexShader:`varying vec3 ink; varying float depth;
     void main(){vec4 p=modelViewMatrix*vec4(position,1.);ink=color;depth=-p.z;
       gl_Position=projectionMatrix*p;gl_Position.z-=.000018*gl_Position.w;}`,
-  fragmentShader:`varying vec3 ink; varying float depth; ${fogGLSL}
+  fragmentShader:`uniform float cover,rain,clearing;varying vec3 ink; varying float depth; ${fogGLSL}
     void main(){gl_FragColor=vec4(atmosphere(ink*.78,depth),mix(.96,.35,smoothstep(50.,340.,depth)));}`
 });
 

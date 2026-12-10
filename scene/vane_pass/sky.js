@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {seeded} from './ink.js';
+import {weather,cloudProjection} from './weather.js';
 
 function cloudMap(){
   const canvas=document.createElement('canvas');canvas.width=4096;canvas.height=768;
@@ -22,11 +23,62 @@ function cloudMap(){
   }
   const tex=new T.CanvasTexture(canvas);tex.wrapS=T.RepeatWrapping;return tex;
 }
+// Paint a panoramic cloud bank from overlapping volumes. The front surface
+// supplies the light and the shaded belly, including at the joins of lobes.
+function cloudBanks(){
+  const canvas=document.createElement('canvas');canvas.width=4096;canvas.height=640;
+  const sky=canvas.getContext('2d'),rand=seeded(27374);
+  const fronts=[[.015,465,73],[.125,256,41],[.234,612,131],[.391,393,54],
+    [.49,340,88],[.565,204,37],[.68,573,116],[.798,247,54],[.925,574,99]];
+  for(const [az,width,height] of fronts){
+    const w=width,h=height+34,base=h-13,peak=.32+.36*rand();
+    const cloud=document.createElement('canvas');cloud.width=w;cloud.height=h;
+    const brush=cloud.getContext('2d'),plate=brush.createImageData(w,h);
+    const depth=new Float32Array(w*h);depth.fill(-1000);
+    function lobe(x,y,rx,ry,z,thick){
+      for(let row=Math.max(0,Math.floor(y-ry));row<Math.min(h,Math.ceil(y+ry));row++){
+        const dy=(row-y)/ry,span=Math.sqrt(Math.max(0,1-dy*dy));
+        for(let col=Math.max(0,Math.floor(x-rx*span));col<Math.min(w,Math.ceil(x+rx*span));col++){
+          const dx=(col-x)/rx,front=z+thick*Math.sqrt(Math.max(0,1-dx*dx-dy*dy));
+          const j=row*w+col,old=depth[j],join=Math.max(0,1-Math.abs(front-old)/4);
+          depth[j]=Math.max(front,old)+join*join;
+        }
+      }
+    }
+    for(let k=0;k<33;k++){
+      const u=(k+.35+.30*rand())/34;
+      const rise=Math.sin(Math.PI*u)**.67*(.19+.78*Math.exp(-((u-peak)**2)/.044));
+      const ry=height*rise*(.33+rand()*.15),rx=(15+w*.042)*(1.2-.45*u)*(.75+.54*rand());
+      lobe(u*w,base-height*rise+ry+rand()*7,rx,ry,7+rand()*8,rx*.80);
+      lobe(u*w,base-height*rise*.32,rx*1.30,Math.max(7,height*rise*.37),13+rand()*9,rx*.88);
+      if(k%2===1)lobe((u+.016)*w,base-height*rise*.56,rx*.68,ry*.66,21+rand()*5,rx*.62);
+    }
+    for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+      const i=y*w+x,z=depth[i],u=x/w;
+      const hem=base-5*Math.sin(Math.PI*u)**2+2.3*Math.sin(6.8*u+az)+1.6*Math.sin(22*u+az);
+      if(z<-900||y>hem)continue;
+      const dx=(Math.max(z-4,depth[i+1])-Math.max(z-4,depth[i-1]))*.5;
+      const dy=(Math.max(z-4,depth[i+w])-Math.max(z-4,depth[i-w]))*.5;
+      const sun=(.43*dx+.72*dy+.51)/Math.hypot(dx,dy,1);
+      const belly=Math.min(1,Math.max(0,(hem-y)/(height*.51)));
+      const light=Math.min(1,Math.max(0,.28+.48*sun+.24*belly));
+      const tone=.44*light+.56*Math.floor(light*5.999)/5;
+      const value=Math.min(255,62+185*tone+9*belly),j=i*4;
+      plate.data[j]=plate.data[j+1]=plate.data[j+2]=value;
+      plate.data[j+3]=Math.min(255,255*Math.min(1,hem-y)*Math.min(1,x/7,(w-1-x)/7));
+    }
+    brush.putImageData(plate,0,0);
+    const left=Math.round(az*4096-w*.5),top=Math.round(537+rand()*34-base);
+    for(const shift of [-4096,0,4096])sky.drawImage(cloud,left+shift,top);
+  }
+  const tex=new T.CanvasTexture(canvas);tex.wrapS=T.RepeatWrapping;return tex;
+}
 export function sky(){
   const mat=new T.ShaderMaterial({depthWrite:false,depthTest:false,side:T.BackSide,
-    uniforms:{clouds:{value:cloudMap()}},
+    uniforms:{...weather,clouds:{value:cloudMap()},banks:{value:cloudBanks()}},
     vertexShader:`varying vec3 dir;void main(){dir=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
-    fragmentShader:`varying vec3 dir;uniform sampler2D clouds;
+    fragmentShader:`varying vec3 dir;uniform sampler2D clouds,banks;
+    ${cloudProjection}
     float hash(vec2 p){return fract(sin(dot(p,vec2(45.7,121.2)))*4375.54);}
     float noise(vec2 a){vec2 p=floor(a),f=fract(a);f=f*f*(3.-2.*f);
       return mix(mix(hash(p),hash(p+vec2(1,0)),f.x),mix(hash(p+vec2(0,1)),hash(p+1.),f.x),f.y);}
@@ -34,7 +86,11 @@ export function sky(){
       vec3 d=normalize(dir);float h=max(d.y,0.);
       vec3 c=mix(vec3(1.,.823,.59),vec3(.49,.745,.76),smoothstep(-.04,.30,d.y));
       c=mix(c,vec3(.18,.48,.62),smoothstep(.14,.84,h));
-      float dist=distance(d,normalize(vec3(-.97,.61,-1.)));
+      vec3 rainSky=mix(vec3(.60,.66,.72),vec3(.18,.28,.42),smoothstep(-.045,.57,d.y));
+      c=mix(c,rainSky,smoothstep(.18,.93,cover)*.88);
+      vec3 amberSky=mix(vec3(1.,.765,.48),vec3(.31,.52,.68),smoothstep(-.03,.49,d.y));
+      c=mix(c,amberSky,clearing*.80);
+      float dist=distance(d,lightVector);
       c+=vec3(.20,.10,.012)*exp(-dist*5.);
       c=mix(c,vec3(1.,.947,.77),1.-smoothstep(.052,.053,dist));
       vec2 uv=vec2(.5+atan(d.x,-d.z)/6.283185,.14+asin(d.y)*1.12);
@@ -57,8 +113,8 @@ export function sky(){
         c=mix(c,moon,.80*(1.-smoothstep(.977,1.,rr)));
       }
       if(tilt.y<0.)c=mix(c,pale,belt*.76);
-      vec4 cl=texture2D(clouds,uv);
-      c=mix(c,cl.rgb,cl.a*smoothstep(.0,.045,h)*.93);
+      vec4 cl=texture2D(clouds,uv-vec2(.00042*weatherTime,0.));
+      c=mix(c,cl.rgb,cl.a*smoothstep(.0,.045,h)*(.86-.60*cover));
       vec2 skyPos=vec2(atan(d.x,-d.z),asin(d.y));
       float sw=exp(-pow((skyPos.x+.80)/.73,2.));
       float bank=.025+sw*(.12+.155*noise(skyPos*vec2(4.,9.))+.061*noise(skyPos*vec2(14.,17.)));
@@ -66,7 +122,34 @@ export function sky(){
       float curls=noise(skyPos*vec2(9.,13.))+.36*noise(skyPos*29.);
       vec3 sand=mix(vec3(.76,.54,.45),vec3(.96,.747,.52),smoothstep(.52,.55,curls+.5*skyPos.y));
       sand=mix(sand,vec3(1.,.86,.62),smoothstep(bank-.033,bank-.008,skyPos.y));
-      c=mix(c,sand,storm*.88);
+      c=mix(c,sand,storm*.7*(1.-cover*.8));
+      float az=skyPos.x/6.283185+.5;
+      vec2 bankUV=vec2(az-.00049*weatherTime,.14+skyPos.y*.98-.025*cover);
+      vec4 bankInk=texture2D(banks,bankUV);
+      vec3 bottom=mix(vec3(.65,.68,.74),vec3(.25,.35,.48),cover);
+      vec3 silver=mix(vec3(1.,.935,.78),vec3(.79,.85,.88),cover)-rain*vec3(.10,.087,.066);
+      bottom=mix(bottom,vec3(.55,.46,.54),clearing*.78);
+      silver=mix(silver,vec3(1.,.82,.59),clearing*.93);
+      vec3 tower=mix(bottom,silver,smoothstep(.28,.98,bankInk.r));
+      c=mix(c,tower,bankInk.a*smoothstep(-.055,.035,d.y)*(.66+.30*cover));
+      // Virga below the cloud line leans downwind in the distance.
+      float curtain=noise(vec2(az*43.+d.y*1.8-weatherTime*.075,3.))
+        +.21*noise(vec2(az*173.+d.y*9.-weatherTime*.24,8.));
+      float veil=smoothstep(.48,.86,curtain)*(1.-smoothstep(.025,.20,d.y))*smoothstep(-.12,-.025,d.y);
+      c=mix(c,vec3(.46,.57,.65),veil*cover*cover*.72);
+      float height=220.-cameraPosition.y;
+      vec2 deckPoint=cameraPosition.xz+d.xz*height/max(.085,d.y),deckUV=cloudUV(deckPoint);
+      float mass=texture2D(cloudField,deckUV).r,edge=cloudEdge();
+      float lod=max(.003,fwidth(mass)),sheet=smoothstep(edge-lod,edge+.016+lod,mass);
+      sheet*=1.-clearing*sunSlits(deckPoint);
+      vec4 cloudSample=texture2D(cloudField,deckUV+vec2(-.022,.014));
+      float sunward=cloudSample.r;
+      float relief=.17+.26*smoothstep(-.023,.115,mass-sunward)+.25*(1.-smoothstep(.03,.23,mass-edge));
+      relief+=.12*cloudSample.b+.10*smoothstep(.0,.06,mass-sunward)*(1.-smoothstep(.016,.075,mass-edge));
+      vec3 mantle=mix(bottom*.85,silver,relief);
+      c=mix(c,mantle,sheet*smoothstep(.05,.28,d.y)*(.52+.47*cover));
+      if(clearing>.001)c=mix(c,vec3(1.,.83,.56),.37*sunlitMist(cameraPosition,d,
+        min(350.,height/max(.06,d.y))));
       float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))-.5;
       gl_FragColor=vec4(c+.004*grain,1.);
     }`});

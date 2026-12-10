@@ -4,6 +4,7 @@ import {duration,pose,frameFlight,throttle,shutterTimes,takeAt} from './course.j
 import {landscape} from './canyon.js';
 import {kite,wake} from './kite.js';
 import {sky} from './sky.js';
+import {rainField,setWeather,weather} from './weather.js';
 import {contourPass} from './contour.js';
 import {makeAudio,filmMix,rate} from './sound.js';
 import {effects} from './pulse.js';
@@ -22,7 +23,8 @@ function start(){
   sun.shadow.bias=-.00028;sun.shadow.normalBias=.046;
   sun.shadow.camera.updateProjectionMatrix();scene.add(sun,sun.target);
   const land=landscape(), craft=kite(), stream=[wake(),wake()],pulses=effects();
-  scene.add(sky(),land,craft,pulses.group,...stream.map(v=>v.mesh));
+  const shower=rainField();
+  scene.add(sky(),land,craft,pulses.group,shower,...stream.map(v=>v.mesh));
   const audio=makeAudio(()=>new Promise((resolve,reject)=>{
     const url=URL.createObjectURL(new Blob([__SCORE_WORKER__],{type:'text/javascript'})),worker=new Worker(url);
     function close(){worker.terminate();URL.revokeObjectURL(url);}
@@ -49,6 +51,7 @@ function start(){
     }
   }
   function draw(time,tap=0) {
+    setWeather(time);shower.visible=weather.rain.value>.001;
     const a=pose(time,lateral,lift,steer);
     craft.position.set(a.x,a.y,a.z);craft.rotation.set(a.pitch,a.yaw,a.roll,'YXZ');
     craft.userData.animate(time,a.roll);

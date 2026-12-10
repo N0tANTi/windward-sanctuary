@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-DIR = Path(__file__).resolve().parents[2] / "output/vane_pass/traverse"
+DIR = Path(__file__).resolve().parents[2] / "output/vane_pass/rainbreak"
 FFMPEG = os.environ.get("FFMPEG_PATH", "ffmpeg")
 encoder = Path(shutil.which(FFMPEG) or FFMPEG).resolve()
 sibling = encoder.with_name("ffprobe" + encoder.suffix)
@@ -36,8 +36,8 @@ def verify(path):
 
 
 if __name__ == "__main__":
-    full = DIR / "traverse.mp4"
-    light = DIR / "traverse-720p.mp4"
+    full = DIR / "rainbreak.mp4"
+    light = DIR / "rainbreak-720p.mp4"
     partial = DIR / f"light.{os.getpid()}.mp4"
     try:
         subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(full), "-vf", "scale=1280:720:flags=lanczos",

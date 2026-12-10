@@ -1,6 +1,7 @@
 import {seeded,ease} from './ink.js';
 import {duration,wingPhase} from './course.js';
 import {volleys,launched} from './encounters.js';
+import {rainAt} from './weather.js';
 
 export const rate=48000;
 let master;
@@ -70,16 +71,20 @@ export function soundtrack(){
   for(const [t,secs,pitch] of [[15.4,1.4,65],[17.2,.76,67],[18.4,1.8,72],[20.7,.92,69],[22.0,1.6,67],
     [24.3,1.05,65],[25.7,.63,69],[26.8,1.8,72],[29.0,1.15,74],[30.6,.74,72],[31.7,1.5,69],
     [33.5,.84,67],[34.55,.65,65],[35.6,1.37,64],[37.4,2.16,62]])note(t,secs,pitch,.117,-.10,'reed');
-  let lo=0,mid=0,loR=0,midR=0;
+  let lo=0,mid=0,loR=0,midR=0,tickL=0,tickR=0;
   for(let i=0;i<n;i++){
     const t=i/rate,swish=Math.max(0,-Math.cos(wingPhase(t)))**4;
     const air=.25+.23*swish+.18*Math.cos(t*.65)**2+.38*Math.exp(-((t-5.03)**2)/.24);
     const a=r()*2-1,b=r()*2-1;
     lo+=.012*(a-lo);mid+=.12*(a-mid);loR+=.012*(b-loR);midR+=.12*(b-midR);
+    const shower=rainAt(t);
+    tickL=.947*tickL+(a>.9984?.26:0);tickR=.947*tickR+(b>.9984?.26:0);
+    const showerL=shower*((a-mid)*.045+(mid-lo)*.15+tickL*Math.sin(i*.73));
+    const showerR=shower*((b-midR)*.045+(midR-loR)*.15+tickR*Math.sin(i*.69));
     const env=ease(0,.16,t)*ease(0,.58,duration-t);
     const delay=i>10656?i-10656:0;
-    left[i]=env*(left[i]+(mid-lo)*air+.12*right[delay]);
-    right[i]=env*(right[i]+(midR-loR)*air+.12*left[delay]);
+    left[i]=env*(left[i]+(mid-lo)*air+showerL+.12*right[delay]);
+    right[i]=env*(right[i]+(midR-loR)*air+showerR+.12*left[delay]);
   }
   return master=[left,right];
 }

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {Batch,prism,tapered} from './shapes.js';
 import {surface,rgb,noiseGL} from './material.js';
-import {ride,sea,smooth,seed} from './course.js';
+import {ride,sea,smooth,seed,clamp} from './course.js';
 import {splashBursts} from './breakers.js';
 const {sin,cos,PI}=Math;
 function segment(b,a,c,r,s,color){b.put(tapered(a,c,r,s),0,0,0,1,1,1,color);}
@@ -63,7 +63,8 @@ const pods=[
 function podPose(t,params){
   const [start,end,lead,lane,period,phase,amp]=params,age=t-start,r=ride(t);
   const arc=(age/period+phase)*2*PI;
-  const x=r.x+lead+.85*sin(arc-.7)+.52*age-1.2;
+  const pass=2.7*Math.sin(age*.98+phase*2.1-.9)+.81*age;
+  const x=r.x+lead+.88*sin(arc-.7)+pass-2.1;
   const z=r.z*.35+lane+.57*sin(age*.93+phase*7);
   const gate=smooth(start,start+.68,t)*(1-smooth(end-.77,end,t));
   const y=sea(x,z,t)*.62-3.35+(2.6+amp*sin(arc))*gate;
@@ -129,8 +130,9 @@ export function companions(scene,effects){
 }
 export function courier(scene){
   const root=new T.Group();scene.add(root);const mat=surface('rider'),board=new Batch();
+  const skate=groupAt(root,0,0,0);
   const hull=loft([[-1.19,.074,.01,.035],[-1.04,.042,.053,.18],[-.66,.009,.065,.25],[.15,0,.066,.28],[.86,.054,.060,.20],[1.19,.156,.048,.084],[1.34,.205,.009,.012]],24,(x,y,z)=>y>.31?(Math.abs(z)<.60?0x305f69:0xf0cd7d):0x163f53);
-  const deck=new T.Mesh(hull,mat);root.add(deck);
+  const deck=new T.Mesh(hull,mat);skate.add(deck);
   board.box(-.96,.09,0,.32,.073,.23,0x78f9ea);
   board.box(.42,.062,.01,.73,.023,.075,0xe4a34c);
   const blue=0x203d4e,navy=0x253f51,cloth=0x477c82,ochre=0xe3a655,shoe=0x223c4a;
@@ -141,11 +143,11 @@ export function courier(scene){
     segment(shank,[0,.29,0],[0,.46,0],.123,.132,0xc79961);
     segment(thigh,[0,0,0],[0,1,0],.148,.17,navy);
     joint.ball(0,0,0,.144,.137,.132,0x365867);
-    legs.push({s,foot:new T.Vector3(...ankle),shank:batchAt(root,shank,mat),thigh:batchAt(root,thigh,mat),joint:batchAt(root,joint,mat)});
-    board.ball(ankle[0]+.06,.16,ankle[2],.221,.121,.127,shoe);
-    board.box(ankle[0]+.065,.102,ankle[2],.36,.04,.21,ochre);
+    const boot=new Batch();boot.ball(.06,-.018,0,.221,.121,.127,shoe);boot.box(.065,-.078,0,.36,.04,.21,ochre);
+    legs.push({s,stance:new T.Vector3(...ankle),boot:batchAt(root,boot,mat),
+      shank:batchAt(root,shank,mat),thigh:batchAt(root,thigh,mat),joint:batchAt(root,joint,mat)});
   }
-  batchAt(root,board,mat);
+  batchAt(skate,board,mat);
   const upper=groupAt(root,-.065,.70,0),body=new Batch();
   body.ball(.08,.26,0,.244,.35,.217,cloth,0,0,-.36);
   body.box(-.048,.073,0,.42,.11,.41,0x57483b,0,0,-.08);
@@ -169,27 +171,55 @@ export function courier(scene){
   for(const s of [-1,1])body.box(-.302,.35,.065*s,.037,.24,.023,0xc59c60,0,0,-.28);
   segment(body,[-.14,.45,-.24],[-.14,.45,.24],.080,.080,0x70543e);
   for(const s of [-1,1])segment(body,[-.14,.45,s*.11],[-.14,.45,s*.145],.085,.085,0xd5b482);
-  for(const s of [-1,1]){
-    const a=[.115,.421,s*.16],b=[s>0?-.17:.37,.262,s*.28],c=[s>0?-.34:.53,s>0?.35:.37,s*.37];
-    segment(body,a,b,.106,.098,cloth);segment(body,b,c,.088,.065,blue);
-    body.ball(...c,.079,.072,.075,0x9e6e52);
-  }
+  const arms=[-1,1].map(s=>{
+    const sleeve=new Batch(),cuff=new Batch(),hand=new Batch();
+    segment(sleeve,[0,0,0],[0,1,0],.105,.094,cloth);
+    segment(cuff,[0,0,0],[0,1,0],.087,.058,blue);hand.ball(0,0,0,.082,.068,.073,0xaf8059);
+    return {s,shoulder:new T.Vector3(.10,.42,s*.185),sleeve:batchAt(upper,sleeve,mat),
+      forearm:batchAt(upper,cuff,mat),hand:batchAt(upper,hand,mat)};
+  });
   batchAt(upper,body,mat);
   const scarf=new Batch();scarf.put(prism([[.03,.05],[-.2,.13],[-.49,.06],[-.79,.18],[-1.02,.09],[-.85,.04],[-.95,-.06],[-.55,-.015],[-.31,-.09],[-.08,-.035]],.049),0,0,0,1,1,1,0xdf874e);
-  const streamer=batchAt(upper,scarf,surface('plain',`p.z+=smoothstep(.05,.98,-p.x)*.13*sin(uTime*9.+p.x*6.);p.y+=smoothstep(0.,1.,-p.x)*.073*cos(uTime*8.+p.x*4.);`));streamer.position.set(.01,.49,-.04);
+  const streamer=batchAt(upper,scarf,surface('rider',`p.z+=smoothstep(.05,.98,-p.x)*.17*sin(uTime*10.+p.x*6.);p.y+=smoothstep(0.,1.,-p.x)*.083*cos(uTime*8.+p.x*4.);`));streamer.position.set(.01,.49,-.04);
   const up=new T.Vector3(0,1,0),axis=new T.Vector3(),hip=new T.Vector3(),knee=new T.Vector3();
+  const foot=new T.Vector3(),elbow=new T.Vector3(),wrist=new T.Vector3(),deckAxis=new T.Vector3(0,0,1);
   function poseBone(mesh,a,b){
     axis.copy(b).sub(a);mesh.position.copy(a);mesh.scale.y=axis.length();
     mesh.quaternion.setFromUnitVectors(up,axis.normalize());
   }
-  return t=>{const r=ride(t);root.position.set(r.x,r.y,r.z);root.rotation.set(.10*sin(t*2.6)+.25*sin(r.u*PI),r.yaw,r.pitch,'YZX');
-    const impact=Math.exp(-(((t-2.70)/.22)**2))+Math.exp(-(((t-6.24)/.25)**2));
-    const preload=Math.exp(-(((t-1.42)/.18)**2))+Math.exp(-(((t-4.73)/.21)**2));
-    const tuck=sin(r.u*PI),height=.63+.035*cos(t*3.1)-.15*impact-.11*preload-.06*tuck;
-    upper.rotation.z=-.46+.10*sin(t*2.4)-.25*impact+.69*tuck;
-    upper.position.set(-.07-.10*preload+.12*tuck,height,.025*sin(t*2.6));
+  const update=t=>{
+    const r=ride(t),u=r.u,tuck=smooth(.09,.37,u)*(1-smooth(.61,.89,u));
+    const release=smooth(.08,.27,u)*(1-smooth(.67,.89,u));
+    const pop=Math.exp(-(((u-.13)/.12)**2))*r.airborne,reach=smooth(.56,.76,u)*(1-smooth(.88,1,u));
+    const twist=r.second?2*PI*smooth(.12,.83,u):.42*tuck;
+    root.position.set(r.x,r.y,r.z);root.rotation.set(r.bank*.73,r.yaw,r.pitch,'YZX');
+    skate.position.set(-.13*release,-(.27+(r.second?.15:0))*release,.11*release);
+    skate.rotation.set(.60*release*sin(2*PI*u),twist,.60*pop-.30*reach,'YZX');
+    const recovery=Math.sin(PI*clamp(u/.28))*r.airborne;
+    const height=.61+.15*recovery+.15*tuck-.20*r.impact-.15*r.preload+.025*cos(t*3.1);
+    upper.rotation.set(-r.bank*.58+.16*tuck,.22+r.bank*.45-.71*pop+.62*tuck-.28*reach,
+      -.61+.10*sin(t*2.1)-.28*r.impact-.16*r.preload+.65*pop+.39*tuck,'YZX');
+    upper.position.set(-.07-.15*r.preload+.12*pop+.055*tuck,height,r.bank*.27);
+    streamer.rotation.x=r.bank*.55+.16*reach;
+    for(const arm of arms){
+      const s=arm.s,front=s<0?1:0;
+      elbow.copy(arm.shoulder).add(axis.set(front?.23:-.23,-.19+.28*pop-.09*tuck,s*(.15+.13*r.airborne)));
+      wrist.copy(elbow).add(axis.set(front?.22:-.21,.05+.24*pop-.24*tuck+.13*reach,s*(.13+.15*reach)));
+      elbow.x-=.11*r.preload;wrist.x-=.16*r.preload;
+      wrist.y+=s*r.bank*.24-.13*r.impact;wrist.z+=.11*r.bank;
+      poseBone(arm.sleeve,arm.shoulder,elbow);poseBone(arm.forearm,elbow,wrist);arm.hand.position.copy(wrist);
+    }
     for(const leg of legs){
-      const foot=leg.foot;hip.copy(upper.position);hip.z+=leg.s*.11;
+      const front=leg.s>0?1:0,contact=1-release;
+      foot.copy(leg.stance);
+      foot.x+=release*(front?-.20:.19)+front*.15*reach;
+      foot.y+=tuck*(front?.37:.44)+.10*pop;
+      foot.z+=leg.s*.105*tuck;
+      // Follow the deck during the pop and catch; keep each boot with the body through the turn.
+      foot.applyAxisAngle(deckAxis,skate.rotation.z*contact);
+      foot.addScaledVector(skate.position,contact);
+      leg.boot.position.copy(foot);leg.boot.rotation.set(.16*leg.s*tuck,.19*tuck,skate.rotation.z*contact+.26*tuck);
+      hip.copy(upper.position);hip.z+=leg.s*.11;
       const dx=hip.x-foot.x,dy=hip.y-foot.y,length=Math.hypot(dx,dy);
       const shin=.405,thigh=leg.s>0?.48:.40;
       const along=(shin*shin-thigh*thigh+length*length)/(2*length);
@@ -197,5 +227,11 @@ export function courier(scene){
       knee.set(foot.x+(along*dx+bend*dy)/length,foot.y+(along*dy-bend*dx)/length,leg.s*.15);
       leg.joint.position.copy(knee);poseBone(leg.shank,foot,knee);poseBone(leg.thigh,knee,hip);
     }
-    root.scale.setScalar(.94);};
+    root.scale.setScalar(.94);
+  };
+  update.clearance=()=>{
+    skate.updateMatrix();const inv=skate.matrix.clone().invert();
+    return legs.map(l=>l.boot.position.clone().applyMatrix4(inv).y-l.stance.y);
+  };
+  return update;
 }

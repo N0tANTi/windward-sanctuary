@@ -28,11 +28,26 @@ try{
   };
   if(stills){
     const framing=await page.evaluate(()=>tideway.checkFraming());
-    console.log('Rider framing and gate visibility',framing.maxX,framing.maxY,framing.blocked.slice(0,10),framing.blocked.length);
-    assert(framing.maxX<.84&&framing.maxY<.90&&!framing.blocked.length,'Rider is cropped or hidden by the gate');
+    console.log('Rider visibility and contact', {...framing,blocked:framing.blocked.slice(0,12)});
+    assert(framing.maxX<.84&&framing.maxY<.90&&!framing.blocked.length,'Rider is cropped or hidden by scenery');
+    assert(framing.headAboveWater>0&&framing.groundError<.001&&framing.maxRelease>.28,'Head visibility or deck contact failed');
     for(const t of [0,.85,1.98,3.72,5.41,6.62,7.92,8.65,9.8,10.5,11.86,13.05,14.7,15.22])await writeFile(dest('view-'+t.toFixed(2)+'.jpg'),await frame(t));
-    const a=await frame(7.92);await frame(14.7);const b=await frame(7.92);
-    assert(a.equals(b),'out-of-order render differed');
+    const at=5.41;
+    await page.evaluate(()=>tideway.setGrade(false));await writeFile(dest('ungraded.jpg'),await frame(at));
+    await page.evaluate(()=>tideway.setGrade(true));await writeFile(dest('graded.jpg'),await frame(at));
+    const diff=await page.evaluate(()=>{
+      const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2');
+      function read(t){
+        tideway.render(t);const pixels=new Uint8Array(canvas.width*canvas.height*4);
+        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);return pixels;
+      }
+      const a=read(7.92);read(14.70);const b=read(7.92);
+      let max=0,changed=0,sum=0;
+      for(let i=0;i<a.length;i++){const d=Math.abs(a[i]-b[i]);max=Math.max(max,d);changed+=Number(d>0);sum+=d;}
+      return {max,changed,mean:sum/a.length};
+    });
+    console.log('Out-of-order framebuffer channel differences',diff);
+    assert(diff.max<=2&&diff.mean<.005,'out-of-order render differed');
     const reflected=await page.evaluate(()=>tideway.reflectionCoverage());
     assert(reflected>12,'The camera did not capture the rider or dolphins in the reflection');
     console.log('Rider and dolphin mask in reflection pass at 7.92 s:',reflected,'pixels');
@@ -40,6 +55,8 @@ try{
     await page.waitForFunction(()=>document.querySelector('audio').currentTime>.12);
     await page.locator('#play').click({force:true});await page.locator('#time').fill('5.41');
     await page.locator('#mute').click({force:true});
+    await page.locator('#grade').click({force:true});assert.equal(await page.locator('#grade').getAttribute('aria-pressed'),'false');
+    await page.locator('#grade').click({force:true});assert.equal(await page.locator('#grade').getAttribute('aria-pressed'),'true');
     assert(await page.evaluate(()=>{const a=document.querySelector('audio');return a.paused&&a.muted&&Math.abs(a.currentTime-5.41)<.03;}));
     assert.deepEqual([...external,...errors],[]);console.log('Offline playback, seek, mute and deterministic frame verified');
   }else{

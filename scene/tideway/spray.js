@@ -57,14 +57,14 @@ export function spray(scene){
   const specks=Array.from({length:count},()=>({phase:rng(),life:.26+.98*rng(),lane:rng()<.5?-1:1,height:rng(),offset:rng(),radius:.015+rng()**2*.065}));
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('size',new T.BufferAttribute(size,1));g.setAttribute('opacity',new T.BufferAttribute(opacity,1));
   const p=new T.Points(g,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixels:{value:720}},
-    vertexShader:`attribute float size,opacity;varying float A;uniform float pixels;void main(){A=opacity;vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(size*pixels/max(.25,-v.z),1.,20.);}`,
+    vertexShader:`attribute float size,opacity;varying float A;uniform float pixels;void main(){vec4 v=modelViewMatrix*vec4(position,1.);A=opacity*smoothstep(.55,2.,-v.z);gl_Position=projectionMatrix*v;gl_PointSize=clamp(size*pixels/max(.25,-v.z),1.,14.);}`,
     fragmentShader:`varying float A;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(.92,1.,.938,A*(1.-smoothstep(.52,1.,r)));}`}));
   p.frustumCulled=false;p.renderOrder=3;scene.add(p);
   return(t,cam,pixels)=>{
     wakes.forEach(update=>update(t));sheets(t);light(t,cam);p.material.uniforms.pixels.value=pixels;
     for(let i=0;i<count;i++){
       const s=specks[i],u=(t/s.life+s.phase)%1,age=u*s.life,emit=t-age,r=ride(emit);
-      const hit=Math.max(Math.exp(-((emit-2.63)**2)/.012),Math.exp(-((emit-6.16)**2)/.018));
+      const hit=r.impact;
       const z=r.z+s.lane*(.11+s.offset*.23+age*(.32+1.38*s.height+hit*1.4)),x=r.x-.79-age*(.8+1.1*s.offset);
       const air=4*u*(1-u)*(.055+.47*s.height*s.height+hit*.83);
       pos.set([x,sea(x,z,t)+.054+air,z],i*3);size[i]=s.radius*(1+.32*hit);

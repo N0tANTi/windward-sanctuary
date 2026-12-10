@@ -149,7 +149,7 @@ export function city(scene){
   }
   const highBridge=high.mesh(surface('landmark'));highBridge.position.set(125,0,-47);highBridge.rotation.y=-.88;
   highBridge.scale.set(1.29,1.55,1.34);scene.add(highBridge);
-  for(const [x,z,w,d,h] of [[22,-22,8,7,8],[37,-35,10,9,13],[67,-28,10,8,20],[74,-36,10,7,15],[88,-31,9,8,11],[102,-24,13,10,18],[123,-26,11,9,16],[44,-59,10,9,18],[111,-59,9,8,30],[142,-3,9,8,14],[150,16,8,8,22],[163,-11,13,9,26]])tower(masonry,x,z,w,d,h);
+  for(const [x,z,w,d,h] of [[22,-22,8,7,8],[37,-35,10,9,13],[67,-28,10,8,20],[74,-36,10,7,15],[88,-31,9,8,11],[102,-24,13,10,18],[123,-26,11,9,16],[44,-59,10,9,18],[111,-59,9,8,30],[142,-3,9,8,14],[165,33,8,8,22],[163,-11,13,9,26]])tower(masonry,x,z,w,d,h);
   const walking=arcade(masonry,57,-21,8,6.3,-2,6.4,4.4);
   arcade(masonry,111,-18,7,6.8,-2,9.1,5.2);
   // A turquoise lantern atop the main signal tower.

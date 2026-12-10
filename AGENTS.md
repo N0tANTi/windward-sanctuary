@@ -1,6 +1,6 @@
 # Windward Sanctuary
 
-- 《潮上来信》使用 `scene/tideway/` 的 Three.js、GLSL 和程序化立体声。按 `docs/runbooks/tideway.md` 重建《蓝潮》版的海面反射、竖屏短片与离线播放器。新版媒体与三栏对照在本机 `output/tideway/lapis/`，首版在上一级目录。
+- 《潮上来信》使用 `scene/tideway/` 的 Three.js、GLSL 和程序化立体声。按 `docs/runbooks/tideway.md` 重建《掠浪》版的滑手动作、日光调色和离线播放器。成片与对照在本机 `output/tideway/sideslip/`，上一版《蓝潮》在 `output/tideway/lapis/`。
 
 - 《放学以后》使用 `scene/after_school/` 从用户提供的客厅动画重建可换人物的二维分层工程。按 `docs/runbooks/after-school.md` 生成和检查 Blender 剪辑时间线。原片像素、声音、透明人物、底板、工程与导出仅存本机。
 

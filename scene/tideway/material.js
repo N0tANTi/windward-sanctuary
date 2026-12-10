@@ -20,7 +20,7 @@ float bank=exp(-max(0.,w.y-1.)/fogHeight)*(1.-exp(-.040*max(0.,depth-12.)));
 return mix(mix(c,vec3(1.,.875,.712),air),vec3(.694,.863,.92),bank*.91);}
 `;
 export function surface(kind='stone',deform=''){
-  return new T.ShaderMaterial({side:T.DoubleSide,vertexColors:true,uniforms:{uTime:clock,waterPass,...sunlight},
+  return new T.ShaderMaterial({name:kind,side:T.DoubleSide,vertexColors:true,uniforms:{uTime:clock,waterPass,...sunlight},
     vertexShader:`uniform float uTime;varying vec3 W,N,C,L;varying float D;
     void main(){vec3 p=position,n=normal;`+deform+`
     vec4 w=modelMatrix*vec4(p,1.);W=w.xyz;L=p;N=normalize(mat3(modelMatrix)*n);C=color;
@@ -89,5 +89,5 @@ export function surface(kind='stone',deform=''){
     }
     float shaft=(1.-exp(-.015*max(0.,D-9.)))*volume*.2;
     result=mix(result,vec3(1.,.916,.717),shaft*.39);
-    gl_FragColor=vec4(result,`+((kind==='skin'||kind==='rider')?'waterPass>.5?.19:1.':'1.')+`);}`});
+    gl_FragColor=vec4(result,`+((kind==='skin'||kind==='rider')?'.19':'1.')+`);}`});
 }

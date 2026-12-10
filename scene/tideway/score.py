@@ -1,5 +1,6 @@
 """Original plucked strings, glass keys, bass and stereo surf Foley."""
 from pathlib import Path
+import json
 import wave
 import numpy as np
 
@@ -76,18 +77,22 @@ for k, note in enumerate([74, 76, 81, 79, 77, 74, 72, 69, 72, 77, 81, 84, 79, 76
     line=tone(note,1.30,"glass")
     place(line,start,.19,.14*np.sin(k)); place(line,start+.243,.060,-.42); place(line,start+.486,.021,.48)
 timeline=time_for(LENGTH)
+jumps=json.loads(Path(__file__).with_name('jumps.json').read_text(encoding='utf-8'))
 for pan in (-.8,.8):
     air=wash(LENGTH,17)
     breeze=.13+.055*np.sin(timeline*1.06+pan)+.039*np.sin(timeline*2.1-pan)
-    for a,b in [(1.52,2.62),(4.84,6.15)]:
+    for jump in jumps:
+        a,b=jump['takeoff'],jump['landing']
         breeze*=1-.81*np.clip((timeline-a)*12,0,1)*np.clip((b-timeline)*16,0,1)
     place(air*breeze,0,1,pan)
-for event in [(1.52,.35,.25,-.22),(2.63,.73,.60,.25),(4.84,.42,.38,-.15),(6.16,.88,.73,.26),
-              (7.71,.56,.33,.78),(8.68,.62,.34,-.65),(11.54,.63,.35,-.73),(13.98,.77,.41,.73)]:
+for jump,leap,hit in zip(jumps,[(.35,.25,-.22),(.42,.38,-.15)],[(.73,.60,.25),(.88,.73,.26)]):
+    splash(jump['takeoff'],*leap)
+    splash(jump['landing']+.010,*hit)
+for event in [(7.71,.56,.33,.78),(8.68,.62,.34,-.65),(11.54,.63,.35,-.73),(13.98,.77,.41,.73)]:
     splash(*event)
 mix *= (np.clip(timeline/.028,0,1)*np.clip((LENGTH-timeline)/.30,0,1))[:,None]
 mix = .83*np.tanh(mix*1.29)
-out = Path(__file__).resolve().parents[2]/'output'/'tideway'/'lapis'
+out = Path(__file__).resolve().parents[2]/'output'/'tideway'/'sideslip'
 out.mkdir(parents=True, exist_ok=True)
 with wave.open(str(out/'tideway.wav'), 'wb') as wav:
     wav.setparams((2,2,RATE,0,'NONE','not compressed'))

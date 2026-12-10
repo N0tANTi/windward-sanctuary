@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
-OUT = Path(__file__).resolve().parents[2] / "output" / "tideway" / "lapis"
+OUT = Path(__file__).resolve().parents[2] / "output" / "tideway" / "sideslip"
 MOVIE = OUT / "tideway.mp4"
 
 
@@ -56,7 +56,7 @@ def verify():
     assert -25 < peak < -.1 and np.max(np.abs(audio[:,0]-audio[:,1])) > .005
     print(f"915 frames, 15.25 s, minimum adjacent-frame difference {delta.min():.3f}/255, decoded peak {peak:.2f} dBFS")
     # Sample the final encoded file, including the jump, surfacing pod and arch.
-    times = [.85,7.92,10.50,13.05]
+    times = [1.89,5.44,7.86,12.10]
     strip = Image.new("RGB", (216*len(times)+3*(len(times)-1),384), "#153136")
     for i,t in enumerate(times):
         raw = run(ffmpeg,"-v","error","-ss",t,"-i",MOVIE,"-vf","scale=216:384","-frames:v","1","-f","rawvideo","-pix_fmt","rgb24","-")
@@ -74,7 +74,7 @@ def comparison(reference, previous):
     try:
         with tempfile.TemporaryDirectory() as work:
             width, height = (342, 608) if previous else (396, 704)
-            labels = ["Reference", "First version", "Lapis"] if previous else ["Reference", "Lapis"]
+            labels = ["Reference", "Previous", "Sideslip"] if previous else ["Reference", "Sideslip"]
             header = Image.new("RGB", (width*len(paths),34), "#16282f")
             draw = ImageDraw.Draw(header)
             font = ImageFont.load_default(size=18)
@@ -96,11 +96,34 @@ def comparison(reference, previous):
         tmp.unlink(missing_ok=True)
 
 
+def grade_comparison():
+    before, after = (Image.open(OUT/name).convert("RGB") for name in ("ungraded.jpg", "graded.jpg"))
+    if before.size != after.size:
+        raise ValueError("The grade stills have different dimensions")
+    delta = np.abs(np.asarray(before, dtype=np.int16)-np.asarray(after, dtype=np.int16)).mean()
+    if delta < 2:
+        raise ValueError("Grade switch produced no visible change")
+    width, height = before.size
+    sheet = Image.new("RGB", (width*2+2,height+40), "#16282f")
+    sheet.paste(before, (0,40))
+    sheet.paste(after, (width+2,40))
+    draw = ImageDraw.Draw(sheet)
+    chinese = Path(os.environ.get("WINDIR", "C:/Windows"))/"Fonts"/"msyh.ttc"
+    labels = ("调色关", "调色开") if chinese.exists() else ("Grade off", "Grade on")
+    font = ImageFont.truetype(str(chinese), 19) if chinese.exists() else ImageFont.load_default(size=19)
+    for x, label in zip((12, width+14), labels):
+        draw.text((x,7), label+"   ·   5.41 s", fill="#f2f3ea", font=font)
+    sheet.save(OUT/"grade-comparison.jpg", quality=96, subsampling=0)
+    print(f"Matched grade stills at 5.41 s: mean absolute channel difference {delta:.2f}/255")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--previous", type=Path)
     args = parser.parse_args()
     verify()
+    if (OUT/"ungraded.jpg").exists() or (OUT/"graded.jpg").exists():
+        grade_comparison()
     if args.reference:
         comparison(args.reference, args.previous)

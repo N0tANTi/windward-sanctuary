@@ -25,7 +25,7 @@ export function railSheets(parent){
   return t=>{for(const {side,g,pos,alphas} of sheets){
     for(let i=0;i<segments;i++){
       const f=i/(segments-1),age=f*.82,when=t-age,r=ride(when);
-      const pulse=Math.exp(-(((when-2.63)/.12)**2))+Math.exp(-(((when-6.16)/.13)**2));
+      const pulse=r.impact;
       const load=.72+.28*Math.sin(when*3.0+side*1.57);
       const tear=.84+.12*Math.cos(when*22+side)+.08*Math.sin(when*46.4+side);
       for(let j=0;j<rows;j++){

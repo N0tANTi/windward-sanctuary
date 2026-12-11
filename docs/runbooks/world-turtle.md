@@ -11,7 +11,7 @@ node scene/world_turtle/capture.mjs --voyage --stills
 node scene/world_turtle/capture.mjs --voyage
 ```
 
-风过双瀑版输出到 `output/world_turtle/nursery/voyage/windfall/`。第一条命令用断网 Edge 检查播放、拖动和声音，并在 2.40、3.80、12.20、16.50、19.85、26.55、28.85、35.98 秒逐通道核对回看画面。第二条命令生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。相邻的 `starlight/` 保存林隙与星河版（`77642e4`），`estuary/` 保存河口揭示版（`ec2b6f1`）。更早的风雪版和连续航线版分别保存在 `weather/`（`7525f15`）和 `passage/`（`c3aecd6`）。
+苔崖秋林版输出到 `output/world_turtle/nursery/voyage/mossbank/`。第一条命令用断网 Edge 检查播放、拖动和声音，并在 2.40、3.80、12.20、16.50、19.85、26.55、28.85、35.98 秒逐通道核对回看画面。第二条命令生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。风过双瀑版在相邻的 `windfall/`（`748853e`），`starlight/` 保存林隙与星河版（`77642e4`），`estuary/` 保存河口揭示版（`ec2b6f1`）。更早的风雪版和连续航线版分别保存在 `weather/`（`7525f15`）和 `passage/`（`c3aecd6`）。
 
 | 片中时间 | 镜头和声音 |
 | --- | --- |
@@ -31,12 +31,14 @@ node scene/world_turtle/capture.mjs --voyage
 
 风过双瀑版在 0–3 秒的河岸和 12 秒的秋林使用同一阵风驱动木枝、叶柄与投影。看枝梢回摆时叶缘能否透出天光。2.40 秒右岸和 24.70 秒左岸可见主水股撞上岩台，`impact-spray.js` 在接触处绘制展开的水片、弹起的水珠和较慢的细雾。`mountain-air.js` 负责贴着潭面顺风飘散的体积雾。复核这两段时留意水片、飞沫与岩壁遮挡的先后，以及奶娃在远雾中的出现时间。
 
+苔崖秋林版沿两处泉瀑的外侧建立错开的岩肩。地形和前景湿石共用 `spray-cliffs.js` 的岩层与苔面材质，蕨丛依照岩面高度落位。2.40、3.15 和 24.70 秒检查岩壁的侧向视差、原来的水股和落点。`woodland.js` 提供弯曲分叉的树干及疏密不同的树冠。10.80 和 12.20 秒检查中层灌丛、露出的后坡与通往雪口的视线。在 14.85、14.98 和 15.02 秒逐帧看雪口入口，临水枝梢应留在画面边缘。
+
 下面第一条 Python 命令完整解码音视频，检查 2160 个均匀间隔的显示时间戳、连续缩图有无重复，以及山口和原剪接点的相邻帧变化。第二条用本机参考片生成三栏取帧和左右同步播放的新旧对照。两版成片按同一时刻取帧，参考片按地貌对应。
 
 ```powershell
 $voyage = 'output/world_turtle/nursery/voyage'
-python scene/world_turtle/verify_voyage.py "$voyage/windfall/belly-voyage.mp4" --previous "$voyage/starlight/belly-voyage.mp4"
-python scene/world_turtle/compare.py $referenceVideo "$voyage/starlight/belly-voyage.mp4" "$voyage/windfall/belly-voyage.mp4" "$voyage/windfall" --voyage
+python scene/world_turtle/verify_voyage.py "$voyage/mossbank/belly-voyage.mp4" --previous "$voyage/windfall/belly-voyage.mp4"
+python scene/world_turtle/compare.py $referenceVideo "$voyage/windfall/belly-voyage.mp4" "$voyage/mossbank/belly-voyage.mp4" "$voyage/mossbank" --voyage
 ```
 
 ## 10 秒样片重建

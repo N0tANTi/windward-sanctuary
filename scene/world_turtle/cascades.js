@@ -3,6 +3,7 @@ import {TAU,fb,geometry,mesh,random,smooth,vec} from './core.js';
 import {waterLevel} from './voyage-camera.js';
 import {springs,springBed,surfaceHeight} from './voyage-surface.js';
 import {impactSpray,surgeGLSL} from './impact-spray.js';
+import {dressCliff,fracturedShoulders,ledgeFerns} from './spray-cliffs.js';
 
 function bed(f,u,lane){
   const {x,s}=springBed(f,u,lane);
@@ -12,9 +13,12 @@ function bed(f,u,lane){
 // onto it. The first intersection is the source of the outgoing spray.
 function cobble(f,u,v,rx,rz,h,yaw){
   const p=bed(f,u,v),bottom=p.y-.67,c=Math.cos(yaw),s=Math.sin(yaw);
+  const bound=1.68*Math.max(rx,rz);
   const rim=a=>1+.076*Math.sin(3*a+p.z*.081)+.041*Math.cos(5*a-yaw);
   function top(x,z){
-    const dx=x-p.x,dz=z-p.z,a=(c*dx+s*dz)/rx,b=(-s*dx+c*dz)/rz;
+    const dx=x-p.x,dz=z-p.z;
+    if(Math.abs(dx)>bound||Math.abs(dz)>bound)return -Infinity;
+    const a=(c*dx+s*dz)/rx,b=(-s*dx+c*dz)/rz;
     const angle=Math.atan2(Math.sign(b)*Math.abs(b)**1.55,Math.sign(a)*Math.abs(a)**1.55);
     const r=(Math.abs(a)**3.1+Math.abs(b)**3.1)/rim(angle)**3.1;
     if(r>=1)return -Infinity;
@@ -25,7 +29,7 @@ function cobble(f,u,v,rx,rz,h,yaw){
 }
 
 function rockMesh(rocks,contacts){
-  const pos=[],ids=[],col=[],wetness=[],stone=new T.Color();
+  const pos=[],ids=[],wetness=[];
   for(const r of rocks){
     const start=pos.length/3,n=52,rings=18;
     for(let i=0;i<=rings+1;i++)for(let j=0;j<=n;j++){
@@ -33,7 +37,7 @@ function rockMesh(rocks,contacts){
       const radius=.999*r.rim(a)*Math.min(i,rings)/rings;
       const dx=r.rx*radius*Math.sign(co)*Math.abs(co)**(2/3.1),dz=r.rz*radius*Math.sign(si)*Math.abs(si)**(2/3.1);
       const x=r.p.x+dx*r.c-dz*r.s,z=r.p.z+dx*r.s+dz*r.c;
-      const y=i>rings?r.bottom-3:r.top(x,z);
+      const y=i>rings?Math.min(r.bottom-.65,surfaceHeight(x,-z)-.45):r.top(x,z);
       pos.push(x,y,z);
       let wet=0;
       for(const hit of contacts){
@@ -43,13 +47,10 @@ function rockMesh(rocks,contacts){
         wet=Math.max(wet,Math.exp(-channel*channel)*smooth(-.68,-.08,down)*(1-smooth(1.1,3.1,down)));
       }
       wetness.push(wet);
-      const grit=fb(5*x,5*z+y),bed=.5+.5*Math.sin(4.4*y+.87*z+grit*2.1);
-      stone.setRGB(.043+.069*grit+.024*bed,.057+.082*grit+.022*bed,.058+.072*grit+.018*bed);
-      stone.multiplyScalar(.70+.30*smooth(.0,.48,bed)).toArray(col,col.length);
       if(i<=rings&&j<n){const k=start+i*(n+1)+j;ids.push(k,k+1,k+n+1,k+1,k+n+2,k+n+1);}
     }
   }
-  const g=geometry(pos,ids,null,col);g.setAttribute('wetness',new T.Float32BufferAttribute(wetness,1));return g;
+  const g=geometry(pos,ids);g.setAttribute('wetness',new T.Float32BufferAttribute(wetness,1));return g;
 }
 
 const waterNoise=`
@@ -79,7 +80,9 @@ export function cascades(parent,time){
       cobble(f,.64,.71,1.12,1.07,2.39,.69),cobble(f,.95,-.82,.82,.62,1.33,.26),
       cobble(f,.97,.71,.77,.72,1.18,-.37),cobble(f,1.08,-.26,.64,.80,1.65,.64)
     ];
-    allRocks.push(...rocks);
+    const shoulders=fracturedShoulders(f,cobble);
+    rocks.push(...shoulders);allRocks.push(...rocks);
+    ledgeFerns(parent,f,rocks);
     function floor(x,z){
       let y=Math.max(waterLevel,surfaceHeight(x,-z));
       for(const rock of rocks)y=Math.max(y,rock.top(x,z));
@@ -149,23 +152,8 @@ export function cascades(parent,time){
       }
     }
   }
-  const wetStone=new T.MeshStandardMaterial({vertexColors:true,roughness:.64,side:T.DoubleSide});
-  wetStone.onBeforeCompile=s=>{
-    s.vertexShader='attribute float wetness;varying float damp;varying vec3 rockPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrockPoint=position;damp=wetness;');
-    s.fragmentShader='varying float damp;varying vec3 rockPoint;\n'+waterNoise+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      vec2 st=vec2(rockPoint.x+.46*rockPoint.z,rockPoint.y+.20*rockPoint.z);
-      float coarse=noise2(st*2.),grit=noise2(st*17.+coarse);
-      float seam=abs(fract(st.y*1.48+.34*st.x+.54*coarse+.39*noise2(st*.66))-.5);
-      diffuseColor.rgb*=(.78+.31*grit)*(.63+.37*smoothstep(.015,.12,seam));
-      diffuseColor.rgb+=vec3(.055,.058,.053)*smoothstep(.86,.98,grit);
-      diffuseColor.rgb*=mix(vec3(1.),vec3(.42,.55,.59),damp);
-    `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.34,damp);')
-    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-      float chip=.0041*noise2(st*3.4+coarse)+.0017*noise2(st*8.7)+.0038*smoothstep(.025,.15,seam);
-      vec3 ex=dFdx(-vViewPosition),ey=dFdy(-vViewPosition),nx=cross(ey,normal),ny=cross(normal,ex);
-      float area=dot(ex,nx);normal=normalize(abs(area)*normal-sign(area)*(dFdx(chip)*nx+dFdy(chip)*ny));
-    `);
-  };
+  const wetStone=new T.MeshStandardMaterial({roughness:.64,side:T.DoubleSide});
+  wetStone.onBeforeCompile=s=>dressCliff(s,false);
   const stones=mesh(parent,rockMesh(allRocks,contacts),wetStone);
   stones.castShadow=true;stones.receiveShadow=true;
   const g=geometry(pos,indices,uv);g.setAttribute('jet',new T.Float32BufferAttribute(aux,2));

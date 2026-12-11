@@ -3,10 +3,12 @@ import {TAU,smooth,fb,noise,random,mesh,mat,geometry,batch,canvasTexture} from '
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {riverLife} from './river-life.js';
 import {shoreDetail} from './shore-detail.js';
+import {cliffExposure,dressCliff} from './spray-cliffs.js';
 import {firePulse,ventFloor} from './mountain-air.js';
 import {leafSpray,mottled,palmLeaves} from './land.js';
 import {leafBranch,windMaterial,windDepth} from './leaf-branches.js';
-import {trackX,vent,station,riverWidth,riverAxis,riverLevel,shore,mouth,waterLevel,SCALE} from './voyage-camera.js';
+import {bolePoint,boleShape,canopyShape,woodlandFoliage} from './woodland.js';
+import {trackX,flightX,vent,station,riverWidth,riverAxis,riverLevel,shore,mouth,waterLevel,SCALE} from './voyage-camera.js';
 import {surfaceHeight as relief,inCascade} from './voyage-surface.js';
 
 const hashNoise=`
@@ -52,11 +54,6 @@ function geology(sandstone=false){
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.14,.073,.031)*(.56+.81*rough),autumn*(.28+.33*fold));
       diffuseColor.rgb+=vec3(.15,.064,.012)*autumn*smoothstep(.72,.88,litter);
       diffuseColor.rgb*=1.-.36*wet;
-      float shelf=max(1.-smoothstep(4.,12.,abs(p.z-27.)),1.-smoothstep(5.,13.,abs(p.z+300.)));
-      float ledges=shelf*(1.-smoothstep(.37,.84,up));
-      vec3 shale=mix(vec3(.038,.059,.056),vec3(.177,.181,.129),.50*fold+.50*rough);
-      shale*=.69+.31*smoothstep(.06,.56,abs(sin(p.y*2.84+.31*p.z+1.5*fold)));
-      diffuseColor.rgb=mix(diffuseColor.rgb,shale,ledges);
       diffuseColor.rgb+=vec3(.085,.077,.054)*wet*smoothstep(.67,.84,pebbles+.15*rough);
       diffuseColor.rgb=mix(diffuseColor.rgb,glacier,ice*.98);
       float ripple=sin(6.*p.x+2.2*p.z+3.*nn(p.xz*.38));
@@ -87,22 +84,25 @@ function geology(sandstone=false){
       vec3 r0=cross(q1,normal),r1=cross(normal,q0);
       float det=dot(q0,r0);
       normal=normalize(abs(det)*normal-sign(det)*(dFdx(bump)*r0+dFdy(bump)*r1));`);
+    if(!sandstone)dressCliff(shader,true);
   };m.customProgramCacheKey=()=>sandstone?'bedded sandstone':'transect ground';return m;
 }
 function ground(parent){
-  const pos=[],idx=[],colors=[],cols=288,rows=810;
+  const pos=[],idx=[],colors=[],habitat=[],cols=288,rows=810;
   const base=new T.Color(),sandy=new T.Color('#d5a574'),wood=new T.Color('#78633a'),ash=new T.Color('#363138');
   const coastal=new T.Color('#839062'),scoria=new T.Color('#664943');
   for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
     const side=i/cols*2-1,x=side*(26+86*Math.abs(side)),s=-113+j/rows*(shore(x)+113);
     const y=relief(x,s),q=fb(x*.13,s*.13);
+    habitat.push(...cliffExposure(x,s));
     pos.push(x,y,-s);base.set('#536d40').lerp(sandy,smooth(-18,21,s)).lerp(wood,smooth(51,84,s));
     base.lerp(ash,smooth(178,214,s)).lerp(coastal,mouth(s)).multiplyScalar(.65+.63*q);
     if(s>197&&s<275)base.lerp(scoria,smooth(.42,.76,q)*.55);
     base.toArray(colors,colors.length);
     if(i<cols&&j<rows){const a=j*(cols+1)+i;idx.push(a,a+1,a+cols+1,a+1,a+cols+2,a+cols+1);}
   }
-  const m=mesh(parent,geometry(pos,idx,null,colors),geology());m.receiveShadow=true;m.castShadow=true;
+  const g=geometry(pos,idx,null,colors);g.setAttribute('cliffHabitat',new T.Float32BufferAttribute(habitat,2));
+  const m=mesh(parent,g,geology());m.receiveShadow=true;m.castShadow=true;
 }
 function redRocks(parent){
   const p=[],ix=[],rng=random(9952);
@@ -194,7 +194,8 @@ function firCrown(seed,frost){
   return [geometry(p,ix,uv,col),m];
 }
 function grove(parent,time){
-  const rng=random(710),trunks=[],crowns=[],leaves=[],stones=[],firs=[[],[],[]];
+  const rng=random(710),trunks=[],leaves=[],stones=[],firs=[[],[],[]];
+  const habit=random(355712),boles=[[],[],[],[]],crowns=[[],[],[],[]];
   const forks=random(42719),branches=Array.from({length:6},()=>[]);
   const palette=['#923c29','#b54422','#d46120','#e68025','#e7a536','#d2ac41','#829049'];
   const palms=[],green=['#235e52','#246b51','#387b4e','#498441','#709643','#86a340','#a6ad54'];
@@ -208,39 +209,82 @@ function grove(parent,time){
     if(rng()>cover*density||inCascade(x,s))continue;
     const y=relief(x,s),young=rng()<.19+.24*(1-stand),heightBand=smooth(.21,.81,age);
     const edge=smooth(riverWidth(s)+1,riverWidth(s)+10,Math.abs(x-riverAxis(s)));
-    const h=(young?1.1+1.6*rng():2.8+4.3*heightBand+1.4*rng())*(rng()<.055?1.38:1)*(.68+.32*edge);
-    const umbrella=!autumn&&stand>.54,w=h*(umbrella?.50+.18*rng():.24+.18*rng());
+    const gap=noise(.101*x+.019*s+10,.105*s-29);
+    const form=Math.min(3,Math.floor(4*(.45*habit()+.55*gap)));
+    const glade=smooth(.55,.82,gap)*(1-.48*heightBand);
+    const stature=[.80,1.18,.94,.71][form]*(.74+.46*smooth(.23,.74,stand)+.14*habit())*(1-.59*glade);
+    const h=(young?1.1+1.6*rng():2.8+4.3*heightBand+1.4*rng())*(rng()<.055?1.38:1)*(.68+.32*edge)*stature;
+    const umbrella=!autumn&&stand>.54,w=h*(umbrella?.50+.18*rng():.24+.18*rng())*[1.28,.75,1.06,1.43][form];
     const rot=rng()*TAU,colourBand=fb(x*.074-17,s*.080+94)*.80+.20*rng();
-    const c=(autumn?palette:green)[Math.round(6*smooth(.27,.72,colourBand))];
+    const sheltered=autumn&&young&&gap>.53&&stand>.46;
+    const c=sheltered?(gap>.69?'#82904f':'#ad9854'):(autumn?palette:green)[Math.round(6*smooth(.27,.72,colourBand))];
     if(!autumn&&rng()<.095&&Math.abs(x-trackX(s))<32){
       palms.push([x,y+h*1.52,-s,w,w,w,rot,'#cfdb9d']);trunks.push([x,y+h*.70,-s,h*.044,h*1.66,h*.044,rot,'#766047']);continue;
     }
-    trunks.push([x,y+.42*h,-s,h*.030,h*.88,h*.030,rot,'#665340']);
     const distance=Math.abs(x-riverAxis(s))-riverWidth(s);
+    const bark=['#705a45','#807365','#68594c','#584d3b'][form];
+    boles[form].push([x,y,-s,h,h,h,rot,bark]);
+    const cos=Math.cos(rot),sin=Math.sin(rot);
+    function alongBole(u){
+      const [bx,,bz]=bolePoint(u,form);
+      return [x+h*(bx*cos+bz*sin),y+u*h,-s+h*(bz*cos-bx*sin)];
+    }
     const open=distance<11.5+7.8*noise(x*.16,s*.17);
     if(open){
       const limbs=young?6:umbrella?10:8;
       for(let k=0;k<limbs;k++){
-        const level=k/(limbs-1),angle=rot+k*2.40+.40*forks();
-        const spread=w*(1.47-.72*level)*(.72+.46*forks());
+        const level=k/(limbs-1),angle=rot+k*2.40+.40*forks()+.60*Math.sin(k*.91+form);
+        const crownBase=[.23,.44,.31,.18][form];
+        const root=alongBole(crownBase+(.83-crownBase)*level);
+        let spread=w*(1.44-.67*level)*(.72+.46*forks())*(1+.19*Math.cos(angle-rot));
+        if(s>117&&s<166){
+          // The alpine creek meanders across the survey line. Shorten the
+          // inward shoots at this pinch point in rest space, including room
+          // for leaf tips to swing. The clearance is independent of playback.
+          const offset=root[0]-flightX(-root[2]);
+          const inward=Math.max(.20,-Math.sign(offset)*Math.cos(angle)+.52);
+          const room=Math.max(.12,(Math.abs(offset)-2.9)/(1.83*inward));
+          spread=T.MathUtils.lerp(spread,Math.min(room,spread),smooth(117,132,s));
+        }
         branches[(autumn?3:0)+Math.floor(forks()*3)].push([
-          x,y+h*(.38+.40*level),-s,spread,h*(.52+.20*forks()),spread,
+          ...root,spread,h*(.52+.20*forks()),spread,
           angle,c,.12+.34*level+.16*(forks()-.5),.32*(forks()-.5)]);
       }
     }
-    const count=young?3:umbrella?6:4,vertical=umbrella?.43:autumn?.86:.70;
+    const count=young?3:umbrella?6:4,vertical=(umbrella?.43:autumn?.86:.70)*[.72,1.29,1.,.59][form];
+    const [cx,,cz]=alongBole(.89);
     for(let j=0;j<count;j++){
       const a=rot+j*2.4+.52*rng(),r=j?w*(.37+.41*rng()):0;
-      const xx=x+r*Math.cos(a),z=-s+r*Math.sin(a),yy=y+h-(j?h*(.10+.21*rng()):0);
+      const xx=cx+r*Math.cos(a),z=cz+r*Math.sin(a),yy=y+h-(j?h*(.10+.21*rng()):0);
       const size=w*(.47+.24*rng()),tall=size*vertical;
       const depth=size*(.78+.38*rng());
-      if(!open)crowns.push([xx,yy,z,size,tall,depth,a,c]);
+      if(!open||distance>6.8&&j===0){
+        const fill=open?.69:1.17;
+        crowns[(form+j)%4].push([xx,yy,z,size*fill,tall*fill,depth*fill,a,c]);
+      }
       if(Math.abs(x-trackX(s))<39)for(let k=0;k<9;k++){
         const turn=k*2.399+a,lat=(k+.45)/9*Math.PI,rad=size*Math.sin(lat);
         const scale=size*(1.16+.36*rng()),tilt=.18*rng();
         if(!open)leaves.push([xx+Math.cos(turn)*rad,yy+tall*Math.cos(lat),z+Math.sin(turn)*rad,
           scale,size*1.48,size*1.4,turn,c,tilt,.24+.94*Math.cos(lat)]);
       }
+    }
+    // The lower storey forms islands around damp hollows and leaves gaps
+    // between stands. Its silhouette sits well below the mature crowns.
+    if(distance<24&&gap>.42&&habit()<.43*(1-.55*glade)){
+      const n=2+Math.floor(4*habit()),radius=.65+h*.24;
+      const tint=autumn?(gap>.69?'#ba893f':'#82904c'):(gap>.66?'#72964a':'#456e4c');
+      for(let j=0;j<n;j++){
+        const a=habit()*TAU,r=radius*habit(),xx=x+r*Math.cos(a),ss=s+r*Math.sin(a);
+        if(inCascade(xx,ss))continue;
+        const size=(.45+habit()**1.2*1.35)*(.67+.42*gap);
+        crowns[(form+j)%4].push([xx,relief(xx,ss)+.60*size,-ss,size,size*(.55+.55*habit()),size*.94,a,tint]);
+      }
+    }
+    if(autumn&&distance>5&&distance<34&&gap<.43&&habit()<.21){
+      const xx=x+1.2,ss=s-.75,hh=h*(.65+.49*habit()),ww=hh*(.79+.22*habit()),yy=relief(xx,ss);
+      trunks.push([xx,yy+hh*.44,-ss,.030*hh,.98*hh,.030*hh,rot,'#594b3d']);
+      firs[0].push([xx,yy,-ss,ww,hh,ww,rot,'#94a786']);
     }
   }
   const rough=new T.SphereGeometry(1,14,11),v=rough.attributes.position;
@@ -256,7 +300,11 @@ function grove(parent,time){
     forestBatches(parent,bough.wood,twigs,entries.map(e=>[...e.slice(0,7),null,...e.slice(8)]),true,branchShade);
   });
   forestBatches(parent,palmLeaves(),windMaterial(time,'palm'),palms,true,windDepth(time,'palm'));
-  forestBatches(parent,rough,mottled('leaf'),crowns,true);
+  const woodland=woodlandFoliage(),grain=new T.MeshLambertMaterial({vertexColors:true});
+  for(let i=0;i<crowns.length;i++){
+    forestBatches(parent,boleShape(i),grain,boles[i],true);
+    forestBatches(parent,canopyShape(i),woodland,crowns[i],true);
+  }
   const [spray,foliage]=leafSpray();forestBatches(parent,spray,foliage,leaves);
   for(let i=0;i<3200;i++){
     const s=-80+rng()*395,x=trackX(s)+(rng()-.5)*123,y=relief(x,s);

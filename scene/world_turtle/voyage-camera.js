@@ -45,7 +45,7 @@ export function relief(x,s){
 
 // The flight envelope only follows broad contours. A compact spatial filter
 // keeps individual stones and gullies out of the camera pitch.
-function flightX(s){return trackX(s)-7.3*smooth(180,219,s)*(1-smooth(239,275,s))+.7*Math.sin(s*.031);}
+export function flightX(s){return trackX(s)-7.3*smooth(180,219,s)*(1-smooth(239,275,s))+.7*Math.sin(s*.031);}
 const heights=[];
 for(let s=-110;s<=358;s++){
   const woods=1-smooth(-62,-15,s),ice=smooth(112,160,s)*(1-smooth(197,224,s));

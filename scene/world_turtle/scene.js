@@ -8,6 +8,7 @@ import {bellyCamera,valleyScale,valleyLift} from './belly-camera.js';
 import {voyageCamera,station,SCALE,ORIGIN} from './voyage-camera.js';
 import {DURATION} from './voyage-timing.mjs';
 import {transect} from './transect.js';
+import {makeGroveLight} from './grove-light.js';
 import {turtle} from './turtle.js';
 import {water,cosmos,caldera} from './atmosphere.js';
 import {flock,mist,frameCamera} from './flight.js';
@@ -66,9 +67,10 @@ function sampleScene(){
     sky(t,camera);return wide?1:0;
   };
 }
+const groveLight=__VOYAGE__?makeGroveLight():null;
 function passageScene(){
   const terrain=new T.Group();world.add(terrain);terrain.scale.setScalar(SCALE);terrain.position.copy(ORIGIN);
-  const animate=transect(terrain);
+  const animate=transect(terrain,groveLight,key.shadow);
   const sand=new T.Color(0xb99a7b),ice=new T.Color(0x596f96),ash=new T.Color(0x34374e),coast=new T.Color(0x7299a2);
   key.target.position.set(8,3,-1);key.target.updateMatrixWorld();key.shadow.normalBias=.023;
   return (t,h)=>{
@@ -94,7 +96,7 @@ function passageScene(){
   };
 }
 const advance=__VOYAGE__?passageScene():sampleScene();
-const expose=optics(renderer,scene,camera,__VOYAGE__?mountainAir(renderer,aerialCraterHeight(),key.shadow):null);
+const expose=optics(renderer,scene,camera,__VOYAGE__?mountainAir(renderer,aerialCraterHeight(),key.shadow,groveLight):null);
 const duration=__VOYAGE__?DURATION:10,manual=new URLSearchParams(location.search).has('capture');
 let width=0,height=0,shadowPhase=-1,lastTime=0;
 function render(t) {

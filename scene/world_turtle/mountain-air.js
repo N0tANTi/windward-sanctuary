@@ -1,3 +1,4 @@
+import {groveLightGLSL} from './grove-light.js';
 import * as T from 'three';
 import {random,smooth} from './core.js';
 import {ORIGIN,SCALE,vent,relief,trackX} from './voyage-camera.js';
@@ -43,6 +44,7 @@ const spray=springs.map(f=>{
 }).join('+');
 const march=`
 precision highp sampler3D;
+${groveLightGLSL}
 in vec2 uvScreen;out vec4 result;
 uniform sampler3D field;uniform sampler2D sceneDepth;
 uniform highp sampler2DShadow canopyShadow;
@@ -175,7 +177,9 @@ void main(){
       if(rho>.0006){
         vec3 occluder=densities(p+sun*3.4)+.85*densities(p+sun*9.)+.55*densities(p+sun*17.);
         float direct=exp(-7.8*(occluder.x+occluder.y));
-        if(wide<.5&&p.y<26.&&(p.z<130.||(p.z>285.&&p.z<316.)))direct*=.32+.68*canopySun(p);
+        if(wide<.5&&p.y<26.&&(p.z<130.||(p.z>285.&&p.z<316.))){
+          direct*=(.32+.68*canopySun(p))*mix(1.,.26+.74*cloudLight(p),groveZone(p.z));
+        }
         vec3 whiteout=vec3(.12,.185,.31)+vec3(.91,.82,.66)*direct*(.80+.54*forward);
         if(wide<.5&&((p.z>-43.&&p.z<-12.)||(p.z>285.&&p.z<314.))&&p.y<11.){
           vec3 bounced=vec3(.095,.20,.255)+vec3(.70,.72,.65)*direct*(.62+.43*forward);
@@ -248,12 +252,12 @@ function spindrift(){
   return snow;
 }
 
-export function mountainAir(renderer,macroFloor,sunShadow){
+export function mountainAir(renderer,macroFloor,sunShadow,atlas){
   const options={type:T.HalfFloatType,depthBuffer:false};
   const clouds=new T.WebGLRenderTarget(1,1,{...options,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
   const composite=new T.WebGLRenderTarget(1,1,options);
   const u={field:{value:densityTexture()},source:{value:new T.Vector3(vent.x,ventFloor,vent.s)},
-    canopyShadow:{value:null},sunMatrix:{value:sunShadow.matrix},corridorOrigin:{value:ORIGIN},
+    groveAtlas:{value:atlas.texture},canopyShadow:{value:null},sunMatrix:{value:sunShadow.matrix},corridorOrigin:{value:ORIGIN},
     eye:{value:new T.Vector3()},orientation:{value:new T.Matrix3()},inverseLens:{value:null},
     sceneDepth:{value:null},time:{value:0},pulse:{value:1},scale:{value:SCALE},wide:{value:0},strength:{value:1},nearClip:{value:0},farClip:{value:0}};
   const blend={film:{value:null},air:{value:clouds.texture},sceneDepth:u.sceneDepth,

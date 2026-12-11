@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {TAU,smooth,fb,noise,random,mesh,mat,geometry,batch,canvasTexture} from './core.js';
-import {Reflector} from 'three/addons/objects/Reflector.js';
+import {lightWoodland} from './grove-light.js';
+import {riverSurface} from './river-optics.js';
 import {riverLife} from './river-life.js';
 import {shoreDetail} from './shore-detail.js';
 import {cliffExposure,dressCliff} from './spray-cliffs.js';
@@ -8,7 +9,7 @@ import {firePulse,ventFloor} from './mountain-air.js';
 import {leafSpray,mottled,palmLeaves} from './land.js';
 import {leafBranch,windMaterial,windDepth} from './leaf-branches.js';
 import {bolePoint,boleShape,canopyShape,woodlandFoliage} from './woodland.js';
-import {trackX,flightX,vent,station,riverWidth,riverAxis,riverLevel,shore,mouth,waterLevel,SCALE} from './voyage-camera.js';
+import {trackX,flightX,vent,station,riverWidth,riverAxis,shore,mouth,SCALE} from './voyage-camera.js';
 import {surfaceHeight as relief,inCascade} from './voyage-surface.js';
 
 const hashNoise=`
@@ -193,7 +194,7 @@ function firCrown(seed,frost){
   const map=canvasTexture(tile),m=new T.MeshLambertMaterial({map,alphaTest:.29,side:T.DoubleSide,vertexColors:true});
   return [geometry(p,ix,uv,col),m];
 }
-function grove(parent,time){
+function grove(parent,time,atlas){
   const rng=random(710),trunks=[],leaves=[],stones=[],firs=[[],[],[]];
   const habit=random(355712),boles=[[],[],[],[]],crowns=[[],[],[],[]];
   const forks=random(42719),branches=Array.from({length:6},()=>[]);
@@ -219,6 +220,7 @@ function grove(parent,time){
     const sheltered=autumn&&young&&gap>.53&&stand>.46;
     const c=sheltered?(gap>.69?'#82904f':'#ad9854'):(autumn?palette:green)[Math.round(6*smooth(.27,.72,colourBand))];
     if(!autumn&&rng()<.095&&Math.abs(x-trackX(s))<32){
+      atlas.crown(x,s,y+h*1.52+w*.44,w*1.68,w*1.68,w*.75);
       palms.push([x,y+h*1.52,-s,w,w,w,rot,'#cfdb9d']);trunks.push([x,y+h*.70,-s,h*.044,h*1.66,h*.044,rot,'#766047']);continue;
     }
     const distance=Math.abs(x-riverAxis(s))-riverWidth(s);
@@ -258,6 +260,7 @@ function grove(parent,time){
       const xx=cx+r*Math.cos(a),z=cz+r*Math.sin(a),yy=y+h-(j?h*(.10+.21*rng()):0);
       const size=w*(.47+.24*rng()),tall=size*vertical;
       const depth=size*(.78+.38*rng());
+      atlas.crown(xx,-z,yy+tall*(open?.67:1.),size*(open?1.08:1.29),depth*1.14,tall*1.4);
       if(!open||distance>6.8&&j===0){
         const fill=open?.69:1.17;
         crowns[(form+j)%4].push([xx,yy,z,size*fill,tall*fill,depth*fill,a,c]);
@@ -322,61 +325,12 @@ function grove(parent,time){
     const h=1.1+2.3*rng()**1.4+3.7*smooth(.27,.71,stand),ice=smooth(127,172,s+7*Math.sin(x*.2));
     const rot=rng()*TAU,w=h*(.84+rng()*.20),variant=Math.round(2*ice);
     trunks.push([x,y+h*.44,-s,.028*h,.98*h,.028*h,rot,'#64584b']);
+    atlas.crown(x,s,y+h,h*.25,h*.25,h*.82);
     firs[variant].push([x,y,-s,w,h,w,rot]);
   }
   for(let i=0;i<firs.length;i++)forestBatches(parent,...firCrown(1206+31*i,.18+.39*i),firs[i]);
   forestBatches(parent,new T.CylinderGeometry(.38,1,1,7),bark,trunks);
   batch(parent,rough,mottled('stone'),stones);
-}
-function stream(parent,time){
-  const p=[],ix=[],uv=[],depth=[];
-  const slices=620;
-  for(let i=0;i<=slices;i++)for(let j=0;j<=12;j++){
-    let s=-110+i/slices*428;
-    const along=j/12,width=riverWidth(s),half=width+Math.min(3.2,width*.38),x=riverAxis(s)+(along*2-1)*half;
-    s+=(shore(x)-318)*smooth(301,318,s);
-    p.push(x,s,riverLevel(s)-waterLevel);uv.push(along,s);
-    depth.push(riverLevel(s)-relief(x,s));
-    if(i<slices&&j<12&&(s<187||s>250)){const k=i*13+j;ix.push(k,k+1,k+13,k+1,k+14,k+13);}
-  }
-  const ribbon=geometry(p,ix,uv);ribbon.setAttribute('waterDepth',new T.Float32BufferAttribute(depth,1));
-  const surface=new Reflector(ribbon,{textureWidth:768,textureHeight:432,multisample:0,clipBias:.002,
-    shader:{uniforms:{textureMatrix:{value:null},tDiffuse:{value:null},color:{value:null},time},
-    vertexShader:`attribute float waterDepth;varying float column;uniform mat4 textureMatrix;varying vec4 mirror;varying vec2 coord,tex;varying vec3 surfaceWorld;
-      void main(){column=waterDepth;surfaceWorld=(modelMatrix*vec4(position,1.)).xyz;coord=position.xy;tex=uv;mirror=textureMatrix*vec4(position,1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:hashNoise+`uniform sampler2D tDiffuse;uniform float time;varying float column;varying vec4 mirror;varying vec2 coord,tex;varying vec3 surfaceWorld;
-    void main(){vec2 p=coord;float bank=pow(abs(tex.x*2.-1.),1.7);
-      float fine=nn(p*vec2(3.8,12.5)+vec2(time*.28,-time*1.6));
-      float chop=nn(p*vec2(1.5,5.1)+vec2(0.,-time*1.1));
-      vec2 wave=vec2(chop-.5,.6*(fine-.5))*(.009+.008*bank);
-      vec3 reflected=texture2D(tDiffuse,clamp(mirror.xy/mirror.w+wave,.003,.997)).rgb;
-      vec3 v=normalize(cameraPosition-surfaceWorld);
-      float fresnel=pow(1.-max(v.y,0.),2.5);
-      float delta=smoothstep(259.,310.,p.y),melt=smoothstep(118.,154.,p.y)*(1.-smoothstep(165.,195.,p.y));
-      float shoal=1.-smoothstep(.00,1.04,column+.20*(nn(p*.84)-.5));
-      float current=nn(p*.65+vec2(time*.18,-time*.27));
-      float grains=nn(p*11.+current),gravel=abs(nn(p*2.7+.46*grains)-.5);
-      vec2 eddy=vec2(nn(p*.66+time*.09),nn(p*.72-time*.08+14.3));
-      float network=abs(nn(p*1.43+2.7*eddy+vec2(0.,time*.13))-.49);
-      vec3 bed=mix(vec3(.007,.043,.047),vec3(.012,.163,.175),delta);
-      vec3 shallows=mix(vec3(.10,.14,.096),vec3(.14,.33,.27),delta)*(.63+.21*grains+.61*smoothstep(.018,.26,gravel));
-      bed=mix(bed,shallows,shoal*(.71+.25*delta));
-      bed+=vec3(.058,.084,.055)*(1.-smoothstep(.012,.064,network))*(.07+.93*shoal);
-      vec3 water=mix(bed,reflected*vec3(.83,.89,.87),(.19+.58*fresnel)*(1.-.40*delta));
-      float forest=(1.-smoothstep(-20.,13.,p.y))+smoothstep(55.,76.,p.y)*(1.-smoothstep(125.,149.,p.y));
-      float deep=forest*(1.-shoal)*smoothstep(.22,1.12,column);
-      water*=mix(vec3(1.),vec3(.67,.76,.83),deep);
-      float riffle=nn(vec2(p.x*2.+chop,p.y*4.8+time*1.6));
-      water=mix(water,vec3(.27,.49,.54),melt*(.19+.35*bank));
-      water+=vec3(.22,.28,.26)*melt*smoothstep(.67,.87,riffle+.12*bank);
-      float fringe=1.-smoothstep(.014,.14,abs(column-.12-.26*(current-.5)));
-      float froth=smoothstep(.44,.76,.65*nn(p*2.+eddy+time*.14)+.35*fine);
-      water+=vec3(.24,.29,.27)*(fringe+.11*shoal*shoal)*froth*(.27+.66*delta);
-      water+=vec3(.32,.25,.12)*smoothstep(.83,.98,.54*chop+.46*fine);
-      gl_FragColor=vec4(water,1.);}`}}
-  );
-  surface.rotation.x=-Math.PI/2;surface.position.y=waterLevel;
-  surface.material.uniforms.time=time;parent.add(surface);
 }
 function eruption(parent,time){
   const rng=random(991),p=[],uv=[],idx=[];
@@ -549,9 +503,16 @@ function weather(parent,time){
   aurora.renderOrder=-2;
   return s=>{aurora.visible=s>107&&s<209;aurora.material.uniforms.intensity.value=smooth(107,150,s)*(1-smooth(185,209,s));};
 }
-export function transect(parent){
-  const time={value:0};ground(parent);redRocks(parent);grove(parent,time);bankside(parent);shoreDetail(parent);stream(parent,time);const lights=weather(parent,time);
+export function transect(parent,atlas,shadow){
+  const time={value:0};ground(parent);redRocks(parent);grove(parent,time,atlas);bankside(parent);shoreDetail(parent);riverSurface(parent,time,atlas,shadow);const lights=weather(parent,time);
   const plume=eruption(parent,time),life=riverLife(parent,time),ash=airborneAsh(parent,time);
+  const materials=new Set();
+  parent.traverse(object=>{
+    const m=object.material;
+    if(m&&(m.isMeshLambertMaterial||m.isMeshStandardMaterial)&&!materials.has(m)){
+      materials.add(m);lightWoodland(m,atlas,!!m.isMeshLambertMaterial);
+    }
+  });
   return (t,h)=>{time.value=t;lights(station(t));plume(t,h);life(t,h);ash.visible=t>15&&t<24.6;};
 }
 function bankside(parent){

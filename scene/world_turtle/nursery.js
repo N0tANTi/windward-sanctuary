@@ -123,6 +123,13 @@ function skin(time){
       skin=mix(skin,vec3(.16,.116,.059),max(hands,feet*.83));
       float cheek=exp(-pow((abs(p.x)-11.5)/5.0,2.)-pow((p.y-73.8)/3.1,2.))*smoothstep(25.,30.,p.z);
       skin=mix(skin,vec3(.97,.40,.126),cheek*.40);
+      ${__VOYAGE__?`float smileX=clamp(p.x/7.6,-1.,1.);
+      float smileY=72.7+1.40*smileX*smileX+.17*smileX;
+      float below=(p.y-smileY+.47)/.58;
+      float lipShade=exp(-below*below)*(1.-smoothstep(6.9,8.35,abs(p.x)))*smoothstep(25.,32.,p.z);
+      float corner=exp(-pow((abs(p.x)-7.24)/1.27,2.)-pow((p.y-73.8)/.72,2.))*smoothstep(25.,32.,p.z);
+      skin*=vec3(1.)-vec3(.11,.23,.28)*(lipShade+.60*corner);
+      skin=mix(skin,vec3(1.02,.51,.125),cheek*.19);`:''}
       float fine=skinNoise(p*8.6),velvet=skinNoise(p*2.3);
       diffuseColor.rgb=skin*(.93+.06*velvet+.09*fine);`);
     if(__VOYAGE__)s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',
@@ -167,6 +174,14 @@ export function nursery(parent){
         col=mix(col,vec3(.85,.58,.08),smoothstep(.89,1.,rr));
         float light=1.-smoothstep(.078,.115,length((q-vec2(-.17,.24))*vec2(1.,1.23)));
         light+=.48*(1.-smoothstep(.025,.053,length(q-vec2(.17,-.17))));
+        ${__VOYAGE__?`vec3 viewWorld=(vec4(normalize(vViewPosition),0.)*viewMatrix).xyz;
+        vec2 glint=q-vec2(-.24+.32*viewWorld.x,.11+.34*viewWorld.y-.16*viewWorld.z);
+        float skylight=exp(-dot(glint*vec2(3.9,9.0),glint*vec2(3.9,9.0)));
+        float lid=smoothstep(.25,.93,q.y+.14*q.x*q.x);
+        col*=1.-.34*lid;
+        col+=vec3(.57,.79,.91)*skylight*.76;
+        light=.82*(1.-smoothstep(.047,.105,length((glint-vec2(-.07,.022))*vec2(1.,1.29))));
+        light+=.18*(1.-smoothstep(.029,.071,length(q-vec2(.21,-.28))));`:''}
         diffuseColor.rgb=mix(col,vec3(1.,.94,.78),light);`);
     };
     eyes.push(mesh(figure,g,m));

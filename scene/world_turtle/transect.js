@@ -28,13 +28,17 @@ function geology(sandstone=false){
       float rough=nn(u*1.6), grit=nn(u*11.7),fold=nn(p.xz*.105);
       `+(sandstone?`
       float beds=p.y*.71+.40*sin(p.x*.23)+.82*fold+.23*nn(u*.56)+.16*nn(p.xz*.76);
+      float joint=nn(vec2(p.x*.42+p.z*.13,p.y*.12+fold));
+      beds+=.13*smoothstep(.43,.55,joint)+.18*nn(u*.28);
       float seam=fract(beds),fine=fract(5.2*beds+.13*rough);
       vec3 rock=mix(vec3(.245,.066,.033),vec3(.66,.285,.124),nn(vec2(floor(beds)*.59,6.)));
       rock=mix(rock,vec3(.24,.105,.068),.52*(1.-smoothstep(.03,.20,seam)));
       rock=mix(rock,vec3(.76,.455,.255),.33*smoothstep(.61,.91,seam));
       float pockets=smoothstep(.66,.84,nn(u*4.+fold)+.20*(rough-.5));
       float crossbed=sin(17.*p.y+5.*p.x+4.*nn(u*.55));
-      diffuseColor.rgb=rock*(.70+.18*rough+.13*grit+.14*smoothstep(.07,.34,fine)-.26*pockets+.05*crossbed);
+      float split=(1.-smoothstep(.012,.062,abs(joint-.47)))*smoothstep(.37,.65,rough+.24*fold);
+      float lip=(1.-smoothstep(.02,.13,seam))*smoothstep(.23,.68,joint+.19*rough);
+      diffuseColor.rgb=rock*(.75+.18*rough+.13*grit+.10*smoothstep(.07,.34,fine)-.22*pockets+.05*crossbed-.38*split-.30*lip);
       `:`
       float threshold=-p.z+.4*p.y+3.8*sin(p.x*.15)+5.*fold;
       float ice=smoothstep(118.,164.,threshold)*(1.-smoothstep(193.,228.,threshold));
@@ -48,6 +52,10 @@ function geology(sandstone=false){
       float windRib=smoothstep(.40,1.,driftWave)*(.32+.65*fold);
       float granular=nn(p.xz*15.3+vec2(rough,p.y*.47));
       vec3 snowpack=mix(vec3(.43,.57,.72),vec3(.89,.93,.95),.59+.23*rough+.15*windRib+.10*granular);
+      float windward=dot(normalize(terrainNormal),normalize(vec3(-.82,0.,.57)));
+      float scour=smoothstep(.12,.69,windward+.70*(fold-.5)+.37*(rough-.5));
+      float bench=smoothstep(.36,.78,up)*smoothstep(.28,.79,fold+.14*rough);
+      drift=clamp(drift-.78*scour*(1.-.57*bench)+.26*(1.-scour)*bench,0.,1.);
       vec3 glacier=mix(slab,snowpack,drift);
       float autumn=smoothstep(56.,85.,-p.z)*(1.-smoothstep(127.,156.,-p.z));
       float wet=(1.-smoothstep(2.1,4.5,p.y))*(1.-ice);
@@ -124,13 +132,17 @@ function redRocks(parent){
     const s=-17+rng()*101,side=rng()>.52?1:-1,x=trackX(s)+side*(15+rng()*59);
     butte(x,s,4+rng()*11,3.6+rng()*7,6+rng()*17);
   }
-  const s=47,x=trackX(s),start=p.length/3,n=60,steps=100;
+  const s=47,x=trackX(s),start=p.length/3,n=112,steps=188;
   for(let i=0;i<=steps;i++)for(let j=0;j<=n;j++){
     const t=i/steps,a=Math.PI*t,b=j/n*TAU,ca=Math.cos(a),sa=Math.sin(a);
     const cx=x+11.5*ca+1.2*sa,cy=1.2+12.6*sa+.85*Math.sin(2*a);
     const w=(2.7+2.2*Math.abs(ca)**2+.38*Math.cos(3*a))*(.92+.14*noise(i*.072,Math.cos(b)*1.6));
-    const y=cy+sa*w*Math.cos(b),striae=.095*Math.sin(y*3.1+.34*ca)+.13*noise(y*.8,1.3*ca);
-    const thick=w*(1+striae);
+    const y=cy+sa*w*Math.cos(b),xx=cx+ca*w*Math.cos(b),zz=2*ca+w*1.24*Math.sin(b);
+    const joint=noise(xx*.38+zz*.19,y*.15+1.2);
+    const bed=y*.77+.23*ca+.37*fb(xx*.22,zz*.28)+.23*smooth(.45,.57,joint);
+    const phase=bed-Math.floor(bed),ledge=smooth(.10,.25,phase)*(1-smooth(.71,.98,phase));
+    const chip=smooth(.34,.69,noise(xx*.56+y*.18,zz*.43))*(1-smooth(.035,.19,Math.abs(joint-.51)));
+    const thick=w+.51*ledge*(.30+.80*joint)-.56*chip-.14*(1-ledge)+.29*(noise(xx*.78,zz*.81)-.5);
     p.push(cx+ca*thick*Math.cos(b),cy+sa*thick*Math.cos(b),-s+2*ca+thick*1.24*Math.sin(b));
   }strip(start,steps,n);
   butte(x-14,s,6.9,6,8.4);butte(x+15,s-1.6,7.1,8.2,10.7);
@@ -323,10 +335,13 @@ function grove(parent,time,atlas){
     const stand=fb(x*.094+9,s*.076);
     if(rng()>band*(.11+.90*smooth(.26,.71,stand)))continue;
     const h=1.1+2.3*rng()**1.4+3.7*smooth(.27,.71,stand),ice=smooth(127,172,s+7*Math.sin(x*.2));
-    const rot=rng()*TAU,w=h*(.84+rng()*.20),variant=Math.round(2*ice);
-    trunks.push([x,y+h*.44,-s,.028*h,.98*h,.028*h,rot,'#64584b']);
-    atlas.crown(x,s,y+h,h*.25,h*.25,h*.82);
-    firs[variant].push([x,y,-s,w,h,w,rot]);
+    const rot=rng()*TAU,w=h*(.82+rng()*.24);
+    const shelter=fb(x*.132+.5,s*.107),snowLoad=ice*smooth(.27,.71,shelter);
+    const variant=Math.round(2*ice*(.31+.69*shelter));
+    const root=y-h*(.035+.27*snowLoad),lean=(noise(x*.27,s*.27)-.43)*.18*ice;
+    trunks.push([x,root+h*.44,-s,.028*h,.98*h,.028*h,rot,'#64584b',lean]);
+    atlas.crown(x,s,root+h,h*.25,h*.25,h*.82);
+    firs[variant].push([x,root,-s,w,h,w,rot,null,lean]);
   }
   for(let i=0;i<firs.length;i++)forestBatches(parent,...firCrown(1206+31*i,.18+.39*i),firs[i]);
   forestBatches(parent,new T.CylinderGeometry(.38,1,1,7),bark,trunks);
@@ -361,7 +376,12 @@ function eruption(parent,time){
       vec3 pool=mix(vec3(.60,.037,.005),vec3(3.85,.84,.075),core);
       pool+=vec3(.87,.22,.035)*(1.-smoothstep(.010,.073,plate))*(.32+.68*braid);
       vec3 chilled=vec3(.157,.039,.019)*(.38+1.02*rock);
-      gl_FragColor=vec4(mix(pool,chilled,.94*crust)*(.72+.36*braid),1.);
+      float radius=length(wp.xz-vec2(13.,-234.));
+      float bridge=smoothstep(.42,.67,nn(wp.xz*.44+vec2(9.,1.))+.18*nn(wp.xz*1.3)+.11*sides);
+      float covered=mix(.30,.98,bridge)*smoothstep(6.7,13.8,radius);
+      vec3 flow=mix(pool,chilled,max(.94*crust,covered))*(.72+.36*braid);
+      float lake=1.-smoothstep(4.3,6.5,radius);
+      gl_FragColor=vec4(mix(flow,vec3(6.2,2.6,.47)*(.71+.44*rock),lake),1.);
       #include <fog_fragment>
     }`});
   function vein(angle,len,width,start=6,offset=0){
@@ -382,7 +402,8 @@ function eruption(parent,time){
   }
   mesh(parent,geometry(p,idx,uv),lava);
   const floor=ventFloor;
-  const lake=mesh(parent,new T.CircleGeometry(4.6,100),lava);lake.rotation.x=-Math.PI*.5;lake.position.set(vent.x,floor,-vent.s);
+  const lakeShape=new T.CircleGeometry(4.6,100);
+  lakeShape.rotateX(-Math.PI*.5);lakeShape.translate(vent.x,floor,-vent.s);mesh(parent,lakeShape,lava);
   const light=new T.PointLight(0xff933b,14,66*SCALE,2);light.position.set(vent.x,floor+11,-vent.s);parent.add(light);
   const pos=[],seeds=[],vel=[];
   for(let i=0;i<2650;i++){

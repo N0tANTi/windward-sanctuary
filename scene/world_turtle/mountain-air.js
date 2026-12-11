@@ -266,7 +266,7 @@ export function mountainAir(renderer,macroFloor,sunShadow,atlas){
   const air=shader(march,u),mix=shader(combine,blend),screen=new T.Scene(),ortho=new T.Camera();
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),air);screen.add(quad);
   const flakes=spindrift(),drift=new T.Scene();drift.add(flakes);
-  const center=new T.Vector3(),macroScale=.13;
+  const center=new T.Vector3(),macroScale=.205;
   return (film,camera,oldVP,t)=>{
     const wide=t>=29.05,scale=wide?macroScale:SCALE;
     if(wide)center.set(ORIGIN.x+(SCALE-scale)*vent.x,macroFloor-scale*ventFloor,ORIGIN.z-(SCALE-scale)*vent.s);

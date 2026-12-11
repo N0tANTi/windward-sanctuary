@@ -2,6 +2,7 @@ import * as T from 'three';
 import {TAU, clamp, smooth, fb, noise, random, geometry, mesh, mat, canvasTexture,batch} from './core.js';
 import {bellyHeight} from './nursery.js';
 import {SCALE,ORIGIN,vent,trackX} from './voyage-camera.js';
+import {summitWeather,coastalFalls,summitFire} from './belly-landmarks.js';
 
 // Map in belly coordinates. The shoreline, relief, tributaries and colour atlas
 // sample the same fields; the narrow rivers therefore follow cuts in the mesh.
@@ -11,15 +12,32 @@ const river=z=>__VOYAGE__?ORIGIN.x+SCALE*trackX((ORIGIN.z-z)/SCALE):
 const coneX=__VOYAGE__?ORIGIN.x+SCALE*vent.x:19,coneZ=__VOYAGE__?ORIGIN.z-SCALE*vent.s:-10;
 function geography(x,z){
   const broad=fb(x*.127+15,z*.13),grain=fb(x*.71,z*.73),basin=fb(x*.21-92,z*.19);
-  const rim=Math.hypot(x/33.5,(z+.4)/34.7)+.065*Math.sin(x*.24+z*.16)+.034*Math.cos(x*.52-z*.31)
+  const rim=__VOYAGE__?Math.hypot(x/36.1,(z+.4)/38.3)+.034*Math.sin(x*.24+z*.16)+.017*Math.cos(x*.52-z*.31)
+    +(broad-.5)*.21+(grain-.5)*.027:Math.hypot(x/33.5,(z+.4)/34.7)+.065*Math.sin(x*.24+z*.16)+.034*Math.cos(x*.52-z*.31)
     +(broad-.5)*.36+(grain-.5)*.12;
   const shore=.97-rim,main=Math.abs(x-river(z)),crest=Math.abs(range(x,z));
-  const dry=smooth(5,16,z+.20*x+12*(broad-.5)),autumn=smooth(2,-10,x+4*Math.sin(z*.23));
+  let dry=smooth(5,16,z+.20*x+12*(broad-.5));
+  if(__VOYAGE__)dry*=1-smooth(22,32,z+2.4*Math.sin(x*.19)+6*(basin-.5))*(.46+.54*Math.exp(-main*main/150));
+  const autumn=smooth(2,-10,x+4*Math.sin(z*.23));
   const spur=1-Math.abs(2*grain-1);
   const sideRidge=Math.abs(range(x,z)-4.0-2.5*Math.sin(x*.35));
-  const fault=(4.2*Math.exp(-crest*crest/21)+1.4*Math.exp(-sideRidge*sideRidge/8))
+  let fault=(4.2*Math.exp(-crest*crest/21)+1.4*Math.exp(-sideRidge*sideRidge/8))
     *(1+.62*spur)*(.39+.94*basin)*(.87+.13*Math.sin(x*.71));
-  const cone=Math.hypot(x-coneX,(z-coneZ)*1.03),volcano=4.5*Math.exp(-cone*cone/15)-1.16*Math.exp(-cone*cone/1.4);
+  const cone=Math.hypot(x-coneX,(z-coneZ)*1.03);
+  let volcano=4.5*Math.exp(-cone*cone/15)-1.16*Math.exp(-cone*cone/1.4);
+  if(__VOYAGE__){
+    // The high range straddles the meltwater pass. Two offset divides leave
+    // exposed cols between the near rock shoulders and the rear snowfield.
+    const divide=range(x,z),jag=.69+.70*basin+.22*Math.cos(x*.49+1.7*broad);
+    const rear=Math.abs(divide+6.7+2.6*Math.sin(x*.21));
+    const fore=Math.abs(divide-6.6-2.0*Math.cos(x*.17));
+    const ridgeShape=d=>Math.exp(-d*d/(5.9+2.5*d));
+    fault=(8.1*ridgeShape(crest)*jag+6.4*ridgeShape(rear)*(.58+.44*Math.sin(.28*x-.6)+.56*grain)
+      +3.5*ridgeShape(fore)*(.78+.48*Math.cos(.31*x)))*(1+.20*(spur-.5))*smooth(5.2,10.3,cone);
+    const angle=Math.atan2(z-coneZ,x-coneX),r=cone*(1+.071*Math.sin(5*angle)+.043*Math.sin(9*angle));
+    volcano=12.6*Math.exp(-r*r/39)-5.2*Math.exp(-r*r/2.2)
+      +1.03*Math.exp(-((r-2.10)**2)/1.1)*(.70+.30*Math.cos(3*angle));
+  }
   const d=river(z)-x;
   const west=Math.abs(z-(-16+.41*d+1.1*Math.sin(d*.40)+.47*Math.sin(d*1.08)));
   const east=Math.abs(z-(11+.63*d+1.4*Math.sin(d*.53)+.43*Math.sin(d*1.37)));
@@ -28,8 +46,14 @@ function geography(x,z){
   const feeder=Math.min(d>0?west:999,d<0?east:999,d>9?headwater*1.45:999,d< -4?northFork*1.65:999);
   const estuary=smooth(-17,-31,z),channel=Math.min(main/(.30+.12*grain+.62*estuary),feeder/.18);
   const ridge=fault*smooth(.6,2.9,main);
-  const terrace=__VOYAGE__?smooth(.012,.067,shore)*(.59+.69*basin):0;
-  const land=smooth(-.025,.07,shore),relief=(.48+.75*broad+.38*spur+ridge+volcano)*land+terrace;
+  if(__VOYAGE__){
+    const shelf=.50*smooth(-.025,.013,shore)+.50*smooth(.010,.052,shore),foothills=smooth(-.008,.12,shore);
+    const incision=.27+.73*smooth(.48,2.4,channel);
+    const bluff=dry*(1-smooth(1.8,4.2,main))*.22+dry*smooth(2.7,6.4,main)*(1.2*smooth(.43,.55,broad)+1.1*smooth(.52,.58,basin));
+    const relief=shelf*(4.8+1.25*basin)+foothills*((.65+.92*broad+.48*spur+ridge+bluff)*incision+volcano);
+    return {shore,broad,grain,dry,autumn,cone,ridge,channel,estuary,relief};
+  }
+  const land=smooth(-.025,.07,shore),relief=(.48+.75*broad+.38*spur+ridge+volcano)*land;
   return {shore,broad,grain,dry,autumn,cone,ridge,channel,estuary,relief:relief*(.32+.68*smooth(.60,2.1,channel))};
 }
 function atlasTexture(){
@@ -46,9 +70,10 @@ function atlasTexture(){
     col=mix(col,mix([170,119,77],[226,185,127],.53*grain+.32*dune+.15*fleck),dry);
     const rock=smooth(.8,2.8,ridge);
     col=mix(col,mix([69,77,83],[158,153,141],grain),rock);
-    const snow=smooth(3.35,4.8,ridge+(grain-.52)*6+(woods-.50)*2.2)*smooth(.04,.19,shore);
+    const snow=(__VOYAGE__?smooth(3.2,6.5,ridge+(grain-.48)*3.4+(woods-.50)*1.7):
+      smooth(3.35,4.8,ridge+(grain-.52)*6+(woods-.50)*2.2))*smooth(.04,.19,shore);
     col=mix(col,[218,229,226],snow);
-    col=mix(col,mix([59,53,54],[117,97,85],grain),smooth(7.2,3.7,cone)*.94);
+    col=mix(col,mix([59,53,54],[117,97,85],grain),smooth(__VOYAGE__?9.3:7.2,__VOYAGE__?5.6:3.7,cone)*.94);
     const fissure=Math.abs(Math.sin(Math.atan2(z-coneZ,x-coneX)*4+grain*.9));
     col=mix(col,[240,118,39],(1-smooth(.055,.14,fissure))*smooth(4.8,2.1,cone));
     const banks=smooth(2.1,.9,channel);
@@ -56,10 +81,11 @@ function atlasTexture(){
     col=mix(col,mix([46,112,115],[86,157,146],estuary),smooth(1.15,.45,channel));
     col=mix(col,[143,176,153],smooth(.052,.005,shore)*.75);
     if(__VOYAGE__){
-      const cliff=smooth(.01,.033,shore)*(1-smooth(.043,.088,shore))*(1-smooth(2.,.6,channel));
-      col=mix(col,mix([94,76,61],[159,130,99],grain),cliff*(.58+.22*woods));
+      const cliff=smooth(-.028,-.006,shore)*(1-smooth(.054,.082,shore));
+      const beds=.5+.5*Math.cos(91*shore+2.3*broad+.4*grain);
+      col=mix(col,mix([60,63,67],[143,114,89],.51*beds+.49*grain),cliff*.96);
     }
-    col=mix(col,mix([64,137,135],[123,175,157],grain),smooth(.015,-.025,shore));
+    col=mix(col,mix([64,137,135],[123,175,157],grain),smooth(__VOYAGE__?-.018:.015,__VOYAGE__?-.052:-.025,shore));
     col=mix(col,[180,187,147],smooth(-.023,-.088,shore)*.78);
     const tone=.85+.18*grain+.09*fleck+.04*woods,k=(i+j*c.width)*4;
     for(let n=0;n<3;n++)img.data[k+n]=col[n]*tone;
@@ -86,16 +112,26 @@ function miniatureForest(parent){
   }
 }
 export function bellyContinent(parent){
-  const p=[],uv=[],idx=[],rows=232,cols=220;
+  const p=[],uv=[],idx=[],reliefZones=[],rows=__VOYAGE__?292:232,cols=__VOYAGE__?284:220;
   for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
     const u=i/cols,v=j/rows,x=80*u-40,z=84*v-42;
-    const {relief}=geography(x,z);
+    const {relief,ridge,shore}=geography(x,z);
+    if(__VOYAGE__)reliefZones.push(ridge,shore);
     p.push(x,bellyHeight(x,z)+.19+relief,z);uv.push(u,1-v);
     if(i<cols&&j<rows){const a=j*(cols+1)+i;idx.push(a,a+cols+1,a+1,a+1,a+cols+1,a+cols+2);}
   }
   const map=atlasTexture(),land=mesh(parent,geometry(p,idx,uv),mat(0xffffff,{map,alphaTest:.025,transparent:true,roughness:.89}));
   land.receiveShadow=true;
-  if(__VOYAGE__){land.castShadow=true;miniatureForest(parent);}
+  if(__VOYAGE__){
+    land.geometry.setAttribute('reliefZone',new T.Float32BufferAttribute(reliefZones,2));
+    land.castShadow=true;miniatureForest(parent);
+    const height=(x,z)=>bellyHeight(x,z)+.19+geography(x,z).relief;
+    const time={value:0};
+    coastalFalls(parent,time,geography,height,river);
+    summitFire(parent,time,height,coneX,coneZ);
+    summitWeather(parent,time,height,land.material);
+    return t=>{time.value=t;};
+  }
   const cloudMap=document.createElement('canvas');cloudMap.width=256;cloudMap.height=128;
   const ctx=cloudMap.getContext('2d'),pixels=ctx.createImageData(256,128);
   for(let j=0;j<128;j++)for(let i=0;i<256;i++){

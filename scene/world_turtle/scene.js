@@ -45,7 +45,7 @@ const fill=new T.DirectionalLight(0xa5c7fa,1.08);fill.position.set(38,19,17);sce
 const pose=__VOYAGE__?voyageCamera:__NURSERY__?bellyCamera:frameCamera;
 const animateBody=__NURSERY__?nursery(world):turtle(world);
 const aerial=new T.Group();world.add(aerial);
-if(__NURSERY__)bellyContinent(aerial);
+const animateAerial=__NURSERY__?bellyContinent(aerial):null;
 aerial.visible=false;
 const sky=cosmos(scene);
 const clampStep=T.MathUtils.smoothstep;
@@ -90,7 +90,7 @@ function passageScene(){
     scene.fog.density=T.MathUtils.lerp(valleyDensity,coastalDensity,clampStep(t,21.5,23.35));
     scene.fog.density=T.MathUtils.lerp(scene.fog.density,.00085,clampStep(t,27.9,29.2));
     hemisphere.intensity=.81+.23*clear;fill.intensity=.73+.35*clear;
-    animateBody(t,5.95+t-29.25);if(!wide)animate(t,h);
+    animateBody(t,5.95+t-29.25);if(wide)animateAerial(t);else animate(t,h);
     sky(t,camera,(1-clear)*(.58-.26*altitude),(1-clear)*(.83-.20*clampStep(s,122,163)-.31*altitude));
     return wide?1:0;
   };

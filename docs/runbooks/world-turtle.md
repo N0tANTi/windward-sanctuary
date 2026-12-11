@@ -11,7 +11,7 @@ node scene/world_turtle/capture.mjs --voyage --stills
 node scene/world_turtle/capture.mjs --voyage
 ```
 
-林光照水版输出到 `output/world_turtle/nursery/voyage/sunwater/`。第一条命令用断网 Edge 检查播放、拖动和声音，并在 2.40、3.80、12.20、16.50、19.85、26.55、28.85、35.98 秒逐通道核对回看画面。第二条命令生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。苔崖秋林版在相邻的 `mossbank/`（`357c6b7`），风过双瀑版在 `windfall/`（`748853e`），`starlight/` 保存林隙与星河版（`77642e4`），`estuary/` 保存河口揭示版（`ec2b6f1`）。更早的风雪版和连续航线版分别保存在 `weather/`（`7525f15`）和 `passage/`（`c3aecd6`）。
+山河入怀版输出到 `output/world_turtle/nursery/voyage/highlands/`。第一条命令用断网 Edge 检查播放、拖动和声音，并在 2.40、3.80、12.20、16.50、19.85、26.55、28.85、35.98 秒逐通道核对回看画面。第二条命令生成配乐、播放器与 60 fps 成片 `belly-voyage.mp4`。林光照水版在相邻的 `sunwater/`（`b55c2cc`），苔崖秋林版在 `mossbank/`（`357c6b7`），风过双瀑版在 `windfall/`（`748853e`），`starlight/` 保存林隙与星河版（`77642e4`），`estuary/` 保存河口揭示版（`ec2b6f1`）。更早的风雪版和连续航线版分别保存在 `weather/`（`7525f15`）和 `passage/`（`c3aecd6`）。
 
 | 片中时间 | 镜头和声音 |
 | --- | --- |
@@ -35,12 +35,14 @@ node scene/world_turtle/capture.mjs --voyage
 
 林光照水版用 `grove-light.js` 从地形和树冠的实际位置生成遮光高度图。树、林下地面、水面和低雾沿同一束太阳光取样。9.28 和 10.80 秒检查暖色树梢与相邻暗冠、倒影的位置关系。`river-optics.js` 按流向扰动反射，沿水深衰减河床颜色。2.40 秒看瀑脚的碎波，15.02 秒看融雪溪的坡面反射，24.70 秒看浅滩。
 
+山河入怀版在片尾沿两处泉瀑对应的河道求取崖沿与落点，雪岭、山腰云、暗色火山锥和悬瀑共处于同一深度空间。检查 32.20、34.20 和 35.98 秒，以 384×216 缩图看雪岭、橙色喷口和崖沿白水。山腰云随播放时间水平移动；对比 31 至 36 秒，近峰应能挡住部分云带。6.48 秒看拱门洞口的断层与岩唇，16.64 和 19.70 秒看迎风裸岩、雪下低枝和熔岩暗壳。28.85 秒看眼里随视角移动的天光及嘴角的暖影。
+
 下面第一条 Python 命令完整解码音视频，检查 2160 个均匀间隔的显示时间戳、连续缩图有无重复，以及山口和原剪接点的相邻帧变化。第二条用本机参考片生成三栏取帧和左右同步播放的新旧对照。两版成片按同一时刻取帧，参考片按地貌对应。
 
 ```powershell
 $voyage = 'output/world_turtle/nursery/voyage'
-python scene/world_turtle/verify_voyage.py "$voyage/sunwater/belly-voyage.mp4" --previous "$voyage/mossbank/belly-voyage.mp4"
-python scene/world_turtle/compare.py $referenceVideo "$voyage/mossbank/belly-voyage.mp4" "$voyage/sunwater/belly-voyage.mp4" "$voyage/sunwater" --voyage
+python scene/world_turtle/verify_voyage.py "$voyage/highlands/belly-voyage.mp4" --previous "$voyage/sunwater/belly-voyage.mp4"
+python scene/world_turtle/compare.py $referenceVideo "$voyage/sunwater/belly-voyage.mp4" "$voyage/highlands/belly-voyage.mp4" "$voyage/highlands" --voyage
 ```
 
 ## 10 秒样片重建

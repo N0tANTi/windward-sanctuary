@@ -183,6 +183,7 @@ export function courier(scene){
   const streamer=batchAt(upper,scarf,surface('rider',`p.z+=smoothstep(.05,.98,-p.x)*.17*sin(uTime*10.+p.x*6.);p.y+=smoothstep(0.,1.,-p.x)*.083*cos(uTime*8.+p.x*4.);`));streamer.position.set(.01,.49,-.04);
   const up=new T.Vector3(0,1,0),axis=new T.Vector3(),hip=new T.Vector3(),knee=new T.Vector3();
   const foot=new T.Vector3(),elbow=new T.Vector3(),wrist=new T.Vector3(),deckAxis=new T.Vector3(0,0,1);
+  const legAxis=new T.Vector3(),bendDirection=new T.Vector3();
   function poseBone(mesh,a,b){
     axis.copy(b).sub(a);mesh.position.copy(a);mesh.scale.y=axis.length();
     mesh.quaternion.setFromUnitVectors(up,axis.normalize());
@@ -192,21 +193,25 @@ export function courier(scene){
     const release=smooth(.08,.27,u)*(1-smooth(.67,.89,u));
     const pop=Math.exp(-(((u-.13)/.12)**2))*r.airborne,reach=smooth(.56,.76,u)*(1-smooth(.88,1,u));
     const twist=r.second?2*PI*smooth(.12,.83,u):.42*tuck;
-    root.position.set(r.x,r.y,r.z);root.rotation.set(r.bank*.73,r.yaw,r.pitch,'YZX');
+    root.position.set(r.x,r.y,r.z);root.rotation.set(r.roll,r.heading,r.pitch,'YZX');
     skate.position.set(-.13*release,-(.27+(r.second?.15:0))*release,.11*release);
     skate.rotation.set(.60*release*sin(2*PI*u),twist,.60*pop-.30*reach,'YZX');
     const recovery=Math.sin(PI*clamp(u/.28))*r.airborne;
-    const height=.61+.15*recovery+.15*tuck-.20*r.impact-.15*r.preload+.025*cos(t*3.1);
-    upper.rotation.set(-r.bank*.58+.16*tuck,.22+r.bank*.45-.71*pop+.62*tuck-.28*reach,
-      -.61+.10*sin(t*2.1)-.28*r.impact-.16*r.preload+.65*pop+.39*tuck,'YZX');
-    upper.position.set(-.07-.15*r.preload+.12*pop+.055*tuck,height,r.bank*.27);
-    streamer.rotation.x=r.bank*.55+.16*reach;
+    const ground=1-r.airborne,inside=r.lead*ground,follow=r.trail*ground;
+    const height=.69+.13*recovery+.10*tuck+.086*r.reachWater-.195*r.settle-.145*r.turnLoad-.14*r.preload+.016*cos(t*3.1);
+    upper.position.set(-.065-.12*r.preload-.155*r.settle+.10*r.after+.12*pop+.055*tuck,height,.24*inside);
+    upper.rotation.set(-.70*r.roll+.05*follow+.16*tuck,.18-.22*inside-.08*follow-.71*pop+.62*tuck-.28*reach,
+      -.30-.10*r.turnLoad-.12*r.settle-.42*r.pitch*ground-.14*r.preload+.10*r.reachWater+.37*pop+.22*tuck,'YZX');
+    streamer.rotation.x=.33*follow+.16*reach;
     for(const arm of arms){
       const s=arm.s,front=s<0?1:0;
       elbow.copy(arm.shoulder).add(axis.set(front?.23:-.23,-.19+.28*pop-.09*tuck,s*(.15+.13*r.airborne)));
       wrist.copy(elbow).add(axis.set(front?.22:-.21,.05+.24*pop-.24*tuck+.13*reach,s*(.13+.15*reach)));
       elbow.x-=.11*r.preload;wrist.x-=.16*r.preload;
-      wrist.y+=s*r.bank*.24-.13*r.impact;wrist.z+=.11*r.bank;
+      elbow.z+=s*(.10*r.settle+.13*r.turnLoad);elbow.y-=s*.13*inside;
+      wrist.y-=s*.16*follow+.12*r.settle-.085*r.reachWater;
+      wrist.z+=s*(.17*r.reachWater+.18*r.settle+.13*r.turnLoad)-.08*follow;
+      wrist.x+=.14*r.after-.14*r.settle;
       poseBone(arm.sleeve,arm.shoulder,elbow);poseBone(arm.forearm,elbow,wrist);arm.hand.position.copy(wrist);
     }
     for(const leg of legs){
@@ -219,12 +224,15 @@ export function courier(scene){
       foot.applyAxisAngle(deckAxis,skate.rotation.z*contact);
       foot.addScaledVector(skate.position,contact);
       leg.boot.position.copy(foot);leg.boot.rotation.set(.16*leg.s*tuck,.19*tuck,skate.rotation.z*contact+.26*tuck);
-      hip.copy(upper.position);hip.z+=leg.s*.11;
-      const dx=hip.x-foot.x,dy=hip.y-foot.y,length=Math.hypot(dx,dy);
-      const shin=.405,thigh=leg.s>0?.48:.40;
+      hip.set(0,0,leg.s*.11).applyQuaternion(upper.quaternion).add(upper.position);
+      legAxis.subVectors(hip,foot);const length=legAxis.length();legAxis.multiplyScalar(1/length);
+      const shin=.43,thigh=leg.s>0?.51:.46;
       const along=(shin*shin-thigh*thigh+length*length)/(2*length);
       const bend=Math.sqrt(Math.max(.0,shin*shin-along*along));
-      knee.set(foot.x+(along*dx+bend*dy)/length,foot.y+(along*dy-bend*dx)/length,leg.s*.15);
+      // The trailing knee needs an upward pole as the hips pass its ankle in a deep carve.
+      bendDirection.set(front?.90:.38,front?.45:1.0,leg.s*(front?.51:.70)+.22*inside);
+      bendDirection.addScaledVector(legAxis,-bendDirection.dot(legAxis)).normalize();
+      knee.copy(foot).addScaledVector(legAxis,along).addScaledVector(bendDirection,bend);
       leg.joint.position.copy(knee);poseBone(leg.shank,foot,knee);poseBone(leg.thigh,knee,hip);
     }
     root.scale.setScalar(.94);
@@ -232,6 +240,13 @@ export function courier(scene){
   update.clearance=()=>{
     skate.updateMatrix();const inv=skate.matrix.clone().invert();
     return legs.map(l=>l.boot.position.clone().applyMatrix4(inv).y-l.stance.y);
+  };
+  update.contactPose=t=>{
+    const railHeights=[-1,1].map(side=>{
+      const p=skate.localToWorld(new T.Vector3(.15,0,side*.28));
+      return p.y-sea(p.x,p.z,t);
+    });
+    return {hip:upper.position.y,railHeights,kneeHeight:Math.min(...legs.map(l=>l.joint.position.y))};
   };
   return update;
 }

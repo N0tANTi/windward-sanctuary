@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {ride,sea,seed,smooth} from './course.js';
+import {ride,wakePose,railLoad,sea,seed,smooth} from './course.js';
 import {clock,noiseGL} from './material.js';
 import {railSheets} from './breakers.js';
 const {sin,cos,PI}=Math;
@@ -23,15 +23,18 @@ function wakeStrip(scene,lane){
     vec3 c=lane==0.?mix(vec3(.13,.86,1.),vec3(.96,1.,1.),pow(edge,1.65)):mix(vec3(.72,.90,.99),vec3(1.,.994,.95),f);
     gl_FragColor=vec4(c,a*A);}`});
   const m=new T.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=2;scene.add(m);
+  const sample={};
   return t=>{
     for(let i=0;i<count;i++){
-      const f=i/(count-1),age=f*(lane===0?1.45:1.96),when=t-age,r=ride(when);
+      const f=i/(count-1),age=f*(lane===0?1.45:1.96),when=t-age,r=wakePose(when,sample);
+      const load=lane===0?r.contact:railLoad(r,lane);
       const choppy=.83+.16*sin(when*9.4+lane*1.6)+.10*cos(when*14.2+lane);
-      const center=lane*(.12+age*(.43+.13*sin(when*4.4+lane))),width=lane===0?.083+age*.060:(.075+age*.80)*choppy;
+      const center=lane*(.19+age*(.33+.46*load+.10*sin(when*4.4+lane))),width=lane===0?.077+age*.058:(.065+age*(.41+.44*load))*choppy;
       for(let j=0;j<2;j++){
-        const x=r.x-1.07-age*.12,z=r.z+center+(j-.5)*2*width+.035*sin(age*6.+t);
+        const across=center+(j-.5)*2*width+.035*sin(age*6.+t),along=-1.0-age*.20;
+        const x=r.x+along*r.alongX-across*r.alongZ,z=r.z+along*r.alongZ+across*r.alongX;
         v.set([x,sea(x,z,t)+.052+(.013*(1-Math.abs(lane))),z],(i*2+j)*3);
-        alpha[i*2+j]=(1-smooth(.54,1,f))*(1-smooth(.03,.28,r.h));
+        alpha[i*2+j]=(1-smooth(.54,1,f))*load;
       }
     }
     g.attributes.position.needsUpdate=true;g.attributes.alpha.needsUpdate=true;
@@ -46,8 +49,9 @@ function glow(scene){
     vertexShader:`varying vec2 U;void main(){U=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 U;void main(){gl_FragColor=vec4(.013,.164,.184,.43*(1.-smoothstep(.36,1.,length(U))));}`}));
   scene.add(shadow);shadow.renderOrder=1;
-  return(t,cam)=>{const r=ride(t),x=r.x-1.07,z=r.z;mesh.position.set(x,r.y+.19-r.pitch,z);
-    mesh.quaternion.copy(cam.quaternion);mesh.scale.setScalar(1.23+.065*sin(t*23));mesh.visible=r.h<.36;
+  return(t,cam)=>{const r=ride(t),x=r.x-1.02*r.alongX,z=r.z-1.02*r.alongZ;
+    mesh.position.set(x,sea(x,z,t)+.09,z);
+    mesh.quaternion.copy(cam.quaternion);mesh.scale.setScalar((.80+.035*sin(t*23))*r.contact);mesh.visible=r.contact>.001;
     shadow.position.set(r.x+.22,sea(r.x+.22,r.z,t)+.052,r.z);
     shadow.rotation.set(-PI/2+.12*cos(t),-.014,r.pitch,'ZYX');shadow.scale.set(1.27+.09*r.h,.54+.06*r.h,1);};
 }
@@ -60,15 +64,17 @@ export function spray(scene){
     vertexShader:`attribute float size,opacity;varying float A;uniform float pixels;void main(){vec4 v=modelViewMatrix*vec4(position,1.);A=opacity*smoothstep(.55,2.,-v.z);gl_Position=projectionMatrix*v;gl_PointSize=clamp(size*pixels/max(.25,-v.z),1.,14.);}`,
     fragmentShader:`varying float A;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(.92,1.,.938,A*(1.-smoothstep(.52,1.,r)));}`}));
   p.frustumCulled=false;p.renderOrder=3;scene.add(p);
+  const sample={};
   return(t,cam,pixels)=>{
     wakes.forEach(update=>update(t));sheets(t);light(t,cam);p.material.uniforms.pixels.value=pixels;
     for(let i=0;i<count;i++){
-      const s=specks[i],u=(t/s.life+s.phase)%1,age=u*s.life,emit=t-age,r=ride(emit);
-      const hit=r.impact;
-      const z=r.z+s.lane*(.11+s.offset*.23+age*(.32+1.38*s.height+hit*1.4)),x=r.x-.79-age*(.8+1.1*s.offset);
-      const air=4*u*(1-u)*(.055+.47*s.height*s.height+hit*.83);
+      const s=specks[i],u=(t/s.life+s.phase)%1,age=u*s.life,emit=t-age,r=wakePose(emit,sample);
+      const hit=r.impact,load=railLoad(r,s.lane);
+      const across=s.lane*(.21+s.offset*.10+age*(.30+load*(1.60*s.height+hit*.95))),along=-.63-age*(.77+1.15*s.offset);
+      const x=r.x+along*r.alongX-across*r.alongZ,z=r.z+along*r.alongZ+across*r.alongX;
+      const air=4*u*(1-u)*(.04+load*(.43*s.height*s.height+hit*.55));
       pos.set([x,sea(x,z,t)+.054+air,z],i*3);size[i]=s.radius*(1+.32*hit);
-      opacity[i]=(1-u*u)*(.45+s.height*.55)*(1-smooth(.05,.31,r.h));
+      opacity[i]=(1-u*u)*(.39+s.height*.56)*load;
     }
     for(const a of Object.values(g.attributes))a.needsUpdate=true;
   };

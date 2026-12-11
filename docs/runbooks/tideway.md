@@ -1,6 +1,6 @@
 # 潮上来信
 
-一条 15.25 秒的竖屏连续镜头。《掠浪》沿用《蓝潮》的水城、宝石蓝海面和原创配乐，重做滑手动作、追拍路线与日光调色。《蓝潮》源码位于提交 `eb9fa50`，本机成片在 `output/tideway/lapis/`。首版的脚本对应提交 `288ab60`，成片在 `output/tideway/`。
+一条 15.25 秒的竖屏连续镜头。当前《切浪》沿用《掠浪》的追拍路线和日光调色，重做压膝、板刃吃水、出弯与尾浪。上一版《掠浪》位于提交 `3e7e12a`，本机成片在 `output/tideway/sideslip/`。《蓝潮》位于提交 `eb9fa50` 和 `output/tideway/lapis/`，首版位于提交 `288ab60` 和 `output/tideway/`。
 
 ## 本机重建
 
@@ -14,9 +14,15 @@ node scene/tideway/capture.mjs
 python scene/tideway/verify.py
 ```
 
-`output/tideway/sideslip/tideway.mp4` 为 720×1280、60 fps 的 H.264 成片，含 48 kHz 双声道 AAC。直接打开同目录的 `index.html`，点击画面或播放键观看，可拖动时间轴、切换声音与调色。仅重建离线页面时，在生成配乐后运行 `node scene/tideway/build.mjs`。成片在编码成功后替换同名文件。
+`output/tideway/railflow/tideway.mp4` 为 720×1280、60 fps 的 H.264 成片，含 48 kHz 双声道 AAC。直接打开同目录的 `index.html`，点击画面或播放键观看，可拖动时间轴、切换声音与调色。仅重建离线页面时，在生成配乐后运行 `node scene/tideway/build.mjs`。成片在编码成功后替换同名文件。
 
-如需本机对照片，运行 `python scene/tideway/verify.py --reference "D:/path/to/reference.mp4" --previous output/tideway/lapis/tideway.mp4`。从左到右依次是参考片、《蓝潮》和《掠浪》。三栏使用相同时间轴和新版音轨。省略 `--previous` 可生成双栏对照。核验脚本还会从最终 MP4 制作 `preview.jpg`，从断网抽帧制作 `grade-comparison.jpg`。原片与所有媒体仅存本机。
+运行 `python scene/tideway/verify.py --reference "D:/path/to/reference.mp4" --previous output/tideway/sideslip/tideway.mp4` 生成三栏同时间轴对照，依次为参考片、《掠浪》和《切浪》。同时生成 `action-study.mp4`，用断网抽帧写出的 `focus.json` 对齐滑手近景。只传 `--previous` 可单独生成动作近景。原片与所有媒体仅存本机。
+
+## 切浪版动作核验
+
+- `course.js` 以路线曲率安排换刃，按板长和板宽采样浪面。入水后先加载接水侧板刃，再压低髋部；出弯时逐渐将重心送回前脚。`travellers.js` 在三维空间内解算双膝，肩线抵消一部分板身倾斜。尾迹与飞沫按抛出时的板向和两侧受力生成。
+- 断网抽帧以板最宽处的两侧边缘分别测量水面间距。两次落水后的最深点分别为 −0.118 和 −0.174 个场景单位，此时另一侧仍露出 0.065 和 0.094。髋部最低点分别滞后落水标记 0.19 和 0.28 秒。贴水滑行时双脚回到板面，双膝始终高于板面。720p60 成片完整解码 915 帧，本机断网 Edge 实播报告丢 2 帧。
+- `action-study.mp4` 是从前后两版成片裁出的 5 秒原速双栏近景，依次播放第一次落水、第二次落水、连续换刃。近景与三栏对照分别完整解码 300 和 915 帧。与《掠浪》的摄影机矩阵、水平路线逐帧一致，AAC 载荷哈希相同。按下节光流方法测得参考片、《掠浪》、《切浪》分别为 0.631、0.637、0.629 个画幅宽/秒。
 
 ## 掠浪版动作与调色
 
@@ -39,4 +45,4 @@ python scene/tideway/verify.py
 - `travellers.js` 沿各自的游动弧线放置七只海豚，计算身体与水面相交的时刻，在交点处展开泡沫。抽查 7.92 秒前景海豚与骑手的相对位置。
 - `sun.js` 从建筑和植物生成深度图，海面、角色和海豚共用同一太阳投影。检查 10 秒附近的浅滩与 13 秒附近的拱门内外。
 - 断网抽帧会核验 915 个时刻的角色取景，对穿门段从相机到头部和板上方发射射线。还会检查非顺序跳转能重现同一帧，以及播放、暂停、静音和定位。
-- 成片核验逐帧检查时间戳及相邻缩图，完整解码视频与音轨。2026-12-10 首版共 915 帧，最小相邻缩图平均差为 1.062/255，AAC 解码峰值为 −5.30 dBFS，断网 Edge 整片播放 0 丢帧。复测当前成片可运行 `node scene/vane_pass/pace.mjs output/tideway/sideslip/tideway.mp4`。
+- 成片核验逐帧检查时间戳及相邻缩图，完整解码视频与音轨。2026-12-10 首版共 915 帧，最小相邻缩图平均差为 1.062/255，AAC 解码峰值为 −5.30 dBFS，断网 Edge 整片播放 0 丢帧。复测当前成片可运行 `node scene/vane_pass/pace.mjs output/tideway/railflow/tideway.mp4`。

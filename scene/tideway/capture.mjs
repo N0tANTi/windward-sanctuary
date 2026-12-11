@@ -27,10 +27,18 @@ try{
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);return Buffer.from(data,'base64');
   };
   if(stills){
-    const framing=await page.evaluate(()=>tideway.checkFraming());
+    const {focus,...framing}=await page.evaluate(()=>tideway.checkFraming());
     console.log('Rider visibility and contact', {...framing,blocked:framing.blocked.slice(0,12)});
     assert(framing.maxX<.84&&framing.maxY<.90&&!framing.blocked.length,'Rider is cropped or hidden by scenery');
     assert(framing.headAboveWater>0&&framing.groundError<.001&&framing.maxRelease>.28,'Head visibility or deck contact failed');
+    assert(framing.minKnee>.20,'A knee crossed the deck during compression');
+    for(const hit of framing.landings){
+      assert(hit.deepestRail<-.04&&hit.clearRail>.025,'Both rails flattened against the water');
+      assert(hit.railTime<hit.hipTime&&hit.hipTime>.12&&hit.hipTime<.37,'Landing compression is out of sequence');
+      assert(hit.lowestHip+.15<Math.min(hit.approachHip,hit.exitHip),'Rider did not absorb the landing and extend');
+    }
+    assert(Math.max(...framing.turnDepth)<-.04,'The banks did not alternate through the linked turns');
+    await writeFile(dest('focus.json'),JSON.stringify(focus));
     for(const t of [0,.85,1.98,3.72,5.41,6.62,7.92,8.65,9.8,10.5,11.86,13.05,14.7,15.22])await writeFile(dest('view-'+t.toFixed(2)+'.jpg'),await frame(t));
     const at=5.41;
     await page.evaluate(()=>tideway.setGrade(false));await writeFile(dest('ungraded.jpg'),await frame(at));

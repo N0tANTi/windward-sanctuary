@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {ride,sea,seed,smooth} from './course.js';
+import {wakePose,railLoad,sea,seed,smooth} from './course.js';
 import {clock,noiseGL} from './material.js';
 
 // Small sheets of thrown water grow from the board's rails and collapse into the wake.
@@ -22,19 +22,20 @@ export function railSheets(parent){
       gl_FragColor=vec4(mix(vec3(.43,.85,.97),vec3(1.,1.,.96),lip+.22*(1.-lip)),a);}`});
     const mesh=new T.Mesh(g,mat);mesh.frustumCulled=false;mesh.renderOrder=3;parent.add(mesh);return {side,g,pos,alphas};
   });
+  const sample={};
   return t=>{for(const {side,g,pos,alphas} of sheets){
     for(let i=0;i<segments;i++){
-      const f=i/(segments-1),age=f*.82,when=t-age,r=ride(when);
+      const f=i/(segments-1),age=f*.82,when=t-age,r=wakePose(when,sample);
       const pulse=r.impact;
-      const load=.72+.28*Math.sin(when*3.0+side*1.57);
+      const load=railLoad(r,side);
       const tear=.84+.12*Math.cos(when*22+side)+.08*Math.sin(when*46.4+side);
       for(let j=0;j<rows;j++){
         const u=j/(rows-1),k=i*rows+j,fan=Math.sin(Math.PI*f)**.77;
-        const x=r.x-.41-.39*u-age*.65;
-        const z=r.z+side*(.11+.44*age+u*fan*(.46+.61*pulse)*tear);
-        const loft=fan*(.38+1.03*pulse)*load*tear*(Math.sin(u*1.73)+.15*u*u);
+        const along=-.33-.47*u-age*.78,across=side*(.225+.37*age+u*fan*(.25+.50*load+.35*pulse)*tear);
+        const x=r.x+along*r.alongX-across*r.alongZ,z=r.z+along*r.alongZ+across*r.alongX;
+        const loft=fan*(.37+.65*pulse)*load*tear*(Math.sin(u*1.73)+.15*u*u);
         pos.set([x,sea(x,z,t)+.046+loft,z],3*k);
-        alphas[k]=(1.-smooth(.012,.34,r.h))*(1.-smooth(.53,1.,f))*load;
+        alphas[k]=(1.-smooth(.53,1.,f))*load;
       }
     }
     g.attributes.position.needsUpdate=true;g.attributes.opacity.needsUpdate=true;

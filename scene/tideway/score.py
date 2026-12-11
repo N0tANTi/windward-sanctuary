@@ -92,7 +92,7 @@ for event in [(7.71,.56,.33,.78),(8.68,.62,.34,-.65),(11.54,.63,.35,-.73),(13.98
     splash(*event)
 mix *= (np.clip(timeline/.028,0,1)*np.clip((LENGTH-timeline)/.30,0,1))[:,None]
 mix = .83*np.tanh(mix*1.29)
-out = Path(__file__).resolve().parents[2]/'output'/'tideway'/'sideslip'
+out = Path(__file__).resolve().parents[2]/'output'/'tideway'/'railflow'
 out.mkdir(parents=True, exist_ok=True)
 with wave.open(str(out/'tideway.wav'), 'wb') as wav:
     wav.setparams((2,2,RATE,0,'NONE','not compressed'))

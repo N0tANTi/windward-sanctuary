@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
-OUT = Path(__file__).resolve().parents[2] / "output" / "tideway" / "sideslip"
+OUT = Path(__file__).resolve().parents[2] / "output" / "tideway" / "railflow"
 MOVIE = OUT / "tideway.mp4"
 
 
@@ -56,7 +56,7 @@ def verify():
     assert -25 < peak < -.1 and np.max(np.abs(audio[:,0]-audio[:,1])) > .005
     print(f"915 frames, 15.25 s, minimum adjacent-frame difference {delta.min():.3f}/255, decoded peak {peak:.2f} dBFS")
     # Sample the final encoded file, including the jump, surfacing pod and arch.
-    times = [1.89,5.44,7.86,12.10]
+    times = [2.99,6.30,6.53,8.48]
     strip = Image.new("RGB", (216*len(times)+3*(len(times)-1),384), "#153136")
     for i,t in enumerate(times):
         raw = run(ffmpeg,"-v","error","-ss",t,"-i",MOVIE,"-vf","scale=216:384","-frames:v","1","-f","rawvideo","-pix_fmt","rgb24","-")
@@ -74,7 +74,7 @@ def comparison(reference, previous):
     try:
         with tempfile.TemporaryDirectory() as work:
             width, height = (342, 608) if previous else (396, 704)
-            labels = ["Reference", "Previous", "Sideslip"] if previous else ["Reference", "Sideslip"]
+            labels = ["Reference", "Sideslip", "Railflow"] if previous else ["Reference", "Railflow"]
             header = Image.new("RGB", (width*len(paths),34), "#16282f")
             draw = ImageDraw.Draw(header)
             font = ImageFont.load_default(size=18)
@@ -117,6 +117,61 @@ def grade_comparison():
     print(f"Matched grade stills at 5.41 s: mean absolute channel difference {delta:.2f}/255")
 
 
+def action_study(previous):
+    """Original-speed close-ups of two landings and a change of rail."""
+    focus = np.asarray(json.loads((OUT/"focus.json").read_text()), dtype=float)
+    assert focus.shape == (915,2)
+    crop = (278,224)
+    segments = [(144,220),(358,441),(449,590)]
+    def follow(start, end, axis):
+        # Linear tracking at 1/6-second intervals avoids a jittery close-up.
+        keys = [*range(start,end-1,10),end-1]
+        centers = focus[keys,axis]*(720,1280)[axis]-crop[axis]/2
+        expr = f"{centers[0]:.3f}"
+        for a,b,v,w in zip(keys,keys[1:],centers,centers[1:]):
+            slope = (w-v)*60/(b-a)
+            expr += f"+({slope:.3f})*clip(t-{(a-start)/60:.6f},0,{(b-a)/60:.6f})"
+        return expr
+    n = len(segments)
+    filters = [f"[{i}:v]split={n}"+''.join(f"[v{i}_{j}]" for j in range(n)) for i in range(2)]
+    filters.append(f"[1:a]asplit={n}"+''.join(f"[a{j}]" for j in range(n)))
+    for j,(start,end) in enumerate(segments):
+        for i in range(2):
+            filters.append(f"[v{i}_{j}]trim=start_frame={start}:end_frame={end},setpts=PTS-STARTPTS,"
+                           f"crop={crop[0]}:{crop[1]}:x='{follow(start,end,0)}':y='{follow(start,end,1)}',"
+                           f"scale=500:402:flags=lanczos,setsar=1[c{i}_{j}]")
+        filters.append(f"[c0_{j}][c1_{j}]hstack[s{j}]")
+        length = (end-start)/60
+        filters.append(f"[a{j}]atrim=start_sample={start*800}:end_sample={end*800},asetpts=PTS-STARTPTS,"
+                       f"afade=t=in:d=0.012,afade=t=out:st={length-.012:.6f}:d=0.012[b{j}]")
+    filters.append("".join(f"[s{j}]" for j in range(n))+f"concat=n={n}:v=1:a=0,fps=60[strip]")
+    filters.append("".join(f"[b{j}]" for j in range(n))+f"concat=n={n}:v=0:a=1[audio]")
+    filters.append("[2:v][strip]vstack=shortest=1[video]")
+    header = Image.new("RGB",(1000,42),"#16282f")
+    font_path = Path(os.environ.get("WINDIR","C:/Windows"))/"Fonts"/"msyh.ttc"
+    font = ImageFont.truetype(str(font_path),20) if font_path.exists() else ImageFont.load_default(size=20)
+    titles = ("上一版 · 掠浪", "新版 · 切浪") if font_path.exists() else ("Previous / Sideslip","New / Railflow")
+    draw = ImageDraw.Draw(header)
+    for x,title in enumerate(titles):
+        draw.text((500*x+14,7),title,font=font,fill="#f2f3ea")
+    dest = OUT/"action-study.mp4"
+    tmp = dest.with_name(f"action-study.{os.getpid()}.partial.mp4")
+    try:
+        with tempfile.TemporaryDirectory() as work:
+            name = Path(work)/"label.png"
+            header.save(name)
+            run(binary("ffmpeg"),"-v","error","-y","-i",previous,"-i",MOVIE,"-loop","1","-framerate","60","-i",name,
+                "-filter_complex",";".join(filters),"-map","[video]","-map","[audio]","-c:v","libx264","-crf","16",
+                "-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",tmp)
+        run(binary("ffmpeg"),"-v","error","-xerror","-i",tmp,"-f","null","-")
+        frames = run(binary("ffprobe"),"-v","error","-select_streams","v:0","-show_entries","stream=nb_frames",
+                     "-of","default=nw=1:nk=1",tmp)
+        assert int(frames) == sum(b-a for a,b in segments), f"Unexpected action study frame count {frames!r}"
+        tmp.replace(dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--reference", type=Path)
@@ -127,3 +182,5 @@ if __name__ == "__main__":
         grade_comparison()
     if args.reference:
         comparison(args.reference, args.previous)
+    if args.previous and (OUT/"focus.json").exists():
+        action_study(args.previous)

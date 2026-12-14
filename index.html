@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Windward Sanctuary · 创意场景实验展廊</title>
+<style>
+  :root{color-scheme:dark;--bg:#0c0f14;--card:#151a22;--line:#263040;--ink:#f2f5f9;--muted:#97a5b8;--accent:#53d7c3;--blue:#6aa4ff;}
+  *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(circle at 15% 0%,#162436,var(--bg) 55%);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;padding:42px 20px 64px}
+  .wrap{max-width:1160px;margin:0 auto}
+  header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:32px}
+  h1{margin:0;font-size:clamp(24px,3.2vw,36px)}
+  p.sub{margin:8px 0 0;color:var(--muted);font-size:14px;max-width:680px;line-height:1.6}
+  .links a{color:var(--accent);text-decoration:none;font-size:13px;margin-left:16px;font-weight:600}
+  h2.sec{margin:34px 0 16px;font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+  .card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;transition:transform .2s,border-color .2s}
+  .card:hover{transform:translateY(-4px);border-color:var(--accent)}
+  .card img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block}
+  .body{padding:16px 18px 20px}
+  .tag{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+  .card h3{margin:6px 0 8px;font-size:18px}
+  .desc{margin:0;font-size:13px;line-height:1.6;color:var(--muted)}
+  .pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+  .pill{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);font-size:14px;font-weight:600;transition:border-color .2s,background .2s}
+  .pill:hover{border-color:var(--blue);background:#1b2230}
+  .pill span{font-size:12px;color:var(--blue);font-weight:500}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Windward Sanctuary · 场景实验展廊</h1>
+      <p class="sub">ANTi 的 3D / WebGL 2 / Canvas 创意编程实验总库。以下为可直接浏览器打开的交互场景（均为纯代码原创合成音效或无声版本）。</p>
+    </div>
+    <div class="links">
+      <a href="https://github.com/N0tANTi/windward-sanctuary">GitHub 总仓 ↗</a>
+      <a href="https://note.archein.site/">ATELIER AI 作品展厅 ↗</a>
+    </div>
+  </header>
+
+  <h2 class="sec">本仓库在线试玩 · Playable Scenes</h2>
+  <div class="grid">
+    <a class="card" href="./sunpost/">
+      <img src="./covers/sunpost.jpg" alt="折光邮路 · Sunpost" />
+      <div class="body">
+        <div class="tag">Canvas 2D · Web Audio</div>
+        <h3>折光邮路 · Sunpost</h3>
+        <p class="desc">兔人邮差阿提替河岸邮局递送星信：跨越断口、校准两座日镜升起石桥与渡台，完成投递。</p>
+      </div>
+    </a>
+    <a class="card" href="./greenway/">
+      <img src="./covers/greenway.jpg" alt="越过青丘 · Greenway" />
+      <div class="body">
+        <div class="tag">WebGL 2 · 手绘田野漫步</div>
+        <h3>越过青丘 · Greenway</h3>
+        <p class="desc">红围巾旅人走过手绘笔触丘陵田野，支持 25.8 秒自动跟拍或 WASD 随时接管自由漫步。</p>
+      </div>
+    </a>
+    <a class="card" href="./fogford/">
+      <img src="./covers/fogford.jpg" alt="雾谷渡口 · Fogford" />
+      <div class="body">
+        <div class="tag">WebGL 2 · 程序化溪流音效</div>
+        <h3>雾谷渡口 · Fogford</h3>
+        <p class="desc">勘测员沿雾谷山溪涉水前行并登上对岸，内置纯代码合成风声、水流、涉水脚步与飞溅声。</p>
+      </div>
+    </a>
+    <a class="card" href="./fox-spring/">
+      <img src="./covers/fox-spring.jpg" alt="狐与灵泉 · Fox Spring" />
+      <div class="body">
+        <div class="tag">WebGL 2 · 四足步态探索</div>
+        <h3>狐与灵泉 · Fox Spring</h3>
+        <p class="desc">操控白狐穿行于青苔遗迹与发光莲花灵泉之间，WASD / 方向键自由接管四足步态。</p>
+      </div>
+    </a>
+  </div>
+
+  <h2 class="sec">已独立成仓的重磅代表作 · Standalone Repos</h2>
+  <div class="pills">
+    <a class="pill" href="https://n0tanti.github.io/intertidal-waterscapes/">贝光 · 碧潭 · 潮生<span>在线试玩 ↗</span></a>
+    <a class="pill" href="https://n0tanti.github.io/sunspan/">巡日桥 · Sunspan<span>在线试玩 ↗</span></a>
+    <a class="pill" href="https://n0tanti.github.io/vane-pass/">赤锈矿海 · 云隙<span>在线试玩 ↗</span></a>
+    <a class="pill" href="https://n0tanti.github.io/world-turtle/">负星海 · 肚皮大陆<span>在线观看 ↗</span></a>
+    <a class="pill" href="https://n0tanti.github.io/tideway/">潮上来信 · 切浪<span>在线观看 ↗</span></a>
+    <a class="pill" href="https://n0tanti.github.io/cloud-pass-ride/">云隘山道 · Mist Pass<span>在线试玩 ↗</span></a>
+    <a class="pill" href="https://n0tanti.github.io/moonmere-three/">月沼白堡 · Moonmere<span>在线体验 ↗</span></a>
+    <a class="pill" href="https://n0tanti.github.io/reef-atlas/">礁时 Ⅵ · 潮迹<span>在线测算 ↗</span></a>
+  </div>
+</div>
+</body>
+</html>
